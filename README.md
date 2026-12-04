@@ -130,7 +130,7 @@ flutter build ios --release --no-codesign
 flutter run --dart-define=JM_PROXY=http://user:password@proxy.example:3128
 ```
 
-Web 端需要配置 CORS 中继，不能使用 `JM_PROXY`（它只对原生 Dart HttpClient 生效）。仓库内置 Cloudflare Worker，部署步骤见 [`docs/WEB_CORS_RELAY.md`](docs/WEB_CORS_RELAY.md)。
+Web 端采用与 Dramora 相同的浏览器直连模型：API 只发送必要的 `Token`/`Tokenparam` 头，封面、画页和视频封面使用浏览器原生 `<img>`，不会因为图床缺少 CORS 头而被 XHR 拦截。线路偶发 500/Cloudflare 挑战时会自动重试并固定首个可用线路；只有所有直连线路都不可用时，才需要部署仓库内置的 Cloudflare Worker 作为可选回退，步骤见 [`docs/WEB_CORS_RELAY.md`](docs/WEB_CORS_RELAY.md)。`JM_PROXY` 只对原生 Dart HttpClient 生效。
 
 ## GitHub Actions
 
@@ -167,7 +167,7 @@ Web 端需要配置 CORS 中继，不能使用 `JM_PROXY`（它只对原生 Dart
 
 - APP 域名、线路、图床和活动字段会变化；客户端有内置兜底线路和手动切换，但不保证官方接口永久兼容。
 - 不存在对评论、番赏、支付、购买等所有网页版功能的首版覆盖；首版聚焦阅读主链路。
-- Web 端受 CORS、Cloudflare 和浏览器代理策略影响；原生端是主要目标。
+- Web 端已处理 API 预检、图床图片和线路重试；若官方线路整体返回 500/Cloudflare 挑战，可使用可选 Worker 中继。
 - iOS 构建需要 macOS/Xcode，仓库的 Actions 生成 unsigned IPA，不包含开发者签名。
 - 不提供绕过账号权限、付费内容或地区限制的能力。
 

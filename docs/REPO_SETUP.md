@@ -26,7 +26,7 @@
 - GitHub Actions 已启用，默认 `GITHUB_TOKEN` 权限为只读。
 - GitHub Pages 使用 `workflow` source，已由 `Deploy Web` 成功部署。
 - Dependency Graph 和 Dependabot security updates 已启用；Dependency Review 已验证可读取 PR 依赖差异。
-- Web CORS 中继变量 `JM_WEB_RELAY_URL` 用于 Pages/Release Web 构建；未配置时 Web 会显示明确的中继配置提示。
+- Web CORS 中继变量 `JM_WEB_RELAY_URL` 是可选回退，用于 Pages/Release Web 构建；正常 Web 直连支持 CORS 的 APP 线路。
 - 允许 Squash merge 和 Rebase merge，禁止 Merge commit；合并后自动删除分支。
 - Issue 模板、PR 模板、CODEOWNERS、安全策略、贡献指南和行为准则均已提交。
 - Dependabot 每周检查 GitHub Actions、Gradle 和 pub 依赖，并会生成分组 PR。
@@ -79,4 +79,4 @@ Pages workflow 使用项目路径 `/<repository-name>/` 作为 `--base-href`。�
 
 ## Web 中继
 
-首次使用 Web 版前，按 [`WEB_CORS_RELAY.md`](WEB_CORS_RELAY.md) 部署 `relay/worker.mjs`，然后把 Worker URL 写入仓库变量 `JM_WEB_RELAY_URL`。原生端不需要该配置。
+Web 版默认不需要中继。开始使用前无需额外配置；只有官方直连线路在你的网络下全部不可用时，才按 [`WEB_CORS_RELAY.md`](WEB_CORS_RELAY.md) 部署 `relay/worker.mjs`，并把 Worker URL 写入仓库变量 `JM_WEB_RELAY_URL`。原生端不需要该配置。

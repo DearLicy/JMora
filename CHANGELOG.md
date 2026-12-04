@@ -13,6 +13,9 @@ All notable changes to JMora are documented here.
 
 ### Fixed
 
+- Web covers and manga pages now use a browser-native `<img>` surface, so image CDNs no longer need CORS headers.
+- Web route probing validates and decrypts the `setting` payload before selecting a line, retries quickly, and pins the first working host.
+- Browser requests no longer expose raw Dio/CORS errors to the user; route failures are shown as a concise retry message.
 - Release workflow now reads the documented `ANDROID_STORE_PASSWORD` secret and fails clearly when only part of the signing configuration is present.
 
 ### Added

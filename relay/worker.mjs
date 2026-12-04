@@ -9,15 +9,22 @@ const DEFAULT_ALLOWED_HOST_SUFFIXES = [
   'cdnaspa.club',
   'cdnplaystation6.vip',
   'cdnplaystation6.cc',
+  'cdngwc.net',
+  'cdngwc.club',
+  'cdnutc.cc',
+  'cdnutc.club',
+  'cdnutc.me',
+  'cdnbtd.cc',
   'jmapiproxy.cc',
   'jmapiproxy1.cc',
   'jmapiproxy2.cc',
   'jmapiproxy3.cc',
+  'jmdanjonproxy.vip',
+  'jmdanjonproxy.xyz',
 ];
 
 const FORWARDED_RESPONSE_HEADERS = [
   'content-type',
-  'content-length',
   'content-range',
   'accept-ranges',
   'cache-control',
@@ -36,7 +43,7 @@ function corsHeaders(request, env) {
   const origins = allowedOrigins(env);
   const requestOrigin = request.headers.get('Origin') || '';
   const allowOrigin = origins.includes('*')
-    ? '*'
+    ? requestOrigin || '*'
     : origins.includes(requestOrigin) ||
         requestOrigin.startsWith('http://localhost:') ||
         requestOrigin.startsWith('http://127.0.0.1:')
@@ -45,6 +52,7 @@ function corsHeaders(request, env) {
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
+    'Access-Control-Allow-Credentials': 'true',
     'Access-Control-Allow-Headers':
       'Accept, Authorization, Content-Type, Range, Token, Tokenparam, X-Requested-With, X-JM-Session',
     'Access-Control-Expose-Headers':

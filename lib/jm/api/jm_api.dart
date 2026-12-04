@@ -19,6 +19,18 @@ const List<String> kJmManifestUrls = [
   'https://rup4a04-c03.tos-cn-beijing.bytepluses.com.cn/newsvr-2025.txt',
 ];
 
+/// Browser-friendly APP hosts that currently return CORS headers and allow
+/// the two authentication headers used by the APP API. They are appended to
+/// the manifest routes so Web can use the same direct API path as native.
+const List<String> kJmWebCorsHosts = [
+  'www.cdngwc.net',
+  'www.cdngwc.club',
+  'www.cdnutc.cc',
+  'www.cdnbtd.cc',
+  'www.cdnutc.club',
+  'www.cdnutc.me',
+];
+
 class JmApiException implements Exception {
   const JmApiException(this.message, {this.code, this.uri});
 
@@ -87,14 +99,15 @@ class JmApi {
     final ts = timestamp ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
     return {
       'Accept': 'application/json',
-      'User-Agent':
-          'Mozilla/5.0 (Linux; Android 9; V1938CT Build/PQ3A.190705.11211812; wv) '
-          'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 '
-          'Chrome/91.0.4472.114 Safari/537.36',
+      if (!kIsWeb)
+        'User-Agent':
+            'Mozilla/5.0 (Linux; Android 9; V1938CT Build/PQ3A.190705.11211812; wv) '
+            'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 '
+            'Chrome/91.0.4472.114 Safari/537.36',
       'Tokenparam': JmCrypto.tokenParam(ts, version: kJmVersion),
       'Token': token ?? JmCrypto.tokenFor(ts),
-      'X-Requested-With': 'com.JMComic3.app',
-      'Accept-Language': 'zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7',
+      if (!kIsWeb) 'X-Requested-With': 'com.JMComic3.app',
+      if (!kIsWeb) 'Accept-Language': 'zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7',
     };
   }
 
@@ -108,7 +121,7 @@ class JmApi {
         final body = response.data;
         if (body == null || body.isEmpty) continue;
         final decoded = JmCrypto.decryptHost(body);
-        final routes = _parseRoutes(jsonDecode(decoded));
+        final routes = _withWebFallbacks(_parseRoutes(jsonDecode(decoded)));
         if (routes.isNotEmpty) {
           _routes = routes;
           return routes;
@@ -118,7 +131,7 @@ class JmApi {
       }
     }
     final decoded = JmCrypto.decryptHost(kJmFallbackHostCode);
-    _routes = _parseRoutes(jsonDecode(decoded));
+    _routes = _withWebFallbacks(_parseRoutes(jsonDecode(decoded)));
     if (_routes.isEmpty) {
       throw const JmApiException('所有线路清单均不可用');
     }
@@ -147,10 +160,48 @@ class JmApi {
     return result;
   }
 
-  Future<List<JmRoute>> probeRoutes() async {
+  List<JmRoute> _withWebFallbacks(List<JmRoute> routes) {
+    if (kIsWeb) {
+      final byHost = {for (final route in routes) route.host: route};
+      final result = <JmRoute>[];
+      final seen = <String>{};
+      for (final host in kJmWebCorsHosts) {
+        if (seen.add(host)) {
+          result.add(byHost[host] ?? JmRoute(host: host, name: 'Web CORS 线路'));
+        }
+      }
+      for (final route in routes) {
+        if (seen.add(route.host)) result.add(route);
+      }
+      return result;
+    }
+    final result = <JmRoute>[...routes];
+    final seen = result.map((route) => route.host).toSet();
+    for (final host in kJmWebCorsHosts) {
+      if (seen.add(host)) {
+        result.add(JmRoute(host: host, name: '备用线路'));
+      }
+    }
+    return result;
+  }
+
+  static bool isWebCorsHost(String? host) {
+    final value = host?.trim().toLowerCase();
+    return value != null && kJmWebCorsHosts.contains(value);
+  }
+
+  /// Probes route health.
+  ///
+  /// On the web, the default is a fast probe: it tries browser-friendly routes
+  /// in priority order and stops at the first valid `/setting` payload. This
+  /// avoids a burst of expected CORS challenge failures during boot. The route
+  /// sheet requests an exhaustive probe when the user explicitly tests lines.
+  Future<List<JmRoute>> probeRoutes({bool exhaustive = false}) async {
     if (_routes.isEmpty) await discoverRoutes();
     final results = <JmRoute>[];
-    for (final route in _routes) {
+    final candidates = _routes;
+    for (var index = 0; index < candidates.length; index++) {
+      final route = candidates[index];
       final stopwatch = Stopwatch()..start();
       try {
         final ts = DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -165,7 +216,7 @@ class JmApi {
         );
         stopwatch.stop();
         final body = response.data ?? '';
-        if (response.statusCode == 200 && body.trim().isNotEmpty) {
+        if (_isValidSettingResponse(response.statusCode, body, ts)) {
           final latency = stopwatch.elapsedMicroseconds / 1000;
           results.add(
             route.copyWith(
@@ -178,6 +229,10 @@ class JmApi {
                   : JmRouteStatus.slow,
             ),
           );
+          if (kIsWeb && !exhaustive) {
+            results.addAll(candidates.skip(index + 1));
+            break;
+          }
         } else {
           results.add(route.copyWith(status: JmRouteStatus.offline));
         }
@@ -188,6 +243,24 @@ class JmApi {
     }
     _routes = results;
     return results;
+  }
+
+  bool _isValidSettingResponse(int? status, String body, int timestamp) {
+    if (status != 200 || body.trim().isEmpty) return false;
+    try {
+      final outer = jsonDecode(body);
+      if (outer is! Map) return false;
+      final map = jmMap(outer);
+      if (jmInt(map['code']) != 200) return false;
+      final data = map['data'];
+      if (data is String && data.isNotEmpty) {
+        JmCrypto.decryptApi(data, timestamp);
+        return true;
+      }
+      return data is Map || data is List;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<JmAppSettings> loadSettings({bool probeRoutesFirst = true}) async {
@@ -249,77 +322,114 @@ class JmApi {
         if (!candidates.contains(url)) candidates.add(url);
       }
     }
-    for (final base in candidates.take(allowRouteFallback ? 4 : 1)) {
+    for (final base in candidates.take(allowRouteFallback ? 8 : 1)) {
       final host = Uri.tryParse(base)?.host ?? base;
       if (!tried.add(host)) continue;
-      final ts = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      final params = <String, dynamic>{'lang': 'TW', ...?query};
-      final options = Options(
-        headers: _headers(timestamp: ts),
-        responseType: ResponseType.json,
-      );
-      final currentUser = user;
-      if (currentUser != null && currentUser.isLoggedIn) {
-        options.headers?['Authorization'] = 'Bearer ${currentUser.token}';
-        if (currentUser.session.isNotEmpty) {
-          if (kIsWeb) {
-            options.headers?['X-JM-Session'] = currentUser.session;
-          } else {
+      for (var attempt = 0; attempt < 2; attempt++) {
+        final ts = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+        final params = <String, dynamic>{'lang': 'TW', ...?query, 't': ts};
+        final options = Options(
+          headers: _headers(timestamp: ts),
+          responseType: ResponseType.json,
+        );
+        final currentUser = user;
+        if (kIsWeb && currentUser != null && currentUser.isLoggedIn) {
+          options.extra = {'withCredentials': true};
+        }
+        if (currentUser != null && currentUser.isLoggedIn) {
+          options.headers?['Authorization'] = 'Bearer ${currentUser.token}';
+          if (!kIsWeb && currentUser.session.isNotEmpty) {
             options.headers?['Cookie'] = 'AVS=${currentUser.session}';
           }
         }
-      }
-      try {
-        final targetUri =
-            Uri.parse('$base${path.replaceFirst(RegExp(r'^/+'), '')}').replace(
-              queryParameters: {
-                for (final entry in params.entries) entry.key: '${entry.value}',
-              },
+        try {
+          final targetUri =
+              Uri.parse(
+                '$base${path.replaceFirst(RegExp(r'^/+'), '')}',
+              ).replace(
+                queryParameters: {
+                  for (final entry in params.entries)
+                    entry.key: '${entry.value}',
+                },
+              );
+          final requestUri = jmRelayUri(targetUri).toString();
+          final response = post
+              ? await _dio.post<dynamic>(
+                  requestUri,
+                  data: FormData.fromMap(form ?? const {}),
+                  options: options,
+                )
+              : await _dio.get<dynamic>(requestUri, options: options);
+          final outer = response.data is Map
+              ? jmMap(response.data)
+              : jmMap(jsonDecode(response.data.toString()));
+          final code = jmInt(outer['code'], response.statusCode ?? 0);
+          if (response.statusCode != null && response.statusCode! >= 400) {
+            lastError = 'HTTP ${response.statusCode}';
+            await _retryDelay(attempt);
+            continue;
+          }
+          if (code != 200) {
+            lastError = jmText(
+              outer['msg'] ?? outer['errorMsg'] ?? outer['message'],
+              '接口返回 $code',
             );
-        final requestUri = jmRelayUri(targetUri).toString();
-        final response = post
-            ? await _dio.post<dynamic>(
-                requestUri,
-                data: FormData.fromMap(form ?? const {}),
-                options: options,
-              )
-            : await _dio.get<dynamic>(requestUri, options: options);
-        final outer = response.data is Map
-            ? jmMap(response.data)
-            : jmMap(jsonDecode(response.data.toString()));
-        final code = jmInt(outer['code'], response.statusCode ?? 0);
-        if (response.statusCode != null && response.statusCode! >= 400) {
-          lastError = 'HTTP ${response.statusCode}';
-          continue;
+            if (code == 401) break;
+            await _retryDelay(attempt);
+            continue;
+          }
+          final rawData = outer['data'];
+          dynamic decoded;
+          if (rawData is String && rawData.isNotEmpty) {
+            final text = JmCrypto.decryptApi(rawData, ts);
+            decoded = jsonDecode(text);
+          } else {
+            decoded = rawData;
+          }
+          if (decoded is Map) return jmMap(decoded);
+          if (decoded is List) return {'items': decoded};
+          if (decoded == null) {
+            lastError = '接口返回空数据';
+            await _retryDelay(attempt);
+            continue;
+          }
+          _rememberHealthyBase(base);
+          return {'value': decoded};
+        } on DioException catch (error) {
+          if (kDebugMode) {
+            debugPrint(
+              'JM API ${error.requestOptions.uri}: '
+              '${error.type.name} ${error.message ?? ''}',
+            );
+          }
+          lastError = '线路暂时不可用，请稍后重试';
+          if (kIsWeb && error.type == DioExceptionType.connectionError) {
+            break;
+          }
+          await _retryDelay(attempt);
+        } catch (error) {
+          lastError = error.toString();
+          await _retryDelay(attempt);
         }
-        if (code != 200) {
-          lastError = jmText(
-            outer['msg'] ?? outer['errorMsg'] ?? outer['message'],
-            '接口返回 $code',
-          );
-          if (code == 401) break;
-          continue;
-        }
-        final rawData = outer['data'];
-        dynamic decoded;
-        if (rawData is String && rawData.isNotEmpty) {
-          final text = JmCrypto.decryptApi(rawData, ts);
-          decoded = jsonDecode(text);
-        } else {
-          decoded = rawData;
-        }
-        if (decoded is Map) return jmMap(decoded);
-        if (decoded is List) return {'items': decoded};
-        if (decoded == null) {
-          lastError = '接口返回空数据';
-          continue;
-        }
-        return {'value': decoded};
-      } catch (error) {
-        lastError = error.toString();
       }
     }
     throw JmApiException(lastError);
+  }
+
+  static Future<void> _retryDelay(int attempt) async {
+    if (attempt == 0) {
+      await Future<void>.delayed(const Duration(milliseconds: 180));
+    }
+  }
+
+  void _rememberHealthyBase(String base) {
+    final host = Uri.tryParse(base)?.host;
+    if (host == null || host.isEmpty) return;
+    _baseUrl = 'https://$host/';
+    final index = _routes.indexWhere((route) => route.host == host);
+    if (index <= 0) return;
+    final route = _routes.removeAt(index);
+    _routes.insert(0, route);
   }
 
   Future<List<JmPromoteSection>> getPromote() async {
