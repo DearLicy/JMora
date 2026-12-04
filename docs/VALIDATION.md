@@ -125,4 +125,13 @@ flutter test           -> 13 tests passed
 - 手机：Dramora 式底栏、缩放按压反馈和 Bouncing 滚动物理。
 - 阅读器：打开后预热当前页前后 2 页；封面与详情卡片悬停会预取对应数据。
 
-实际 Actions run ID、artifact 大小和 SHA-256 在本轮构建完成后补充。
+GitHub Actions 运行 `47381052772` 已全部通过：
+
+- `Analyze & Test`：format、analyze、13 项测试与 coverage 上传通过。
+- `Web build`：artifact 14,360,461 bytes。
+- `Android build`：debug-signed fallback APK artifact 28,897,154 bytes。
+- `Windows build`：Windows x64 免安装 zip artifact 15,748,306 bytes。
+- `macOS build`：unsigned `.app.zip` artifact 23,504,472 bytes。
+- Windows job 固定使用 `windows-2022` runner，避免 Flutter 3.35 在 `windows-latest` 上误选 Visual Studio 2019。
+
+正式 SHA-256、签名状态和 unsigned iOS IPA 由后续 `Release` workflow 生成并记录。
