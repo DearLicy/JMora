@@ -9,9 +9,10 @@ import '../layout/jm_layout.dart';
 import '../models/jm_models.dart';
 import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
-import '../widgets/jm_pressable.dart';
+import '../widgets/jm_ui.dart';
 import '../widgets/jm_widgets.dart';
 import 'detail_page.dart';
+import 'search_page.dart';
 import '../widgets/jm_refresh_indicator.dart';
 
 class JmCategoryPage extends StatefulWidget {
@@ -151,7 +152,7 @@ class _JmCategoryPageState extends State<JmCategoryPage>
   Widget build(BuildContext context) {
     super.build(context);
     final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.5);
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -167,99 +168,219 @@ class _JmCategoryPageState extends State<JmCategoryPage>
                         physics: const BouncingScrollPhysics(
                           parent: AlwaysScrollableScrollPhysics(),
                         ),
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
+                        padding: const EdgeInsets.only(bottom: 36),
                         children: [
-                          const Text(
-                            '分类',
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.6,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            '沿着口味，找到下一本',
-                            style: TextStyle(color: muted, fontSize: 12),
-                          ),
-                          const SizedBox(height: 18),
-                          ...(_catalog?.categories ?? []).map(
-                            (category) => _CategoryRow(
-                              category: category,
-                              onTap: () => _openCategory(category),
-                            ),
-                          ),
-                          if ((_catalog?.blocks ?? []).isNotEmpty) ...[
-                            const SizedBox(height: 18),
-                            ...(_catalog!.blocks).map(
-                              (block) => Padding(
-                                padding: const EdgeInsets.only(bottom: 20),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      block.title,
-                                      style: theme.textTheme.titleMedium,
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Wrap(
-                                      spacing: 8,
-                                      runSpacing: 8,
-                                      children: block.tags
-                                          .map(
-                                            (tag) => JmTagChip(
-                                              text: tag,
-                                              onTap: () =>
-                                                  Navigator.of(context).push(
-                                                    MaterialPageRoute<void>(
-                                                      builder: (_) =>
-                                                          JmCategoryTagPage(
-                                                            tag: tag,
-                                                          ),
-                                                    ),
-                                                  ),
-                                            ),
-                                          )
-                                          .toList(growable: false),
+                          JmContentFrame(
+                            maxWidth: 1180,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                JmPageHeader(
+                                  title: '分类',
+                                  subtitle: '按题材、人气和更新时间发现作品',
+                                  padding: const EdgeInsets.fromLTRB(
+                                    20,
+                                    12,
+                                    20,
+                                    8,
+                                  ),
+                                  actions: [
+                                    JmRoundIconButton(
+                                      icon: Icons.search_rounded,
+                                      semanticLabel: '搜索',
+                                      onTap: () => Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => const JmSearchPage(
+                                            standalone: true,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ],
                                 ),
-                              ),
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    8,
+                                    16,
+                                    0,
+                                  ),
+                                  child: JmPanel(
+                                    radius: 16,
+                                    border: false,
+                                    color: theme.colorScheme.surfaceContainer,
+                                    padding: EdgeInsets.zero,
+                                    onTap: () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => const JmSearchPage(
+                                          standalone: true,
+                                        ),
+                                      ),
+                                    ),
+                                    child: SizedBox(
+                                      height: 52,
+                                      child: Row(
+                                        children: [
+                                          const SizedBox(width: 15),
+                                          Icon(
+                                            Icons.search_rounded,
+                                            size: 20,
+                                            color: muted,
+                                          ),
+                                          const SizedBox(width: 9),
+                                          Text(
+                                            '搜索作品、作者或标签',
+                                            style: TextStyle(
+                                              color: muted,
+                                              fontSize: 12.5,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    20,
+                                    24,
+                                    20,
+                                    12,
+                                  ),
+                                  child: const JmSectionHeading(
+                                    title: '浏览分类',
+                                    subtitle: '选择一个方向开始探索',
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  child: LayoutBuilder(
+                                    builder: (context, constraints) {
+                                      final columns =
+                                          constraints.maxWidth >= 900
+                                          ? 4
+                                          : constraints.maxWidth >= 560
+                                          ? 3
+                                          : 2;
+                                      return GridView.builder(
+                                        shrinkWrap: true,
+                                        physics:
+                                            const NeverScrollableScrollPhysics(),
+                                        itemCount:
+                                            (_catalog?.categories ?? []).length,
+                                        gridDelegate:
+                                            SliverGridDelegateWithFixedCrossAxisCount(
+                                              crossAxisCount: columns,
+                                              crossAxisSpacing: 10,
+                                              mainAxisSpacing: 10,
+                                              childAspectRatio: 1.35,
+                                            ),
+                                        itemBuilder: (context, index) {
+                                          final category =
+                                              _catalog!.categories[index];
+                                          return _CategoryRow(
+                                            category: category,
+                                            onTap: () =>
+                                                _openCategory(category),
+                                          );
+                                        },
+                                      );
+                                    },
+                                  ),
+                                ),
+                                if ((_catalog?.blocks ?? []).isNotEmpty) ...[
+                                  const Padding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      20,
+                                      26,
+                                      20,
+                                      12,
+                                    ),
+                                    child: JmSectionHeading(
+                                      title: '热门标签',
+                                      subtitle: '直接按标签找作品',
+                                    ),
+                                  ),
+                                  for (final block in _catalog!.blocks)
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        0,
+                                        16,
+                                        12,
+                                      ),
+                                      child: JmPanel(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              block.title,
+                                              style: const TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 12),
+                                            Wrap(
+                                              spacing: 8,
+                                              runSpacing: 8,
+                                              children: block.tags
+                                                  .map(
+                                                    (tag) => JmTagChip(
+                                                      text: tag,
+                                                      onTap: () =>
+                                                          Navigator.of(
+                                                            context,
+                                                          ).push(
+                                                            MaterialPageRoute<
+                                                              void
+                                                            >(
+                                                              builder: (_) =>
+                                                                  JmCategoryTagPage(
+                                                                    tag: tag,
+                                                                  ),
+                                                            ),
+                                                          ),
+                                                    ),
+                                                  )
+                                                  .toList(growable: false),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ],
                             ),
-                          ],
+                          ),
                         ],
                       ),
                     )
             : Column(
                 children: [
+                  JmPageHeader(
+                    title: _selected!.name,
+                    subtitle: '${_items.length} 部作品',
+                    leading: IconButton(
+                      onPressed: () => setState(() => _selected = null),
+                      icon: const Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        size: 19,
+                      ),
+                    ),
+                  ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 6, 20, 0),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          onPressed: () => setState(() => _selected = null),
-                          icon: const Icon(
-                            Icons.arrow_back_ios_new_rounded,
-                            size: 19,
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            _selected!.name,
-                            style: theme.textTheme.titleLarge,
-                          ),
-                        ),
-                        JmTagChip(
-                          text: '最近更新',
-                          active: _order == 'mr',
-                          onTap: () => _changeOrder('mr'),
-                        ),
-                        const SizedBox(width: 7),
-                        JmTagChip(
-                          text: '人气',
-                          active: _order == 'mv',
-                          onTap: () => _changeOrder('mv'),
-                        ),
+                    padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+                    child: JmSegmentedControl<String>(
+                      selected: _order,
+                      onChanged: _changeOrder,
+                      compact: true,
+                      segments: const [
+                        JmSegment(value: 'mr', label: '最近更新'),
+                        JmSegment(value: 'mv', label: '人气最高'),
                       ],
                     ),
                   ),
@@ -285,43 +406,43 @@ class _JmCategoryPageState extends State<JmCategoryPage>
         ),
       );
     }
-    return GridView.builder(
-      controller: _scroll,
-      physics: const BouncingScrollPhysics(
-        parent: AlwaysScrollableScrollPhysics(),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
-      itemCount: _items.length + (_loadingMore ? 1 : 0),
-      gridDelegate: jmComicGridDelegate(
-        maxCrossAxisExtent: 218,
-        mainAxisSpacing: 14,
-        crossAxisSpacing: 12,
-        childAspectRatio: 0.68,
-      ),
-      itemBuilder: (context, index) {
-        if (index >= _items.length) {
-          return const Center(
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: JmColors.accent,
+    return JmRefreshIndicator(
+      onRefresh: () => _loadPage(1),
+      child: GridView.builder(
+        controller: _scroll,
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
+        itemCount: _items.length + (_loadingMore ? 1 : 0),
+        gridDelegate: jmComicGridDelegate(
+          maxCrossAxisExtent: 218,
+          mainAxisSpacing: 16,
+          crossAxisSpacing: 12,
+          childAspectRatio: 0.68,
+        ),
+        itemBuilder: (context, index) {
+          if (index >= _items.length) {
+            return const Center(
+              child: CircularProgressIndicator(strokeWidth: 2),
+            );
+          }
+          final comic = _items[index];
+          final tag = 'jm-category-${comic.id}';
+          return JmComicCard(
+            comic: comic,
+            heroTag: tag,
+            onHover: () =>
+                context.read<JmAppController>().api.prefetchAlbum(comic.id),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    JmDetailPage(id: comic.id, summary: comic, heroTag: tag),
+              ),
             ),
           );
-        }
-        final comic = _items[index];
-        final tag = 'jm-category-${comic.id}';
-        return JmComicCard(
-          comic: comic,
-          heroTag: tag,
-          onHover: () =>
-              context.read<JmAppController>().api.prefetchAlbum(comic.id),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) =>
-                  JmDetailPage(id: comic.id, summary: comic, heroTag: tag),
-            ),
-          ),
-        );
-      },
+        },
+      ),
     );
   }
 }
@@ -334,74 +455,52 @@ class _CategoryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        clipBehavior: Clip.antiAlias,
-        child: JmPressable(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          semanticLabel: category.name,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(13, 12, 10, 12),
-            child: Row(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: JmColors.accent.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                  child: const Icon(
-                    Icons.auto_stories_rounded,
-                    color: JmColors.accent,
-                    size: 21,
-                  ),
+    return JmPanel(
+      padding: const EdgeInsets.all(14),
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: context.jmSurfaceMuted,
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        category.name,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      if (category.subCategories.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          category.subCategories
-                              .map((item) => item.name)
-                              .join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: theme.colorScheme.onSurface.withValues(
-                              alpha: 0.42,
-                            ),
-                            fontSize: 10.5,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+                child: Icon(
+                  Icons.auto_stories_outlined,
+                  color: context.jmOnSurface,
+                  size: 19,
                 ),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
-                  size: 21,
-                ),
-              ],
-            ),
+              ),
+              const Spacer(),
+              Icon(
+                Icons.arrow_outward_rounded,
+                color: context.jmMuted,
+                size: 18,
+              ),
+            ],
           ),
-        ),
+          const Spacer(),
+          Text(
+            category.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            category.subCategories.isEmpty
+                ? '浏览全部作品'
+                : '${category.subCategories.length} 个子分类',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: context.jmMuted, fontSize: 10),
+          ),
+        ],
       ),
     );
   }

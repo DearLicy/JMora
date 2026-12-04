@@ -10,6 +10,7 @@ import '../auth/jm_preferences_controller.dart';
 import '../layout/jm_layout.dart';
 import '../services/jm_update_service.dart';
 import '../theme/jm_theme.dart';
+import '../widgets/jm_ui.dart';
 import '../widgets/jm_widgets.dart';
 import 'announcements_page.dart';
 import 'login_sheet.dart';
@@ -313,21 +314,22 @@ class _JmSettingsPageState extends State<JmSettingsPage> {
     final accountSubtitle = loggedIn
         ? 'UID ${user!.uid} · ${user.levelName.isEmpty ? 'Lv.${user.level}' : user.levelName}'
         : '登录后同步收藏、签到、追漫与评论区';
-    final surfaceLow = Theme.of(context).colorScheme.surfaceContainerLow;
     return Scaffold(
-      backgroundColor: surfaceLow,
-      appBar: AppBar(
-        backgroundColor: surfaceLow,
-        surfaceTintColor: Colors.transparent,
-        title: const Text('设置'),
-      ),
       body: SafeArea(
-        top: false,
         child: JmContentFrame(
           maxWidth: 940,
           child: ListView(
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 42),
             children: [
+              JmPageHeader(
+                title: '设置',
+                subtitle: '外观、阅读、线路与账号',
+                padding: const EdgeInsets.fromLTRB(2, 4, 2, 16),
+                leading: IconButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 19),
+                ),
+              ),
               _SettingsGroup(
                 title: '外观与语言',
                 children: [
@@ -602,8 +604,13 @@ class _SettingsGroup extends StatelessWidget {
         ),
         Container(
           decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(18),
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: Theme.of(
+                context,
+              ).colorScheme.outlineVariant.withValues(alpha: 0.8),
+            ),
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(children: children),

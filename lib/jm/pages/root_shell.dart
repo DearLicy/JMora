@@ -20,7 +20,14 @@ import 'profile_page.dart';
 import 'update_sheet.dart';
 
 class JmRootShell extends StatefulWidget {
-  const JmRootShell({super.key});
+  const JmRootShell({
+    super.key,
+    this.initialIndex = 0,
+    this.enableStartupChecks = true,
+  });
+
+  final int initialIndex;
+  final bool enableStartupChecks;
 
   static const navigationItems = <(IconData, IconData, String)>[
     (Icons.home_outlined, Icons.home_rounded, '首页'),
@@ -36,8 +43,8 @@ class JmRootShell extends StatefulWidget {
 class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
   static const _updateCheckedKey = 'jmora.update.last_checked.v1';
 
-  int _index = 0;
-  final Set<int> _visited = {0};
+  late int _index;
+  late final Set<int> _visited;
   bool _startupChecksRunning = false;
   bool _announcementSheetOpen = false;
   String? _pendingAnnouncementId;
@@ -52,10 +59,14 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _index = widget.initialIndex.clamp(0, _pages.length - 1);
+    _visited = {_index};
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_runStartupChecks());
-    });
+    if (widget.enableStartupChecks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_runStartupChecks());
+      });
+    }
   }
 
   @override
@@ -173,19 +184,36 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
     final width = MediaQuery.sizeOf(context).width;
     final desktop = width >= JmBreakpoints.expanded;
     final extendedRail = width >= JmBreakpoints.wide;
-    final pages = IndexedStack(
-      index: _index,
-      children: List.generate(
-        _pages.length,
-        (index) => _visited.contains(index)
-            ? TickerMode(
-                enabled: index == _index,
-                child: ExcludeSemantics(
-                  excluding: index != _index,
-                  child: _pages[index],
+    final pages = ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: Stack(
+        fit: StackFit.expand,
+        children: List.generate(_pages.length, (index) {
+          if (!_visited.contains(index)) return const SizedBox.shrink();
+          final selected = index == _index;
+          return IgnorePointer(
+            ignoring: !selected,
+            child: TickerMode(
+              enabled: selected,
+              child: ExcludeSemantics(
+                excluding: !selected,
+                child: AnimatedOpacity(
+                  opacity: selected ? 1 : 0,
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: AnimatedSlide(
+                    offset: selected
+                        ? Offset.zero
+                        : Offset(index < _index ? -0.012 : 0.012, 0),
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    child: _pages[index],
+                  ),
                 ),
-              )
-            : const SizedBox.shrink(),
+              ),
+            ),
+          );
+        }),
       ),
     );
     return PopScope(
@@ -245,77 +273,70 @@ class JmAppBottomBar extends StatelessWidget {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final muted = theme.colorScheme.onSurface.withValues(alpha: 0.42);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface.withValues(alpha: dark ? 0.96 : 0.98),
-        border: Border(
-          top: BorderSide(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.18),
-          ),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? 0.28 : 0.05),
-            blurRadius: 24,
-            offset: const Offset(0, -6),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 60,
-          child: Row(
-            children: List.generate(items.length, (itemIndex) {
-              final selected = itemIndex == index;
-              final item = items[itemIndex];
-              return Expanded(
-                child: Semantics(
-                  selected: selected,
-                  button: true,
-                  label: item.$3,
-                  child: JmPressable(
-                    key: ValueKey('jm-nav-item-$itemIndex'),
-                    onTap: () => onSelected(itemIndex),
-                    button: false,
-                    pressedOpacity: 0.72,
-                    child: Center(
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Container(
+            height: 68,
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface.withValues(
+                alpha: dark ? 0.94 : 0.96,
+              ),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: dark ? 0.34 : 0.1),
+                  blurRadius: 30,
+                  offset: const Offset(0, 12),
+                ),
+              ],
+            ),
+            child: Row(
+              children: List.generate(items.length, (itemIndex) {
+                final selected = itemIndex == index;
+                final item = items[itemIndex];
+                return Expanded(
+                  child: Semantics(
+                    selected: selected,
+                    button: true,
+                    label: item.$3,
+                    child: JmPressable(
+                      key: ValueKey('jm-nav-item-$itemIndex'),
+                      onTap: () => onSelected(itemIndex),
+                      borderRadius: BorderRadius.circular(18),
+                      button: false,
+                      pressedOpacity: 0.74,
                       child: AnimatedContainer(
                         key: ValueKey('jm-nav-surface-$itemIndex'),
                         duration: const Duration(milliseconds: 220),
                         curve: Curves.easeOutCubic,
-                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 5),
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        padding: const EdgeInsets.symmetric(vertical: 5),
                         decoration: BoxDecoration(
                           color: selected
-                              ? JmColors.accent.withValues(
-                                  alpha: dark ? 0.16 : 0.1,
-                                )
+                              ? theme.colorScheme.surfaceContainerHigh
                               : Colors.transparent,
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(18),
                         ),
                         child: Column(
-                          mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 180),
-                              switchInCurve: Curves.easeOutCubic,
-                              transitionBuilder: (child, animation) =>
-                                  FadeTransition(
-                                    opacity: animation,
-                                    child: child,
-                                  ),
-                              child: Icon(
-                                selected ? item.$2 : item.$1,
-                                key: ValueKey<bool>(selected),
-                                size: 22,
-                                color: selected ? JmColors.accent : muted,
-                              ),
+                            Icon(
+                              selected ? item.$2 : item.$1,
+                              size: 21,
+                              color: selected ? JmColors.accent : muted,
                             ),
                             const SizedBox(height: 3),
-                            AnimatedDefaultTextStyle(
-                              duration: const Duration(milliseconds: 180),
-                              curve: Curves.easeOutCubic,
+                            Text(
+                              item.$3,
                               style: TextStyle(
                                 fontSize: 10,
                                 height: 1,
@@ -326,16 +347,15 @@ class JmAppBottomBar extends StatelessWidget {
                                     ? theme.colorScheme.onSurface
                                     : muted,
                               ),
-                              child: Text(item.$3),
                             ),
                           ],
                         ),
                       ),
                     ),
                   ),
-                ),
-              );
-            }),
+                );
+              }),
+            ),
           ),
         ),
       ),
@@ -365,13 +385,13 @@ class _DesktopRail extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
-        width: extended ? 196 : 86,
-        padding: EdgeInsets.fromLTRB(extended ? 16 : 10, 22, 10, 16),
+        width: extended ? 224 : 84,
+        padding: EdgeInsets.fromLTRB(extended ? 18 : 10, 24, 10, 18),
         decoration: BoxDecoration(
-          color: theme.scaffoldBackgroundColor,
+          color: theme.colorScheme.surfaceContainerLow,
           border: Border(
             right: BorderSide(
-              color: theme.dividerColor.withValues(alpha: 0.36),
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
             ),
           ),
         ),
@@ -386,20 +406,20 @@ class _DesktopRail extends StatelessWidget {
                     : MainAxisAlignment.center,
                 children: [
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(13),
+                    borderRadius: BorderRadius.circular(14),
                     child: Image.asset(
                       'assets/brand/jm_logo_72.png',
-                      width: 38,
-                      height: 38,
+                      width: 40,
+                      height: 40,
                       fit: BoxFit.cover,
                     ),
                   ),
                   if (extended) ...[
-                    const SizedBox(width: 11),
+                    const SizedBox(width: 12),
                     const Text(
                       'JMora',
                       style: TextStyle(
-                        fontSize: 20,
+                        fontSize: 21,
                         fontWeight: FontWeight.w900,
                         letterSpacing: -0.5,
                       ),
@@ -408,7 +428,7 @@ class _DesktopRail extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 34),
+            const SizedBox(height: 36),
             for (var itemIndex = 0; itemIndex < items.length; itemIndex++)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
@@ -418,15 +438,21 @@ class _DesktopRail extends StatelessWidget {
                     borderRadius: BorderRadius.circular(16),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 190),
-                      height: 48,
+                      height: 50,
                       padding: EdgeInsets.symmetric(
                         horizontal: extended ? 14 : 0,
                       ),
                       decoration: BoxDecoration(
                         color: itemIndex == index
-                            ? JmColors.accent.withValues(alpha: 0.12)
+                            ? theme.colorScheme.surface
                             : Colors.transparent,
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(17),
+                        border: itemIndex == index
+                            ? Border.all(
+                                color: theme.colorScheme.outlineVariant
+                                    .withValues(alpha: 0.7),
+                              )
+                            : null,
                       ),
                       child: Row(
                         mainAxisAlignment: extended

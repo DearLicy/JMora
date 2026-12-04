@@ -10,20 +10,27 @@ import '../layout/jm_layout.dart';
 import '../models/jm_models.dart';
 import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
+import '../utils/jm_format.dart';
 import '../widgets/jm_browser_image.dart';
-import '../widgets/jm_feature_strip.dart';
 import '../widgets/jm_pressable.dart';
 import '../widgets/jm_refresh_indicator.dart';
+import '../widgets/jm_ui.dart';
 import '../widgets/jm_widgets.dart';
 import 'announcements_page.dart';
+import 'blog_pages.dart';
+import 'bonus_page.dart';
+import 'community_pages.dart';
 import 'daily_sheet.dart';
 import 'detail_page.dart';
+import 'games_page.dart';
 import 'login_sheet.dart';
 import 'notifications_page.dart';
+import 'novel_pages.dart';
 import 'reader_page.dart';
 import 'routes_sheet.dart';
 import 'settings_page.dart';
 import 'tasks_page.dart';
+import 'weekly_page.dart';
 
 class JmProfilePage extends StatefulWidget {
   const JmProfilePage({super.key});
@@ -71,13 +78,14 @@ class _JmProfilePageState extends State<JmProfilePage>
           unread = await controller.api.getUnreadNotificationCount();
         } catch (_) {}
       }
-      if (mounted) {
-        setState(() {
-          _daily = daily;
-          _unread = unread;
-        });
-      }
-    } catch (_) {}
+      if (!mounted) return;
+      setState(() {
+        _daily = daily;
+        _unread = unread;
+      });
+    } catch (_) {
+      // 概览失败不影响收藏、追漫和本地历史。
+    }
   }
 
   Future<void> _loadLibrary({bool force = false}) async {
@@ -86,32 +94,29 @@ class _JmProfilePageState extends State<JmProfilePage>
     final user = controller.user;
     if (_tab == 2) {
       final items = _recentSummaries(controller.readingHistory);
-      if (mounted) {
-        setState(() {
-          _cache[2] = items;
-          _loadingLibrary = false;
-          _libraryError = null;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _cache[2] = items;
+        _loadingLibrary = false;
+        _libraryError = null;
+      });
       return;
     }
     if (user == null || !user.isLoggedIn) {
-      if (mounted) {
-        setState(() {
-          _cache[_tab] = const [];
-          _loadingLibrary = false;
-          _libraryError = null;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _cache[_tab] = const [];
+        _loadingLibrary = false;
+        _libraryError = null;
+      });
       return;
     }
     if (!force && _cache.containsKey(_tab)) {
-      if (mounted) {
-        setState(() {
-          _loadingLibrary = false;
-          _libraryError = null;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _loadingLibrary = false;
+        _libraryError = null;
+      });
       return;
     }
     setState(() {
@@ -246,8 +251,6 @@ class _JmProfilePageState extends State<JmProfilePage>
     final preferences = context.watch<JmPreferencesController>();
     final user = controller.user;
     final loggedIn = user?.isLoggedIn == true;
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
     if (_lastLoggedIn != loggedIn) {
       _lastLoggedIn = loggedIn;
       _cache.clear();
@@ -256,105 +259,152 @@ class _JmProfilePageState extends State<JmProfilePage>
       });
     }
 
-    final top = MediaQuery.paddingOf(context).top;
-    final desktop = MediaQuery.sizeOf(context).width >= 900;
+    final width = MediaQuery.sizeOf(context).width;
+    final desktop = width >= 980;
     final items = _cache[_tab] ?? const <JmComicSummary>[];
+    final horizontal = desktop ? 28.0 : 16.0;
+    final recentCount = controller.readingHistory.length;
 
-    return ColoredBox(
-      color: theme.scaffoldBackgroundColor,
-      child: JmRefreshIndicator(
-        onRefresh: _loadAll,
-        child: JmContentFrame(
-          maxWidth: 1180,
-          child: CustomScrollView(
-            key: PageStorageKey<String>(
-              'jm-profile-${loggedIn ? 'in' : 'out'}',
+    final account = _AccountCard(
+      user: loggedIn ? user : null,
+      daily: _daily,
+      recentCount: recentCount,
+      unread: preferences.unreadBadges ? _unread : 0,
+      onLogin: _login,
+      onSettings: () => _open(const JmSettingsPage()),
+      onFavorites: () => _selectTab(0),
+      onRecent: () => _selectTab(2),
+      onMessages: () => _open(const JmNotificationsPage()),
+    );
+    final library = _LibrarySection(
+      loggedIn: loggedIn,
+      selectedTab: _tab,
+      items: items,
+      loading: _loadingLibrary,
+      error: _libraryError,
+      readingHistory: controller.readingHistory,
+      onSelectTab: _selectTab,
+      onRetry: () => _loadLibrary(force: true),
+      onOpen: _openItem,
+    );
+    final services = _ServicesSection(
+      loggedIn: loggedIn,
+      daily: _daily,
+      unread: preferences.unreadBadges ? _unread : 0,
+      onDaily: _openDaily,
+      onTasks: () => _open(const JmTasksPage()),
+      onNotifications: () => _open(const JmNotificationsPage()),
+      onAnnouncements: () => _open(const JmAnnouncementsPage()),
+    );
+    final explore = _ExploreSection(
+      onWeekly: () => _open(const JmWeeklyPage()),
+      onBlogs: () => _open(const JmBlogsPage()),
+      onCommunity: () => _open(const JmForumPage()),
+      onGames: () => _open(const JmGamesPage()),
+      onNovels: () => _open(const JmNovelsPage()),
+      onBonus: () => _open(const JmBonusPage()),
+      onRoutes: () => showJmRoutesSheet(context),
+    );
+
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: JmRefreshIndicator(
+          onRefresh: _loadAll,
+          child: ListView(
+            key: PageStorageKey<String>('jm-profile-v2-$loggedIn'),
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
             ),
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
-            ),
-            slivers: [
-              SliverToBoxAdapter(
-                child: _ProfileHeader(
-                  top: top,
-                  user: user,
-                  unread: preferences.unreadBadges ? _unread : 0,
-                  recentCount: controller.readingHistory.length,
-                  onLogin: _login,
-                  onMessages: () async {
-                    _open(const JmNotificationsPage());
-                    await _loadOverview();
-                  },
-                  onSettings: () => _open(const JmSettingsPage()),
-                  onFavorites: () => _selectTab(0),
-                  onRecent: () => _selectTab(2),
-                ),
-              ),
-              if (loggedIn)
-                SliverToBoxAdapter(
-                  child: _QuickActions(
-                    selected: _tab,
-                    onFavorites: () => _selectTab(0),
-                    onWatch: () => _selectTab(1),
-                    onRecent: () => _selectTab(2),
-                  ),
-                )
-              else
-                const SliverToBoxAdapter(child: _GuestBenefits()),
-              if (loggedIn)
-                _buildLibrarySliver(
-                  context,
-                  items: items,
-                  loading: _loadingLibrary,
-                  error: _libraryError,
-                ),
-              if (loggedIn)
-                SliverToBoxAdapter(
-                  child: _DailyEntry(daily: _daily, onTap: _openDaily),
-                ),
-              SliverToBoxAdapter(
-                child: _MoreFunctions(
-                  loggedIn: loggedIn,
-                  unread: preferences.unreadBadges ? _unread : 0,
-                  onNotifications: () => _open(const JmNotificationsPage()),
-                  onTasks: () => _open(const JmTasksPage()),
-                  onAnnouncements: () => _open(const JmAnnouncementsPage()),
-                  onDaily: _openDaily,
-                  onRoutes: () => showJmRoutesSheet(context),
-                  onSettings: () => _open(const JmSettingsPage()),
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    desktop ? 18 : 14,
-                    24,
-                    desktop ? 18 : 14,
-                    0,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const _ProfileSectionTitle(
-                        title: 'JM 全部功能',
-                        subtitle: '官方 APP 与网页版的用户功能',
+            padding: const EdgeInsets.only(bottom: 28),
+            children: [
+              JmContentFrame(
+                maxWidth: 1180,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    JmPageHeader(
+                      title: '我的',
+                      subtitle: loggedIn ? '账号、内容库与阅读服务' : '登录后同步收藏和阅读进度',
+                      padding: EdgeInsets.fromLTRB(
+                        horizontal,
+                        12,
+                        horizontal,
+                        8,
                       ),
-                      const SizedBox(height: 10),
-                      JmFeatureStrip(desktop: desktop),
-                    ],
-                  ),
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 28, 16, 34),
-                  child: Center(
-                    child: Text(
-                      'JMora ${JmAppMetadata.versionLabel} · 无官方广告 · 内容权利归原权利人',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: muted, fontSize: 9.5),
+                      actions: [
+                        if (loggedIn)
+                          JmRoundIconButton(
+                            key: const ValueKey('jm-profile-messages'),
+                            icon: Icons.notifications_none_rounded,
+                            badge: preferences.unreadBadges ? _unread : 0,
+                            semanticLabel: '站内通知',
+                            onTap: () {
+                              _open(const JmNotificationsPage());
+                              unawaited(_loadOverview());
+                            },
+                          ),
+                        if (loggedIn) const SizedBox(width: 8),
+                        JmRoundIconButton(
+                          key: const ValueKey('jm-profile-settings'),
+                          icon: Icons.settings_outlined,
+                          semanticLabel: '设置',
+                          onTap: () => _open(const JmSettingsPage()),
+                        ),
+                      ],
                     ),
-                  ),
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        horizontal,
+                        4,
+                        horizontal,
+                        0,
+                      ),
+                      child: desktop
+                          ? Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SizedBox(
+                                  width: 360,
+                                  child: Column(
+                                    children: [
+                                      account,
+                                      const SizedBox(height: 24),
+                                      services,
+                                      const SizedBox(height: 24),
+                                      explore,
+                                      const SizedBox(height: 20),
+                                      const _ProfileFooter(),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 24),
+                                Expanded(
+                                  child: Column(
+                                    children: [
+                                      library,
+                                      const SizedBox(height: 20),
+                                      const _ReadingTip(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Column(
+                              children: [
+                                account,
+                                const SizedBox(height: 24),
+                                library,
+                                const SizedBox(height: 24),
+                                services,
+                                const SizedBox(height: 24),
+                                explore,
+                                const SizedBox(height: 20),
+                                const _ProfileFooter(),
+                              ],
+                            ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -363,262 +413,160 @@ class _JmProfilePageState extends State<JmProfilePage>
       ),
     );
   }
-
-  Widget _buildLibrarySliver(
-    BuildContext context, {
-    required List<JmComicSummary> items,
-    required bool loading,
-    required String? error,
-  }) {
-    if (loading && items.isEmpty) {
-      return SliverPadding(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
-        sliver: SliverGrid(
-          delegate: SliverChildBuilderDelegate(
-            (_, _) => const _ProfileSkeletonCard(),
-            childCount: 6,
-          ),
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 140,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 18,
-            childAspectRatio: 0.59,
-          ),
-        ),
-      );
-    }
-    if (error != null && items.isEmpty) {
-      return SliverToBoxAdapter(
-        child: SizedBox(
-          height: 280,
-          child: JmErrorState(
-            message: error,
-            onRetry: () => _loadLibrary(force: true),
-          ),
-        ),
-      );
-    }
-    if (items.isEmpty) {
-      final title = switch (_tab) {
-        0 => '还没有收藏',
-        1 => '还没有追漫记录',
-        _ => '还没有阅读记录',
-      };
-      final message = switch (_tab) {
-        0 => '遇到喜欢的作品时，点一下心形收藏。',
-        1 => '打开作品后会自动记录在这里。',
-        _ => '阅读任意章节后，会保留最近进度。',
-      };
-      return SliverToBoxAdapter(
-        child: SizedBox(
-          height: 260,
-          child: JmEmptyState(
-            icon: switch (_tab) {
-              0 => Icons.favorite_border_rounded,
-              1 => Icons.bookmark_border_rounded,
-              _ => Icons.history_rounded,
-            },
-            title: title,
-            message: message,
-          ),
-        ),
-      );
-    }
-    return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
-      sliver: SliverGrid(
-        key: const ValueKey('jm-profile-library-grid'),
-        delegate: SliverChildBuilderDelegate((context, index) {
-          final comic = items[index];
-          JmReadingPosition? position;
-          if (_tab == 2) {
-            for (final entry
-                in context.read<JmAppController>().readingHistory) {
-              if (entry.albumId == comic.id) {
-                position = entry;
-                break;
-              }
-            }
-          }
-          return _ProfileLibraryCard(
-            key: ValueKey('jm-profile-card-$_tab-${comic.id}'),
-            comic: comic,
-            position: position,
-            heroTag: 'jm-profile-$_tab-${comic.id}',
-            onTap: () => _openItem(comic),
-          );
-        }, childCount: items.length),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 140,
-          crossAxisSpacing: 10,
-          mainAxisSpacing: 18,
-          childAspectRatio: 0.59,
-        ),
-      ),
-    );
-  }
 }
 
-class _ProfileHeader extends StatelessWidget {
-  const _ProfileHeader({
-    required this.top,
+class _AccountCard extends StatelessWidget {
+  const _AccountCard({
     required this.user,
-    required this.unread,
+    required this.daily,
     required this.recentCount,
+    required this.unread,
     required this.onLogin,
-    required this.onMessages,
     required this.onSettings,
     required this.onFavorites,
     required this.onRecent,
+    required this.onMessages,
   });
 
-  final double top;
   final JmUser? user;
-  final int unread;
+  final JmDailyData? daily;
   final int recentCount;
+  final int unread;
   final VoidCallback onLogin;
-  final VoidCallback onMessages;
   final VoidCallback onSettings;
   final VoidCallback onFavorites;
   final VoidCallback onRecent;
+  final VoidCallback onMessages;
+
+  bool get _signedToday {
+    final value = daily;
+    if (value == null) return false;
+    final today = DateTime.now().day;
+    return value.record.any((cell) => cell.day == today && cell.signed);
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final loggedIn = user?.isLoggedIn == true;
+    final current = user;
     return Container(
-      padding: EdgeInsets.fromLTRB(18, top + 5, 18, 20),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: dark
-              ? const [Color(0xFF171719), Color(0xFF111112), Color(0xFF0B0B0C)]
-              : const [Color(0xFFFFFDF9), Color(0xFFF5F2ED), Color(0xFFF7F7F8)],
-          stops: const [0, 0.58, 1],
-        ),
-      ),
-      child: Column(
-        children: [
-          SizedBox(
-            height: 42,
-            child: Row(
-              children: [
-                const Spacer(),
-                if (loggedIn) ...[
-                  _HeaderIcon(
-                    key: const ValueKey('jm-profile-messages'),
-                    icon: Icons.mail_outline_rounded,
-                    badge: unread,
-                    onTap: onMessages,
-                    semanticLabel: '消息',
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                _HeaderIcon(
-                  key: const ValueKey('jm-profile-settings'),
-                  icon: Icons.settings_outlined,
-                  onTap: onSettings,
-                  semanticLabel: '设置',
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: context.jmLine),
+        boxShadow: theme.brightness == Brightness.light
+            ? const [
+                BoxShadow(
+                  color: Color(0x0F000000),
+                  blurRadius: 32,
+                  offset: Offset(0, 12),
                 ),
-              ],
+              ]
+            : null,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          Positioned(
+            right: -58,
+            top: -64,
+            child: Container(
+              width: 180,
+              height: 180,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    JmColors.accent.withValues(alpha: 0.14),
+                    JmColors.accent.withValues(alpha: 0),
+                  ],
+                ),
+              ),
             ),
           ),
-          if (!loggedIn)
-            _GuestProfile(onLogin: onLogin)
-          else ...[
-            _LoggedProfile(user: user!, onSettings: onSettings),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                _ProfileStat(
-                  value: '${user!.favorites}',
-                  label: '收藏',
-                  onTap: onFavorites,
+          Column(
+            children: [
+              if (current == null)
+                _GuestAccount(onLogin: onLogin)
+              else
+                _LoggedAccount(
+                  user: current,
+                  signedToday: _signedToday,
+                  onSettings: onSettings,
                 ),
-                _ProfileStat(
-                  value: '$recentCount',
-                  label: '最近阅读',
-                  onTap: onRecent,
+              const SizedBox(height: 20),
+              Divider(height: 1, color: context.jmLine),
+              const SizedBox(height: 12),
+              if (current == null)
+                const _GuestMetrics()
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: JmMetric(
+                        value: jmCount(current.favorites),
+                        label: '收藏',
+                        onTap: onFavorites,
+                      ),
+                    ),
+                    SizedBox(
+                      height: 38,
+                      child: VerticalDivider(color: context.jmLine),
+                    ),
+                    Expanded(
+                      child: JmMetric(
+                        value: jmCount(recentCount),
+                        label: '最近阅读',
+                        onTap: onRecent,
+                      ),
+                    ),
+                    SizedBox(
+                      height: 38,
+                      child: VerticalDivider(color: context.jmLine),
+                    ),
+                    Expanded(
+                      child: JmMetric(
+                        value: unread > 0 ? jmCount(unread) : '—',
+                        label: '未读',
+                        onTap: onMessages,
+                      ),
+                    ),
+                  ],
                 ),
-                _ProfileStat(
-                  value: unread > 0 ? '$unread' : '—',
-                  label: '未读',
-                  onTap: onMessages,
-                ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ],
       ),
     );
   }
 }
 
-class _LoggedProfile extends StatelessWidget {
-  const _LoggedProfile({required this.user, required this.onSettings});
+class _LoggedAccount extends StatelessWidget {
+  const _LoggedAccount({
+    required this.user,
+    required this.signedToday,
+    required this.onSettings,
+  });
 
   final JmUser user;
+  final bool signedToday;
   final VoidCallback onSettings;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
+    final level = user.levelName.isEmpty ? 'Lv.${user.level}' : user.levelName;
     return Row(
       children: [
         JmPressable(
+          key: const ValueKey('jm-profile-avatar'),
           onTap: onSettings,
-          borderRadius: BorderRadius.circular(36),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                width: 72,
-                height: 72,
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: theme.dividerColor.withValues(alpha: 0.7),
-                  ),
-                ),
-                child: ClipOval(
-                  child: user.photo.isEmpty
-                      ? const _AvatarFallback()
-                      : JmBrowserImage(
-                          url: user.photo,
-                          placeholder: const _AvatarFallback(),
-                          errorPlaceholder: const _AvatarFallback(),
-                        ),
-                ),
-              ),
-              Positioned(
-                right: -1,
-                bottom: -1,
-                child: Container(
-                  width: 23,
-                  height: 23,
-                  decoration: BoxDecoration(
-                    color: JmColors.accent,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: theme.scaffoldBackgroundColor,
-                      width: 2,
-                    ),
-                  ),
-                  child: const Icon(
-                    Icons.edit_rounded,
-                    color: Colors.white,
-                    size: 11,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          borderRadius: BorderRadius.circular(40),
+          semanticLabel: '账号设置',
+          pressedOpacity: 0.8,
+          child: _Avatar(url: user.photo, name: user.username, size: 76),
         ),
-        const SizedBox(width: 15),
+        const SizedBox(width: 16),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -631,32 +579,33 @@ class _LoggedProfile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 22,
+                        fontSize: 23,
+                        height: 1.1,
                         fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
+                        letterSpacing: -0.55,
                       ),
                     ),
                   ),
                   if (user.adFree) ...[
                     const SizedBox(width: 7),
-                    const _MiniBadge(text: 'PLUS', color: JmColors.gold),
+                    const _Pill(label: 'PLUS', accent: true),
                   ],
                 ],
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: 7),
               Text(
-                'ID：${user.uid}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: muted, fontSize: 12),
+                'UID ${user.uid}',
+                style: TextStyle(color: context.jmMuted, fontSize: 11),
               ),
-              const SizedBox(height: 4),
-              Text(
-                '${user.levelName.isEmpty ? 'Lv.${user.level}' : user.levelName}'
-                ' · ${user.coin} JCoin · EXP ${user.expPercent.toStringAsFixed(0)}%',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: muted, fontSize: 11),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 7,
+                runSpacing: 6,
+                children: [
+                  _Pill(label: level),
+                  _Pill(label: '${jmCount(user.coin)} JCoin'),
+                  if (signedToday) const _Pill(label: '今日已签', accent: true),
+                ],
               ),
             ],
           ),
@@ -666,66 +615,50 @@ class _LoggedProfile extends StatelessWidget {
   }
 }
 
-class _GuestProfile extends StatelessWidget {
-  const _GuestProfile({required this.onLogin});
+class _GuestAccount extends StatelessWidget {
+  const _GuestAccount({required this.onLogin});
 
   final VoidCallback onLogin;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 72,
-          height: 72,
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            shape: BoxShape.circle,
-          ),
-          child: const Icon(
-            Icons.person_outline_rounded,
-            color: Color(0xFF8A8A8F),
-            size: 34,
-          ),
-        ),
-        const SizedBox(width: 15),
+        const _Avatar(url: '', name: 'JM', size: 76),
+        const SizedBox(width: 16),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
                 '登录 JM 账号',
-                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+                style: TextStyle(
+                  fontSize: 23,
+                  height: 1.1,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 7),
               Text(
                 '同步收藏、追漫、签到和阅读进度',
-                style: TextStyle(color: muted, fontSize: 12),
+                style: TextStyle(
+                  color: context.jmMuted,
+                  fontSize: 11.5,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  key: const ValueKey('jm-profile-login'),
+                  onPressed: onLogin,
+                  child: const Text('登录账号'),
+                ),
               ),
             ],
-          ),
-        ),
-        JmPressable(
-          key: const ValueKey('jm-profile-login'),
-          onTap: onLogin,
-          haptic: true,
-          semanticLabel: '登录 JM 账号',
-          borderRadius: BorderRadius.circular(12),
-          pressedOpacity: 0.82,
-          child: Container(
-            height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Text(
-              '登录',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-            ),
           ),
         ),
       ],
@@ -733,391 +666,248 @@ class _GuestProfile extends StatelessWidget {
   }
 }
 
-class _AvatarFallback extends StatelessWidget {
-  const _AvatarFallback();
+class _GuestMetrics extends StatelessWidget {
+  const _GuestMetrics();
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: Theme.of(context).colorScheme.surfaceContainerHigh,
-      child: const Icon(
-        Icons.person_outline_rounded,
-        color: Color(0xFF8A8A8F),
-        size: 34,
-      ),
-    );
-  }
-}
-
-class _MiniBadge extends StatelessWidget {
-  const _MiniBadge({required this.text, required this.color});
-
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: color,
-          fontSize: 8.5,
-          fontWeight: FontWeight.w800,
+    return Row(
+      children: [
+        Expanded(
+          child: _GuestMetric(
+            icon: Icons.favorite_border_rounded,
+            title: '收藏同步',
+          ),
         ),
-      ),
+        SizedBox(height: 38, child: VerticalDivider(color: context.jmLine)),
+        Expanded(
+          child: _GuestMetric(
+            icon: Icons.bookmark_border_rounded,
+            title: '追漫同步',
+          ),
+        ),
+        SizedBox(height: 38, child: VerticalDivider(color: context.jmLine)),
+        Expanded(
+          child: _GuestMetric(icon: Icons.history_rounded, title: '进度同步'),
+        ),
+      ],
     );
   }
 }
 
-class _HeaderIcon extends StatelessWidget {
-  const _HeaderIcon({
-    super.key,
-    required this.icon,
-    required this.onTap,
-    required this.semanticLabel,
-    this.badge = 0,
-  });
+class _GuestMetric extends StatelessWidget {
+  const _GuestMetric({required this.icon, required this.title});
 
   final IconData icon;
-  final VoidCallback onTap;
-  final String semanticLabel;
-  final int badge;
+  final String title;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        JmPressable(
-          semanticLabel: semanticLabel,
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(19),
-          pressedOpacity: 0.76,
-          child: Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surface.withValues(alpha: 0.72),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: theme.dividerColor.withValues(alpha: 0.55),
-              ),
-            ),
-            child: Icon(icon, color: theme.colorScheme.onSurface, size: 21),
-          ),
-        ),
-        if (badge > 0)
-          Positioned(
-            top: -2,
-            right: -3,
-            child: Container(
-              constraints: const BoxConstraints(minWidth: 17),
-              height: 17,
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                color: JmColors.accent,
-                shape: BoxShape.circle,
-              ),
-              child: Text(
-                badge > 99 ? '99+' : '$badge',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 8.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _ProfileStat extends StatelessWidget {
-  const _ProfileStat({required this.value, required this.label, this.onTap});
-
-  final String value;
-  final String label;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return JmPressable(
-      onTap: onTap,
-      haptic: onTap != null,
-      borderRadius: BorderRadius.circular(12),
-      pressedOpacity: 0.72,
-      semanticLabel: label,
-      child: SizedBox(
-        width: 72,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: Column(
-            children: [
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                label,
-                style: TextStyle(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.48),
-                  fontSize: 11,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _QuickActions extends StatelessWidget {
-  const _QuickActions({
-    required this.selected,
-    required this.onFavorites,
-    required this.onWatch,
-    required this.onRecent,
-  });
-
-  final int selected;
-  final VoidCallback onFavorites;
-  final VoidCallback onWatch;
-  final VoidCallback onRecent;
-
-  @override
-  Widget build(BuildContext context) {
-    final actions = <(IconData, String, VoidCallback)>[
-      (Icons.favorite_rounded, '收藏', onFavorites),
-      (Icons.bookmark_added_rounded, '追漫', onWatch),
-      (Icons.history_rounded, '最近阅读', onRecent),
-    ];
-    final theme = Theme.of(context);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(14, 0, 14, 0),
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: List.generate(actions.length, (index) {
-          final action = actions[index];
-          final active = selected == index;
-          return Expanded(
-            child: Semantics(
-              selected: active,
-              child: JmPressable(
-                haptic: true,
-                onTap: action.$3,
-                child: Column(
-                  children: [
-                    Icon(
-                      action.$1,
-                      color: active
-                          ? JmColors.accent
-                          : theme.colorScheme.onSurface.withValues(alpha: 0.48),
-                      size: 24,
-                    ),
-                    const SizedBox(height: 7),
-                    AnimatedDefaultTextStyle(
-                      duration: const Duration(milliseconds: 160),
-                      curve: Curves.easeOutCubic,
-                      style: TextStyle(
-                        color: active
-                            ? theme.colorScheme.onSurface
-                            : theme.colorScheme.onSurface.withValues(
-                                alpha: 0.48,
-                              ),
-                        fontSize: 11.5,
-                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                      ),
-                      child: Text(action.$2),
-                    ),
-                    const SizedBox(height: 5),
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      curve: Curves.easeOutCubic,
-                      width: active ? 14 : 0,
-                      height: 3,
-                      decoration: BoxDecoration(
-                        color: JmColors.accent,
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }),
-      ),
-    );
-  }
-}
-
-class _GuestBenefits extends StatelessWidget {
-  const _GuestBenefits();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(14, 0, 14, 0),
-      padding: const EdgeInsets.fromLTRB(18, 17, 18, 18),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Text(
-                '登录后可用',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-              ),
-              const Spacer(),
-              Text('跨设备同步', style: TextStyle(color: muted, fontSize: 11)),
-            ],
-          ),
-          const SizedBox(height: 14),
-          const _BenefitRow(
-            icon: Icons.devices_rounded,
-            title: '多设备续读',
-            detail: '换设备后从上次看到的位置继续',
-          ),
-          const SizedBox(height: 13),
-          const _BenefitRow(
-            icon: Icons.favorite_outline_rounded,
-            title: '收藏与追漫同步',
-            detail: '收藏夹、追漫和阅读进度跟随账号',
-          ),
-          const SizedBox(height: 13),
-          const _BenefitRow(
-            icon: Icons.notifications_none_rounded,
-            title: '通知与签到同步',
-            detail: '站内提醒、JCoin 与 EXP 不丢失',
-          ),
+          Icon(icon, size: 19, color: context.jmMuted),
+          const SizedBox(height: 5),
+          Text(title, style: TextStyle(color: context.jmMuted, fontSize: 10)),
         ],
       ),
     );
   }
 }
 
-class _BenefitRow extends StatelessWidget {
-  const _BenefitRow({
-    required this.icon,
-    required this.title,
-    required this.detail,
+class _LibrarySection extends StatelessWidget {
+  const _LibrarySection({
+    required this.loggedIn,
+    required this.selectedTab,
+    required this.items,
+    required this.loading,
+    required this.error,
+    required this.readingHistory,
+    required this.onSelectTab,
+    required this.onRetry,
+    required this.onOpen,
   });
 
-  final IconData icon;
-  final String title;
-  final String detail;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: JmColors.accent.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(11),
-          ),
-          child: Icon(icon, color: JmColors.accent, size: 19),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                detail,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.48),
-                  fontSize: 11,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ProfileSkeletonCard extends StatelessWidget {
-  const _ProfileSkeletonCard();
+  final bool loggedIn;
+  final int selectedTab;
+  final List<JmComicSummary> items;
+  final bool loading;
+  final String? error;
+  final List<JmReadingPosition> readingHistory;
+  final ValueChanged<int> onSelectTab;
+  final VoidCallback onRetry;
+  final ValueChanged<JmComicSummary> onOpen;
 
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Expanded(child: JmSkeletonBox(height: 999, radius: 14)),
-        const SizedBox(height: 9),
-        const JmSkeletonBox(height: 12, radius: 6),
-        const SizedBox(height: 5),
-        SizedBox(width: 72, child: const JmSkeletonBox(height: 9, radius: 5)),
+        const JmSectionHeading(title: '我的内容', subtitle: '收藏、追漫和最近阅读'),
+        const SizedBox(height: 12),
+        JmSegmentedControl<int>(
+          selected: selectedTab,
+          onChanged: onSelectTab,
+          segments: const [
+            JmSegment(value: 0, label: '收藏'),
+            JmSegment(value: 1, label: '追漫'),
+            JmSegment(value: 2, label: '最近阅读'),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (!loggedIn)
+          JmPanel(
+            padding: const EdgeInsets.fromLTRB(18, 22, 18, 22),
+            child: Column(
+              children: [
+                Container(
+                  width: 54,
+                  height: 54,
+                  decoration: BoxDecoration(
+                    color: context.jmSurfaceMuted,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Icon(
+                    Icons.lock_outline_rounded,
+                    color: context.jmMuted,
+                    size: 24,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  '登录后显示你的漫画库',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  '收藏、追漫和跨设备阅读进度都会出现在这里。',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: context.jmMuted,
+                    fontSize: 11,
+                    height: 1.5,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (loading && items.isEmpty)
+          const _LibrarySkeleton()
+        else if (error != null && items.isEmpty)
+          JmPanel(
+            padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 18),
+            child: Column(
+              children: [
+                Icon(Icons.cloud_off_rounded, color: context.jmMuted),
+                const SizedBox(height: 10),
+                const Text('内容没有加载出来'),
+                const SizedBox(height: 12),
+                OutlinedButton(onPressed: onRetry, child: const Text('重新加载')),
+              ],
+            ),
+          )
+        else if (items.isEmpty)
+          JmPanel(
+            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 18),
+            child: Column(
+              children: [
+                Icon(
+                  selectedTab == 0
+                      ? Icons.favorite_border_rounded
+                      : selectedTab == 1
+                      ? Icons.bookmark_border_rounded
+                      : Icons.history_rounded,
+                  color: context.jmMuted,
+                  size: 28,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  selectedTab == 0
+                      ? '还没有收藏漫画'
+                      : selectedTab == 1
+                      ? '还没有追漫记录'
+                      : '还没有阅读记录',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 900
+                  ? 4
+                  : constraints.maxWidth >= 560
+                  ? 3
+                  : 2;
+              return GridView.builder(
+                key: const ValueKey('jm-profile-library-grid'),
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: items.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 18,
+                  childAspectRatio: 0.62,
+                ),
+                itemBuilder: (context, index) {
+                  final comic = items[index];
+                  JmReadingPosition? position;
+                  if (selectedTab == 2) {
+                    for (final item in readingHistory) {
+                      if (item.albumId == comic.id) {
+                        position = item;
+                        break;
+                      }
+                    }
+                  }
+                  return _LibraryCard(
+                    key: ValueKey('jm-profile-card-$selectedTab-${comic.id}'),
+                    comic: comic,
+                    position: position,
+                    heroTag: 'jm-profile-$selectedTab-${comic.id}',
+                    onTap: () => onOpen(comic),
+                  );
+                },
+              );
+            },
+          ),
       ],
     );
   }
 }
 
-class _ProfileLibraryCard extends StatelessWidget {
-  const _ProfileLibraryCard({
+class _LibraryCard extends StatelessWidget {
+  const _LibraryCard({
     super.key,
     required this.comic,
-    required this.onTap,
+    required this.position,
     required this.heroTag,
-    this.position,
+    required this.onTap,
   });
 
   final JmComicSummary comic;
-  final Object heroTag;
   final JmReadingPosition? position;
+  final Object heroTag;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
     final subtitle = position != null
-        ? '${position!.chapterTitle.isEmpty ? '最近阅读' : position!.chapterTitle} · 第${position!.page}页'
-        : (comic.author.isEmpty ? comic.category : comic.author);
+        ? '${position!.chapterTitle.isEmpty ? '继续阅读' : position!.chapterTitle} · 第${position!.page}页'
+        : comic.author.isNotEmpty
+        ? comic.author
+        : 'JM${comic.id}';
     return JmPressable(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(18),
+      semanticLabel: comic.displayTitle,
+      pressedOpacity: 0.82,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1128,29 +918,21 @@ class _ProfileLibraryCard extends StatelessWidget {
                 JmCoverImage(
                   url: comic.coverUrl,
                   title: comic.displayTitle,
-                  radius: 14,
+                  radius: 18,
                   heroTag: heroTag,
                 ),
                 if (position != null)
                   Positioned(
                     left: 8,
+                    right: 8,
                     bottom: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.62),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '第${position!.page}页',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 8.5,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: LinearProgressIndicator(
+                        value: (position!.page / 20).clamp(0.04, 1),
+                        minHeight: 3,
+                        backgroundColor: Colors.white24,
+                        color: Colors.white,
                       ),
                     ),
                   ),
@@ -1163,293 +945,130 @@ class _ProfileLibraryCard extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 13,
-              height: 1.3,
+              fontSize: 12.5,
+              height: 1.28,
               fontWeight: FontWeight.w700,
-              letterSpacing: -0.2,
+              letterSpacing: -0.15,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Text(
-            subtitle.isEmpty ? 'JM${comic.id}' : subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: muted, fontSize: 10, height: 1.4),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DailyEntry extends StatelessWidget {
-  const _DailyEntry({required this.daily, required this.onTap});
-
-  final JmDailyData? daily;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    JmDailyCell? today;
-    for (final cell in daily?.record ?? const <JmDailyCell>[]) {
-      if (cell.day == DateTime.now().day) today = cell;
-    }
-    final signed = today?.signed ?? false;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 18, 14, 0),
-      child: Material(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        clipBehavior: Clip.antiAlias,
-        child: JmPressable(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          semanticLabel: signed ? '今天已经签到' : '每日签到',
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-            child: Row(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: (signed ? JmColors.mint : JmColors.accent)
-                        .withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: Icon(
-                    signed ? Icons.check_rounded : Icons.calendar_month_rounded,
-                    color: signed ? JmColors.mint : JmColors.accent,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        signed ? '今天已经签到' : '每日签到',
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        daily == null
-                            ? '领取 JCoin、EXP 与补签记录'
-                            : '本月已签 ${daily!.record.where((item) => item.signed).length} 天 · 补签 ${daily!.makeupUsed}/${daily!.makeupLimit}',
-                        style: TextStyle(
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.46,
-                          ),
-                          fontSize: 10.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right_rounded, size: 18),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MoreFunctions extends StatelessWidget {
-  const _MoreFunctions({
-    required this.loggedIn,
-    required this.unread,
-    required this.onNotifications,
-    required this.onTasks,
-    required this.onAnnouncements,
-    required this.onDaily,
-    required this.onRoutes,
-    required this.onSettings,
-  });
-
-  final bool loggedIn;
-  final int unread;
-  final VoidCallback onNotifications;
-  final VoidCallback onTasks;
-  final VoidCallback onAnnouncements;
-  final VoidCallback onDaily;
-  final VoidCallback onRoutes;
-  final VoidCallback onSettings;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 24, 14, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const _ProfileSectionTitle(title: '更多功能', subtitle: '账号、通知与客户端设置'),
-          const SizedBox(height: 10),
-          Material(
-            color: theme.colorScheme.surface,
-            borderRadius: BorderRadius.circular(16),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                _MoreRow(
-                  icon: Icons.mail_outline_rounded,
-                  title: '站内通知',
-                  subtitle: unread > 0 ? '$unread 条未读通知' : '收藏更新、系统公告和站内提醒',
-                  onTap: onNotifications,
-                ),
-                const _MoreDivider(),
-                _MoreRow(
-                  icon: Icons.workspace_premium_outlined,
-                  title: '任务与奖励',
-                  subtitle: loggedIn ? 'JCoin、EXP 与徽章任务' : '登录后查看任务',
-                  onTap: onTasks,
-                ),
-                const _MoreDivider(),
-                _MoreRow(
-                  icon: Icons.campaign_outlined,
-                  title: '公告中心',
-                  subtitle: '远程公告、活动与项目更新',
-                  onTap: onAnnouncements,
-                ),
-                const _MoreDivider(),
-                _MoreRow(
-                  icon: Icons.calendar_month_outlined,
-                  title: '每日签到',
-                  subtitle: loggedIn ? '签到、补签和奖励记录' : '登录后签到',
-                  onTap: onDaily,
-                ),
-                const _MoreDivider(),
-                _MoreRow(
-                  icon: Icons.alt_route_rounded,
-                  title: '线路与图源',
-                  subtitle: '测速、自动选择和图源切换',
-                  onTap: onRoutes,
-                ),
-                const _MoreDivider(),
-                _MoreRow(
-                  icon: Icons.settings_outlined,
-                  title: '设置与偏好',
-                  subtitle: '外观、阅读器、缓存、通知与更新',
-                  onTap: onSettings,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MoreRow extends StatelessWidget {
-  const _MoreRow({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return JmPressable(
-      onTap: onTap,
-      semanticLabel: title,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 34,
-              height: 34,
-              child: Icon(
-                icon,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.78),
-                size: 21,
-              ),
-            ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: theme.colorScheme.onSurface.withValues(
-                        alpha: 0.46,
-                      ),
-                      fontSize: 10.5,
-                      height: 1.35,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 19,
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ProfileSectionTitle extends StatelessWidget {
-  const _ProfileSectionTitle({required this.title, required this.subtitle});
-
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Text(
-          title,
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
             subtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.42),
-              fontSize: 9.5,
-            ),
+            style: TextStyle(color: context.jmMuted, fontSize: 9.5),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LibrarySkeleton extends StatelessWidget {
+  const _LibrarySkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 900
+            ? 4
+            : constraints.maxWidth >= 560
+            ? 3
+            : 2;
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: columns * 2,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 18,
+            childAspectRatio: 0.62,
+          ),
+          itemBuilder: (context, index) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Expanded(child: JmSkeletonBox(height: 999, radius: 18)),
+              const SizedBox(height: 8),
+              const JmSkeletonBox(height: 11, radius: 6),
+              const SizedBox(height: 5),
+              SizedBox(
+                width: 72,
+                child: const JmSkeletonBox(height: 9, radius: 5),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ServicesSection extends StatelessWidget {
+  const _ServicesSection({
+    required this.loggedIn,
+    required this.daily,
+    required this.unread,
+    required this.onDaily,
+    required this.onTasks,
+    required this.onNotifications,
+    required this.onAnnouncements,
+  });
+
+  final bool loggedIn;
+  final JmDailyData? daily;
+  final int unread;
+  final VoidCallback onDaily;
+  final VoidCallback onTasks;
+  final VoidCallback onNotifications;
+  final VoidCallback onAnnouncements;
+
+  @override
+  Widget build(BuildContext context) {
+    final signedCount = daily?.record.where((cell) => cell.signed).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const JmSectionHeading(title: '常用服务', subtitle: '每天会用到的入口'),
+        const SizedBox(height: 12),
+        JmPanel(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              JmListRow(
+                icon: Icons.calendar_today_outlined,
+                title: '每日签到',
+                subtitle: !loggedIn
+                    ? '登录后领取 JCoin 与 EXP'
+                    : daily == null
+                    ? '签到、补签和奖励记录'
+                    : '本月已签 ${signedCount ?? 0} 天 · 补签 ${daily!.makeupUsed}/${daily!.makeupLimit}',
+                onTap: onDaily,
+              ),
+              const JmDivider(),
+              JmListRow(
+                icon: Icons.task_alt_rounded,
+                title: '任务中心',
+                subtitle: loggedIn ? '查看进度与奖励' : '登录后查看任务',
+                onTap: onTasks,
+              ),
+              const JmDivider(),
+              JmListRow(
+                icon: Icons.notifications_none_rounded,
+                title: '站内通知',
+                subtitle: unread > 0 ? '有 $unread 条未读' : '更新、互动与系统提醒',
+                badge: unread,
+                onTap: onNotifications,
+              ),
+              const JmDivider(),
+              JmListRow(
+                icon: Icons.campaign_outlined,
+                title: '公告中心',
+                subtitle: '版本公告与活动信息',
+                onTap: onAnnouncements,
+              ),
+            ],
           ),
         ),
       ],
@@ -1457,15 +1076,210 @@ class _ProfileSectionTitle extends StatelessWidget {
   }
 }
 
-class _MoreDivider extends StatelessWidget {
-  const _MoreDivider();
+class _ExploreSection extends StatelessWidget {
+  const _ExploreSection({
+    required this.onWeekly,
+    required this.onBlogs,
+    required this.onCommunity,
+    required this.onGames,
+    required this.onNovels,
+    required this.onBonus,
+    required this.onRoutes,
+  });
+
+  final VoidCallback onWeekly;
+  final VoidCallback onBlogs;
+  final VoidCallback onCommunity;
+  final VoidCallback onGames;
+  final VoidCallback onNovels;
+  final VoidCallback onBonus;
+  final VoidCallback onRoutes;
 
   @override
   Widget build(BuildContext context) {
-    return Divider(
-      height: 1,
-      indent: 59,
-      color: Theme.of(context).dividerColor.withValues(alpha: 0.55),
+    final entries = <(String, IconData, VoidCallback)>[
+      ('周榜', Icons.leaderboard_outlined, onWeekly),
+      ('专栏', Icons.article_outlined, onBlogs),
+      ('讨论', Icons.forum_outlined, onCommunity),
+      ('游戏', Icons.sports_esports_outlined, onGames),
+      ('小说', Icons.menu_book_outlined, onNovels),
+      ('番赏', Icons.card_giftcard_outlined, onBonus),
+      ('线路', Icons.alt_route_rounded, onRoutes),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const JmSectionHeading(title: '发现更多', subtitle: 'JM 站内扩展功能'),
+        const SizedBox(height: 12),
+        JmPanel(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final entry in entries)
+                JmPressable(
+                  onTap: entry.$3,
+                  borderRadius: BorderRadius.circular(12),
+                  pressedOpacity: 0.76,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: context.jmSurfaceMuted,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(entry.$2, size: 16, color: context.jmMuted),
+                        const SizedBox(width: 6),
+                        Text(
+                          entry.$1,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ReadingTip extends StatelessWidget {
+  const _ReadingTip();
+
+  @override
+  Widget build(BuildContext context) {
+    return JmPanel(
+      color: context.jmSurfaceMuted,
+      border: false,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: context.jmSurface,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: const Icon(Icons.auto_stories_outlined, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              '阅读进度会自动保存在本机；登录后收藏与追漫也会同步到账号。',
+              style: TextStyle(
+                color: context.jmMuted,
+                fontSize: 10.5,
+                height: 1.5,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProfileFooter extends StatelessWidget {
+  const _ProfileFooter();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(
+          'JMora ${JmAppMetadata.versionLabel}',
+          style: TextStyle(color: context.jmSubtle, fontSize: 9.5),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '无官方广告 · 内容权利归原权利人',
+          style: TextStyle(color: context.jmSubtle, fontSize: 9),
+        ),
+      ],
+    );
+  }
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.url, required this.name, required this.size});
+
+  final String url;
+  final String name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Container(
+      color: context.jmSurfaceMuted,
+      alignment: Alignment.center,
+      child: Text(
+        name.trim().isEmpty ? 'J' : name.trim().characters.first,
+        style: TextStyle(
+          color: context.jmMuted,
+          fontSize: size * 0.32,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+    return Container(
+      width: size,
+      height: size,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: context.jmLine),
+        color: context.jmSurface,
+      ),
+      child: ClipOval(
+        child: url.trim().isEmpty
+            ? fallback
+            : JmBrowserImage(
+                url: url,
+                placeholder: fallback,
+                loadingPlaceholder: fallback,
+                errorPlaceholder: fallback,
+              ),
+      ),
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({required this.label, this.accent = false});
+
+  final String label;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: accent
+            ? JmColors.accent.withValues(alpha: 0.12)
+            : context.jmSurfaceMuted,
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: accent ? JmColors.accent : context.jmMuted,
+          fontSize: 9.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
     );
   }
 }

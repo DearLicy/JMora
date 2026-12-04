@@ -180,3 +180,31 @@ flutter test --no-pub                                     -> 26 tests passed
 - 新增 Widget 测试覆盖四项导航、首页搜索/消息入口和三入口快捷区手机宽度布局。
 
 五端正式验证交由 GitHub Actions；CI 新增 unsigned iOS 预览 job，手动 `workflow_dispatch` 会同时运行 Android、Web、Windows、macOS 和 iOS。
+
+## 0.7.0 前端整体重构
+
+本版本按照“整个前端重新设计”的要求，统一重建应用壳、主题、首页、分类、影片、搜索、设置、通知和个人中心，不在本机生成正式安装包。
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 全部通过
+```
+
+视觉门禁：
+
+- 390×844 浅色：账号卡、内容库、常用服务和悬浮底栏正常，无横向溢出。
+- 390×844 深色：使用独立深色 surface，主按钮为近白，正文和辅助信息对比正常。
+- 1440×900 浅色：224px 图标侧栏、360px 账号/服务栏、右侧内容库双栏正常。
+- 1440×900 深色：侧栏、双栏内容与底部服务层级正常。
+- 修复悬浮底栏占满屏幕高度导致页面主体为 0 高的问题，并增加 RootShell 回归测试。
+
+页面结构：
+
+- “我的”：账号区 → 我的内容 → 常用服务 → 发现更多。
+- 首页：品牌头部 → 搜索 → 主视觉 → 组合快捷区 → 继续阅读 → 精选推荐 → 最近上新。
+- 分类：页面头 → 搜索 → 分类网格 → 热门标签；详情分类使用双段排序胶囊。
+- 影片：页面头 → 三类型分段 → 搜索 → 媒体网格。
+- 搜索：关键词/最新分段 → 排序与时间筛选 → 随机推荐、最近搜索与热门标签。
+
+临时截图只写入 `/tmp`，检查完成后删除；正式 Web/Android/iOS/Windows/macOS 结果由 GitHub Actions 重新生成。

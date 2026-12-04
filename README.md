@@ -5,7 +5,7 @@
 <h1 align="center">JMora · 禁漫第三方客户端</h1>
 
 <p align="center">
-  <strong>手机端延续 Dramora 原生体验，电脑端采用 Blogstream / 小红书式发现流</strong><br />
+  <strong>JMora 2.0 统一原生体验：手机悬浮四入口，桌面图标侧栏与自适应双栏</strong><br />
   阅读优先 · 无站内广告 · 五端自适应 · 线路自动测速 · APP 接口
 </p>
 
@@ -43,7 +43,7 @@ JMora 是一个面向禁漫 APP 接口的第三方 Flutter 客户端。它直接
 
 | 模块 | 能力 |
 | --- | --- |
-| 首页 | 手机端 Dramora 式主视觉、三入口快捷区、精选横滑与最近上新网格；Web/桌面端侧栏 + 编辑精选 + 小红书式封面瀑布流 |
+| 首页 | 品牌头部、组合快捷区、继续阅读、精选主视觉、精选横滑与最近上新网格 |
 | 搜索 | 标题、作者、JM 车号；热门标签、搜索历史、随机推荐；最新/浏览/喜欢/评分排序；今日/本周/本月/全部时间 |
 | 分类 | 分类入口、子分类、标签、最近更新/人气切换 |
 | 详情 | 手机全屏详情；Web/桌面双栏沉浸式详情；封面、作者、标签、作品/角色、统计、评论入口、官方下载信息、相关推荐、章节列表 |
@@ -65,7 +65,7 @@ JMora 是一个面向禁漫 APP 接口的第三方 Flutter 客户端。它直接
 | 任务 | 登录后读取官方任务、进度、奖励与完成状态 |
 | 我的 | 用户等级/EXP/JCoin/收藏统计、最近阅读、签到、快捷入口、全部功能与账号操作 |
 | 设置 | 跟随系统/浅色/深色、内容语言、线路图源、无限滚动、阅读器模式、预加载、公告/更新/角标、缓存与数据、开源许可 |
-| 主题 | 深色/浅色/跟随系统、Dramora 风格圆角与动效、无闪转场与按压反馈 |
+| 主题 | JMora 2.0 暖灰/近黑设计系统、独立深色层级、无闪交叉淡入与透明度按压反馈 |
 | 构建 | Android / iOS / Web / Windows / macOS，GitHub Actions 全端发布 |
 | 运营 | GitHub 远程公告、在线更新检查、本机已读/稍后状态 |
 
@@ -147,7 +147,7 @@ flutter build macos --release
 flutter run --dart-define=JM_PROXY=http://user:password@proxy.example:3128
 ```
 
-Web 端采用与 Dramora 相同的浏览器直连模型：API 只发送必要的 `Token`/`Tokenparam` 头，封面、画页和视频封面使用浏览器原生 `<img>`，不会因为图床缺少 CORS 头而被 XHR 拦截。线路偶发 500/Cloudflare 挑战时会自动重试并固定首个可用线路；只有所有直连线路都不可用时，才需要部署仓库内置的 Cloudflare Worker 作为可选回退，步骤见 [`docs/WEB_CORS_RELAY.md`](docs/WEB_CORS_RELAY.md)。`JM_PROXY` 只对原生 Dart HttpClient 生效。
+Web 端使用浏览器直连模型：API 只发送必要的 `Token`/`Tokenparam` 头，封面、画页和视频封面使用浏览器原生 `<img>`，不会因为图床缺少 CORS 头而被 XHR 拦截。线路偶发 500/Cloudflare 挑战时会自动重试并固定首个可用线路；只有所有直连线路都不可用时，才需要部署仓库内置的 Cloudflare Worker 作为可选回退，步骤见 [`docs/WEB_CORS_RELAY.md`](docs/WEB_CORS_RELAY.md)。`JM_PROXY` 只对原生 Dart HttpClient 生效。
 
 ## GitHub Actions
 
@@ -204,7 +204,7 @@ lib/
     ├── models/    # 接口实体
     ├── pages/     # 首页、搜索、分类、详情、阅读器、周榜、专栏、讨论区、游戏、小说、番赏、任务、设置、我的
     ├── services/  # 公告、更新、预加载与 Web 中继
-    ├── theme/     # Dramora 风格主题
+    ├── theme/     # JMora 2.0 设计令牌与主题
     ├── utils/     # 格式化、代理配置
     └── widgets/   # 封面、卡片、功能横条、切图阅读器等共享组件
 ```

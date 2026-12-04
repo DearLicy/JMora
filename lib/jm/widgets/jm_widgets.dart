@@ -5,13 +5,14 @@ import '../theme/jm_theme.dart';
 import '../utils/jm_format.dart';
 import 'jm_browser_image.dart';
 import 'jm_pressable.dart';
+import 'jm_ui.dart';
 
 class JmCoverImage extends StatelessWidget {
   const JmCoverImage({
     super.key,
     required this.url,
     required this.title,
-    this.radius = 18,
+    this.radius = 22,
     this.fit = BoxFit.cover,
     this.heroTag,
   });
@@ -62,7 +63,7 @@ class _CoverPlaceholder extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF2B2427), Color(0xFF6A2C29), Color(0xFF201B22)],
+          colors: [Color(0xFF2B2B30), Color(0xFF1C1C20), Color(0xFF121214)],
         ),
       ),
       child: Center(
@@ -143,11 +144,11 @@ class JmComicCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(compact ? 13 : 16);
+    final radius = BorderRadius.circular(compact ? 18 : 22);
     final image = JmCoverImage(
       url: comic.coverUrl,
       title: comic.displayTitle,
-      radius: compact ? 13 : 16,
+      radius: compact ? 18 : 22,
       heroTag: heroTag,
     );
     return Semantics(
@@ -174,7 +175,7 @@ class JmComicCard extends StatelessWidget {
                       Color(0x08000000),
                       Color(0xE6000000),
                     ],
-                    stops: [0.42, 0.66, 1],
+                    stops: [0.36, 0.62, 1],
                   ),
                 ),
               ),
@@ -208,7 +209,7 @@ class JmComicCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: compact ? 12.5 : 14.5,
+                        fontSize: compact ? 12.5 : 15,
                         height: 1.22,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -0.15,
@@ -250,9 +251,9 @@ class JmGlassChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.48),
+        color: Colors.black.withValues(alpha: 0.44),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white12),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
@@ -294,47 +295,11 @@ class JmSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              if (subtitle != null && subtitle!.isNotEmpty) ...[
-                const SizedBox(height: 3),
-                Text(
-                  subtitle!,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.48),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        if (action != null && onAction != null)
-          TextButton(
-            onPressed: onAction,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(action!),
-                const SizedBox(width: 2),
-                const Icon(Icons.chevron_right_rounded, size: 18),
-              ],
-            ),
-          ),
-      ],
+    return JmSectionHeading(
+      title: title,
+      subtitle: subtitle,
+      actionLabel: action,
+      onAction: onAction,
     );
   }
 }
@@ -353,25 +318,26 @@ class JmTagChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted = Theme.of(
-      context,
-    ).colorScheme.onSurface.withValues(alpha: 0.72);
+    final theme = Theme.of(context);
     return JmPressable(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(12),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: active
-              ? JmColors.accent
+              ? theme.colorScheme.primary
               : Theme.of(context).colorScheme.surfaceContainer,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Text(
           text,
           style: TextStyle(
-            color: active ? Colors.white : muted,
+            color: active
+                ? theme.colorScheme.onPrimary
+                : theme.colorScheme.onSurface.withValues(alpha: 0.7),
             fontSize: 12,
             fontWeight: FontWeight.w600,
           ),

@@ -2,6 +2,38 @@
 
 All notable changes to JMora are documented here.
 
+## [0.7.0] - 2026-12-04
+
+### Changed
+
+- 全局重构为 JMora 2.0 设计系统：近黑/近白主操作、暖灰纸面、独立深色 surface、22–28px 面板和统一 CJK 字体继承。
+- “我的”改为账号区、我的内容、常用服务与发现三层结构；桌面端变为 360px 账号/服务栏与自适应内容库双栏。
+- 首页新增品牌头部、组合快捷面板、继续阅读横滑、精选推荐和最近上新网格。
+- 分类页改为分类网格 + 标签面板；分类详情使用双段排序胶囊。
+- 影片页改为页面头、电影/视频/写真分段、搜索框和媒体网格。
+- 搜索页改为关键词/最新分段、两组筛选胶囊、随机推荐、搜索历史和热门标签面板。
+- 手机底栏改为悬浮四入口胶囊；桌面侧栏同步重做，Tab 使用 220ms 交叉淡入和轻微位移。
+- 设置页和通知页统一页面头、分组面板和新的深色层级。
+
+### Added
+
+- 新增 `lib/jm/widgets/jm_ui.dart` 共享设计系统：PageHeader、SectionHeading、Panel、SegmentedControl、ListRow、Metric、IconAction 和 RoundIconButton。
+- 新增分类、影片、搜索和首页 Mock API Widget smoke，覆盖手机布局与交互。
+- 新增 RootShell 指定初始 Tab 和可关闭启动检查的测试入口。
+- 新增 `docs/UI_REDESIGN_V2.md` 设计决策与页面说明。
+
+### Fixed
+
+- 修复悬浮底栏使用未收缩 `Center` 占满整屏高度，导致页面主体实际高度为 0 的问题。
+- 修复滚动容器中的 `JmContentFrame` 在无界高度下不参与正常布局的问题。
+- 修复 FilledButton、OutlinedButton 和 TextButton 未显式继承 CJK fallback，导致按钮中文可能显示方框的问题。
+
+### Verified
+
+- `dart format --output=none --set-exit-if-changed lib test` 通过。
+- `flutter analyze --no-pub` 通过。
+- 组件截图完成 390×844 与 1440×900 的浅色、深色视觉检查。
+
 ## [0.6.0] - 2026-12-04
 
 ### Changed

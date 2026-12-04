@@ -1,0 +1,181 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:jmora/jm/api/jm_api.dart';
+import 'package:jmora/jm/auth/jm_app_controller.dart';
+import 'package:jmora/jm/auth/jm_preferences_controller.dart';
+import 'package:jmora/jm/models/jm_models.dart';
+import 'package:jmora/jm/models/jm_movie_models.dart';
+import 'package:jmora/jm/pages/category_page.dart';
+import 'package:jmora/jm/pages/home_page.dart';
+import 'package:jmora/jm/pages/movies_page.dart';
+import 'package:jmora/jm/pages/search_page.dart';
+import 'package:jmora/jm/theme/jm_theme.dart';
+
+const _comic = JmComicSummary(
+  id: '350234',
+  name: '周日傍晚的约定',
+  author: '测试作者',
+  description: '测试简介',
+  coverUrl: '',
+  category: '恋爱',
+  subCategory: '校园',
+  updateAt: 1764892800,
+  addDate: '2026-12-01',
+  isFavorite: false,
+  liked: false,
+);
+
+class _FakeJmApi extends JmApi {
+  @override
+  Future<List<JmPromoteSection>> getPromote() async => const [
+    JmPromoteSection(
+      id: 'weekly',
+      title: '本周精选',
+      type: 'weekly',
+      filterValue: '',
+      items: [_comic],
+    ),
+  ];
+
+  @override
+  Future<JmPagedComics> getLatest(int page) async =>
+      const JmPagedComics(items: [_comic], total: 1, page: 1);
+
+  @override
+  Future<int> getUnreadNotificationCount() async => 2;
+
+  @override
+  Future<JmCategoryCatalog> getCategories() async => const JmCategoryCatalog(
+    categories: [
+      JmCategory(
+        id: '1',
+        name: '同人',
+        slug: 'doujin',
+        type: 'category',
+        subCategories: [
+          JmSubCategory(id: '2', name: '校园', slug: 'school'),
+          JmSubCategory(id: '3', name: '恋爱', slug: 'romance'),
+        ],
+      ),
+      JmCategory(
+        id: '4',
+        name: '单本',
+        slug: 'single',
+        type: 'category',
+        subCategories: [],
+      ),
+    ],
+    blocks: [
+      JmCategoryBlock(title: '热门标签', tags: ['校园', '恋爱', '剧情']),
+    ],
+  );
+
+  @override
+  Future<JmMoviePage> getMovies(
+    int page, {
+    String videoType = 'movie',
+    String searchQuery = '',
+    String subCategory = '',
+  }) async => const JmMoviePage(
+    items: [
+      JmMovieSummary(
+        id: '100',
+        title: '雨夜电影',
+        photo: '',
+        date: '2026-12-01',
+        views: 1200,
+        videoType: 'movie',
+        duration: '02:15',
+        description: '测试影片',
+      ),
+    ],
+    total: 1,
+    page: 1,
+  );
+
+  @override
+  Future<List<String>> getHotTags() async => const ['校园', '恋爱', '剧情'];
+}
+
+Future<Widget> _app(Widget page) async {
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
+  final api = _FakeJmApi();
+  final app = JmAppController(prefs, api);
+  final preferences = JmPreferencesController(prefs);
+  return MultiProvider(
+    providers: [
+      Provider<JmApi>.value(value: api),
+      ChangeNotifierProvider<JmAppController>.value(value: app),
+      ChangeNotifierProvider<JmPreferencesController>.value(value: preferences),
+    ],
+    child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: buildJmTheme(Brightness.light),
+      home: page,
+    ),
+  );
+}
+
+void main() {
+  testWidgets('category page renders responsive catalog layout', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(await _app(const JmCategoryPage()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('浏览分类'), findsOneWidget);
+    expect(find.text('同人'), findsOneWidget);
+    expect(find.text('热门标签'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('movies page renders segmented filters and media grid', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(await _app(const JmMoviesPage()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('影片'), findsOneWidget);
+    expect(find.text('电影'), findsOneWidget);
+    expect(find.text('雨夜电影'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('search discovery uses grouped panels', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(await _app(const JmSearchPage(standalone: true)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('不知道看什么？'), findsOneWidget);
+    expect(find.text('热门标签'), findsOneWidget);
+    expect(find.text('校园'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('home feed renders hero, shortcuts and latest grid', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(await _app(const JmHomePage()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('JMora'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('jm-home-shortcut-weekly')),
+      findsOneWidget,
+    );
+    expect(find.text('最近上新'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

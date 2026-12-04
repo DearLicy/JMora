@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../auth/jm_app_controller.dart';
+import '../layout/jm_layout.dart';
 import '../models/jm_models.dart';
 import '../theme/jm_theme.dart';
+import '../widgets/jm_ui.dart';
 import '../widgets/jm_widgets.dart';
 import 'login_sheet.dart';
 import '../widgets/jm_refresh_indicator.dart';
@@ -105,67 +107,85 @@ class _JmNotificationsPageState extends State<JmNotificationsPage> {
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<JmAppController>();
-    if (!controller.isLoggedIn) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('站内通知')),
-        body: JmEmptyState(
-          icon: Icons.notifications_none_rounded,
-          title: '登录后查看通知',
-          message: '收藏更新、系统公告和站内提醒会集中在这里。',
-          action: FilledButton(
-            onPressed: () async {
-              await showJmLoginSheet(context);
-              if (mounted) _refresh();
-            },
-            child: const Text('登录账号'),
+    return Scaffold(
+      body: SafeArea(
+        child: JmContentFrame(
+          maxWidth: 940,
+          child: Column(
+            children: [
+              JmPageHeader(
+                title: '站内通知',
+                subtitle: _total > 0 ? '共 $_total 条 · 按时间倒序' : '收藏更新、互动与系统提醒',
+                leading: IconButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 19),
+                ),
+                actions: [
+                  if (controller.isLoggedIn)
+                    JmRoundIconButton(
+                      icon: Icons.refresh_rounded,
+                      semanticLabel: '刷新通知',
+                      onTap: _loading ? () {} : _refresh,
+                    ),
+                ],
+              ),
+              Expanded(
+                child: !controller.isLoggedIn
+                    ? JmEmptyState(
+                        icon: Icons.notifications_none_rounded,
+                        title: '登录后查看通知',
+                        message: '收藏更新、系统公告和站内提醒会集中在这里。',
+                        action: FilledButton(
+                          onPressed: () async {
+                            await showJmLoginSheet(context);
+                            if (mounted) _refresh();
+                          },
+                          child: const Text('登录账号'),
+                        ),
+                      )
+                    : _loading
+                    ? const JmLoading(label: '正在读取通知')
+                    : _error != null
+                    ? JmErrorState(message: _error!, onRetry: _refresh)
+                    : _items.isEmpty
+                    ? JmEmptyState(
+                        icon: Icons.mark_email_read_rounded,
+                        title: '暂时没有新通知',
+                        message: '有新公告或收藏更新时会显示在这里。',
+                        action: FilledButton(
+                          onPressed: _refresh,
+                          child: const Text('刷新'),
+                        ),
+                      )
+                    : JmRefreshIndicator(
+                        onRefresh: _refresh,
+                        child: ListView.separated(
+                          controller: _scroll,
+                          physics: const BouncingScrollPhysics(
+                            parent: AlwaysScrollableScrollPhysics(),
+                          ),
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
+                          itemCount: _items.length + (_loadingMore ? 1 : 0),
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            if (index >= _items.length) {
+                              return const Padding(
+                                padding: EdgeInsets.all(18),
+                                child: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              );
+                            }
+                            return _NotificationCard(item: _items[index]);
+                          },
+                        ),
+                      ),
+              ),
+            ],
           ),
         ),
-      );
-    }
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_total > 0 ? '站内通知 · $_total' : '站内通知'),
-        actions: [
-          IconButton(
-            onPressed: _loading ? null : _refresh,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
       ),
-      body: _loading
-          ? const JmLoading(label: '正在读取通知')
-          : _error != null
-          ? JmErrorState(message: _error!, onRetry: _refresh)
-          : _items.isEmpty
-          ? JmEmptyState(
-              icon: Icons.mark_email_read_rounded,
-              title: '暂时没有新通知',
-              message: '有新公告或收藏更新时会显示在这里。',
-              action: FilledButton(
-                onPressed: _refresh,
-                child: const Text('刷新'),
-              ),
-            )
-          : JmRefreshIndicator(
-              color: JmColors.accent,
-              onRefresh: _refresh,
-              child: ListView.separated(
-                controller: _scroll,
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 44),
-                itemCount: _items.length + (_loadingMore ? 1 : 0),
-                separatorBuilder: (context, index) =>
-                    const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  if (index >= _items.length) {
-                    return const Padding(
-                      padding: EdgeInsets.all(18),
-                      child: Center(child: CircularProgressIndicator()),
-                    );
-                  }
-                  return _NotificationCard(item: _items[index]);
-                },
-              ),
-            ),
     );
   }
 }
@@ -183,11 +203,11 @@ class _NotificationCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(18),
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(22),
         border: item.read
-            ? null
-            : Border.all(color: JmColors.accent.withValues(alpha: 0.35)),
+            ? Border.all(color: theme.colorScheme.outlineVariant)
+            : Border.all(color: JmColors.accent.withValues(alpha: 0.36)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

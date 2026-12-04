@@ -65,6 +65,7 @@ void main() {
     expect(find.text('我的'), findsOneWidget);
     expect(find.text('搜索'), findsNothing);
     expect(find.text('书架'), findsNothing);
+    expect(tester.getSize(find.byType(JmAppBottomBar)).height, lessThan(120));
 
     await tester.tap(find.byKey(const ValueKey('jm-nav-item-1')));
     expect(selected, 1);
@@ -140,10 +141,30 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('登录 JM 账号'), findsOneWidget);
-    expect(find.text('我的'), findsNothing);
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, -520));
+    expect(find.text('我的'), findsOneWidget);
+    expect(find.text('我的内容'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('常用服务'), 280);
+    expect(find.text('常用服务'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('发现更多'), 280);
+    expect(find.text('发现更多'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('root shell keeps profile content visible above floating bar', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmRootShell(initialIndex: 3, enableStartupChecks: false),
+      ),
+    );
     await tester.pumpAndSettle();
-    expect(find.text('设置与偏好'), findsOneWidget);
+
+    expect(find.text('我的内容'), findsOneWidget);
+    expect(find.text('我的'), findsWidgets);
+    expect(tester.getSize(find.byType(JmAppBottomBar)).height, lessThan(120));
     expect(tester.takeException(), isNull);
   });
 
@@ -153,10 +174,11 @@ void main() {
     await tester.pumpWidget(await _buildTestApp(const JmProfilePage()));
     await tester.pumpAndSettle();
 
-    expect(find.text('登录后可用'), findsOneWidget);
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, -520));
-    await tester.pumpAndSettle();
-    expect(find.text('JM 全部功能'), findsOneWidget);
+    expect(find.text('账号、内容库与阅读服务'), findsNothing);
+    expect(find.text('登录后同步收藏和阅读进度'), findsOneWidget);
+    expect(find.text('我的内容'), findsOneWidget);
+    expect(find.text('常用服务'), findsOneWidget);
+    expect(find.text('发现更多'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

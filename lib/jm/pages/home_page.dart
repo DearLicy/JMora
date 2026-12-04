@@ -12,9 +12,11 @@ import '../theme/jm_theme.dart';
 import '../widgets/jm_feature_strip.dart';
 import '../widgets/jm_pressable.dart';
 import '../widgets/jm_refresh_indicator.dart';
+import '../widgets/jm_ui.dart';
 import '../widgets/jm_widgets.dart';
 import 'detail_page.dart';
 import 'notifications_page.dart';
+import 'reader_page.dart';
 import 'routes_sheet.dart';
 import 'search_page.dart';
 
@@ -158,6 +160,23 @@ class _JmHomePageState extends State<JmHomePage>
     );
   }
 
+  void _continueReading(JmReadingPosition item) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => JmReaderPage(
+          readId: item.readId,
+          albumId: item.albumId,
+          title: item.chapterTitle.isEmpty
+              ? item.albumTitle
+              : item.chapterTitle,
+          albumTitle: item.albumTitle,
+          coverUrl: item.coverUrl,
+          initialPage: item.page,
+        ),
+      ),
+    );
+  }
+
   Widget _buildDesktop(BuildContext context) {
     final theme = Theme.of(context);
     final controller = context.read<JmAppController>();
@@ -189,30 +208,22 @@ class _JmHomePageState extends State<JmHomePage>
                         alignment: Alignment.centerLeft,
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 620),
-                          child: JmPressable(
+                          child: JmPanel(
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) =>
                                     const JmSearchPage(standalone: true),
                               ),
                             ),
-                            borderRadius: BorderRadius.circular(999),
-                            child: Container(
-                              height: 44,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 18,
-                              ),
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.surfaceContainerLow,
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: theme.dividerColor.withValues(
-                                    alpha: 0.34,
-                                  ),
-                                ),
-                              ),
+                            radius: 16,
+                            border: false,
+                            color: theme.colorScheme.surfaceContainer,
+                            padding: EdgeInsets.zero,
+                            child: SizedBox(
+                              height: 52,
                               child: Row(
                                 children: [
+                                  const SizedBox(width: 16),
                                   Icon(
                                     Icons.search_rounded,
                                     size: 21,
@@ -228,6 +239,14 @@ class _JmHomePageState extends State<JmHomePage>
                                       fontSize: 13,
                                     ),
                                   ),
+                                  const Spacer(),
+                                  Icon(
+                                    Icons.tune_rounded,
+                                    size: 19,
+                                    color: theme.colorScheme.onSurface
+                                        .withValues(alpha: 0.34),
+                                  ),
+                                  const SizedBox(width: 16),
                                 ],
                               ),
                             ),
@@ -246,10 +265,7 @@ class _JmHomePageState extends State<JmHomePage>
               ),
             ),
             const SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(28, 4, 28, 8),
-                child: JmFeatureStrip(desktop: true),
-              ),
+              child: JmPrimaryShortcutStrip(horizontalPadding: 28),
             ),
             if (promoted.isNotEmpty)
               SliverToBoxAdapter(
@@ -258,10 +274,7 @@ class _JmHomePageState extends State<JmHomePage>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const JmSectionHeader(
-                        title: '编辑精选',
-                        subtitle: '从本周推荐中挑一些值得打开的',
-                      ),
+                      const JmSectionHeading(title: '编辑精选'),
                       const SizedBox(height: 12),
                       SizedBox(
                         height: 250,
@@ -296,10 +309,9 @@ class _JmHomePageState extends State<JmHomePage>
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(28, 26, 28, 0),
-                child: JmSectionHeader(
+                child: JmSectionHeading(
                   title: '推荐漫画',
-                  subtitle: '按瀑布流浏览刚刚更新的作品',
-                  action: '查看更多',
+                  actionLabel: '查看更多',
                   onAction: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) =>
@@ -409,6 +421,15 @@ class _JmHomePageState extends State<JmHomePage>
                         ),
                       ),
                     const SliverToBoxAdapter(child: JmPrimaryShortcutStrip()),
+                    if (controller.readingHistory.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: _ContinueReadingRail(
+                          items: controller.readingHistory
+                              .take(6)
+                              .toList(growable: false),
+                          onTap: _continueReading,
+                        ),
+                      ),
                     if (featured.isNotEmpty) ...[
                       SliverToBoxAdapter(
                         child: Padding(
@@ -534,75 +555,94 @@ class JmHomeHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
       child: Column(
         children: [
           Row(
             children: [
               ClipRRect(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(11),
                 child: Image.asset(
                   'assets/brand/jm_logo_72.png',
-                  width: 25,
-                  height: 25,
+                  width: 34,
+                  height: 34,
                   fit: BoxFit.cover,
                 ),
               ),
-              const SizedBox(width: 7),
+              const SizedBox(width: 10),
               const Text(
                 'JMora',
                 style: TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.7,
+                  fontSize: 23,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.75,
                 ),
               ),
-              const Spacer(),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Material(
-                  color: theme.colorScheme.surface,
-                  borderRadius: BorderRadius.circular(15),
-                  clipBehavior: Clip.antiAlias,
-                  child: JmPressable(
-                    key: const ValueKey('jm-home-search'),
-                    onTap: onSearch,
-                    borderRadius: BorderRadius.circular(15),
-                    child: SizedBox(
-                      height: 46,
-                      child: Row(
-                        children: [
-                          const SizedBox(width: 14),
-                          Icon(
-                            Icons.search_rounded,
-                            size: 20,
-                            color: theme.colorScheme.onSurface.withValues(
-                              alpha: 0.38,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '搜索漫画、作者或 JM 号',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: theme.colorScheme.onSurface.withValues(
-                                alpha: 0.42,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainer,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  '无广告',
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.48),
+                    fontSize: 9,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
-              _HomeMessageButton(onTap: onMessages, unread: unread),
+              const Spacer(),
+              JmRoundIconButton(
+                key: const ValueKey('jm-home-messages'),
+                icon: Icons.notifications_none_rounded,
+                badge: unread,
+                semanticLabel: '站内通知',
+                onTap: onMessages,
+              ),
             ],
+          ),
+          const SizedBox(height: 15),
+          JmPanel(
+            key: const ValueKey('jm-home-search'),
+            onTap: onSearch,
+            radius: 16,
+            border: false,
+            color: theme.colorScheme.surfaceContainer,
+            padding: EdgeInsets.zero,
+            child: SizedBox(
+              height: 52,
+              child: Row(
+                children: [
+                  const SizedBox(width: 15),
+                  Icon(
+                    Icons.search_rounded,
+                    size: 20,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      '搜索漫画、作者或 JM 号',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.42,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    Icons.tune_rounded,
+                    size: 19,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.34),
+                  ),
+                  const SizedBox(width: 15),
+                ],
+              ),
+            ),
           ),
         ],
       ),
@@ -610,59 +650,106 @@ class JmHomeHeader extends StatelessWidget {
   }
 }
 
-class _HomeMessageButton extends StatelessWidget {
-  const _HomeMessageButton({required this.onTap, required this.unread});
+class _ContinueReadingRail extends StatelessWidget {
+  const _ContinueReadingRail({required this.items, required this.onTap});
 
-  final VoidCallback onTap;
-  final int unread;
+  final List<JmReadingPosition> items;
+  final ValueChanged<JmReadingPosition> onTap;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Stack(
-      clipBehavior: Clip.none,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Material(
-          color: theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(15),
-          clipBehavior: Clip.antiAlias,
-          child: JmPressable(
-            key: const ValueKey('jm-home-messages'),
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(15),
-            child: SizedBox(
-              width: 46,
-              height: 46,
-              child: Icon(
-                Icons.mail_outline_rounded,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.72),
-              ),
-            ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 22, 20, 12),
+          child: JmSectionHeading(title: '继续阅读', subtitle: '从上次停下的位置继续'),
+        ),
+        SizedBox(
+          height: 108,
+          child: ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, index) {
+              final item = items[index];
+              return SizedBox(
+                width: 286,
+                child: JmPanel(
+                  padding: const EdgeInsets.all(10),
+                  onTap: () => onTap(item),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 62,
+                        height: 86,
+                        child: JmCoverImage(
+                          url: item.coverUrl,
+                          title: item.albumTitle,
+                          radius: 13,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              item.albumTitle.isEmpty
+                                  ? 'JM${item.albumId}'
+                                  : item.albumTitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                height: 1.28,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              item.chapterTitle.isEmpty
+                                  ? '第${item.page}页'
+                                  : '${item.chapterTitle} · 第${item.page}页',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: context.jmMuted,
+                                fontSize: 10,
+                              ),
+                            ),
+                            const SizedBox(height: 9),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.play_circle_fill_rounded,
+                                  color: JmColors.accent,
+                                  size: 17,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  '继续阅读',
+                                  style: TextStyle(
+                                    color: context.jmOnSurface,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
         ),
-        if (unread > 0)
-          Positioned(
-            top: -4,
-            right: -4,
-            child: Container(
-              constraints: const BoxConstraints(minWidth: 17),
-              height: 17,
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                color: JmColors.accent,
-                shape: BoxShape.circle,
-              ),
-              child: Text(
-                unread > 99 ? '99+' : '$unread',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 8,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ),
       ],
     );
   }

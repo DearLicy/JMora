@@ -11,6 +11,8 @@ import '../layout/jm_layout.dart';
 import '../models/jm_models.dart';
 import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
+import '../widgets/jm_pressable.dart';
+import '../widgets/jm_ui.dart';
 import '../widgets/jm_widgets.dart';
 import 'detail_page.dart';
 import '../widgets/jm_refresh_indicator.dart';
@@ -292,138 +294,118 @@ class _JmSearchPageState extends State<JmSearchPage>
   Widget build(BuildContext context) {
     super.build(context);
     final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
-    final body = Column(
-      children: [
-        if (widget.standalone)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 20, 0),
-            child: Row(
-              children: [
-                IconButton(
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 19),
-                ),
-                Text('搜索', style: theme.textTheme.titleLarge),
-              ],
-            ),
-          )
-        else
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-            child: Row(
-              children: [
-                Text('探索', style: theme.textTheme.headlineMedium),
-                const Spacer(),
-                Text('JMora 目录', style: TextStyle(color: muted, fontSize: 11)),
-              ],
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-          child: TextField(
-            controller: _input,
-            textInputAction: TextInputAction.search,
-            onSubmitted: (_) => _submit(),
-            decoration: InputDecoration(
-              hintText: '搜索漫画、作者或 JM 车号',
-              prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: IconButton(
-                onPressed: _submit,
-                icon: const Icon(
-                  Icons.arrow_forward_rounded,
-                  color: JmColors.accent,
-                ),
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.5);
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            JmContentFrame(
+              maxWidth: 1180,
+              child: Column(
+                children: [
+                  JmPageHeader(
+                    title: '搜索',
+                    subtitle: _tab == 1 ? '浏览最近上架作品' : '按标题、作者、标签或 JM 号查找',
+                    leading: widget.standalone
+                        ? IconButton(
+                            onPressed: () => Navigator.of(context).maybePop(),
+                            icon: const Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              size: 19,
+                            ),
+                          )
+                        : null,
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+                    child: TextField(
+                      controller: _input,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (_) => _submit(),
+                      decoration: InputDecoration(
+                        hintText: '搜索漫画、作者或 JM 车号',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: IconButton(
+                          onPressed: _submit,
+                          icon: const Icon(Icons.arrow_forward_rounded),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: JmSegmentedControl<int>(
+                      selected: _tab,
+                      onChanged: _switchTab,
+                      compact: true,
+                      segments: const [
+                        JmSegment(
+                          value: 0,
+                          label: '关键词搜索',
+                          icon: Icons.manage_search_rounded,
+                        ),
+                        JmSegment(
+                          value: 1,
+                          label: '最新上架',
+                          icon: Icons.new_releases_outlined,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_tab == 0)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: Column(
+                        children: [
+                          JmSegmentedControl<String>(
+                            selected: _order,
+                            onChanged: _setOrder,
+                            compact: true,
+                            segments: const [
+                              JmSegment(value: 'mr', label: '最新'),
+                              JmSegment(value: 'mv', label: '浏览'),
+                              JmSegment(value: 'tf', label: '喜欢'),
+                              JmSegment(value: 'tr', label: '评分'),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          JmSegmentedControl<String>(
+                            selected: _time,
+                            onChanged: _setTime,
+                            compact: true,
+                            segments: const [
+                              JmSegment(value: 'a', label: '全部'),
+                              JmSegment(value: 't', label: '今日'),
+                              JmSegment(value: 'w', label: '本周'),
+                              JmSegment(value: 'm', label: '本月'),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (_total > 0)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          '$_total 个结果',
+                          style: TextStyle(color: muted, fontSize: 10.5),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
-          ),
+            Expanded(
+              child: JmContentFrame(maxWidth: 1180, child: _buildBody()),
+            ),
+          ],
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-          child: Row(
-            children: [
-              JmTagChip(
-                text: '搜索',
-                active: _tab == 0,
-                onTap: () => _switchTab(0),
-              ),
-              const SizedBox(width: 8),
-              JmTagChip(
-                text: '最新上架',
-                active: _tab == 1,
-                onTap: () => _switchTab(1),
-              ),
-              const Spacer(),
-              if (_total > 0)
-                Text(
-                  '$_total 个结果',
-                  style: TextStyle(color: muted, fontSize: 11),
-                ),
-            ],
-          ),
-        ),
-        if (_tab == 0)
-          SizedBox(
-            height: 42,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-              children: [
-                JmTagChip(
-                  text: '最新',
-                  active: _order == 'mr',
-                  onTap: () => _setOrder('mr'),
-                ),
-                const SizedBox(width: 7),
-                JmTagChip(
-                  text: '浏览',
-                  active: _order == 'mv',
-                  onTap: () => _setOrder('mv'),
-                ),
-                const SizedBox(width: 7),
-                JmTagChip(
-                  text: '喜欢',
-                  active: _order == 'tf',
-                  onTap: () => _setOrder('tf'),
-                ),
-                const SizedBox(width: 7),
-                JmTagChip(
-                  text: '评分',
-                  active: _order == 'tr',
-                  onTap: () => _setOrder('tr'),
-                ),
-                const SizedBox(width: 13),
-                JmTagChip(
-                  text: '全部时间',
-                  active: _time == 'a',
-                  onTap: () => _setTime('a'),
-                ),
-                const SizedBox(width: 7),
-                JmTagChip(
-                  text: '今日',
-                  active: _time == 't',
-                  onTap: () => _setTime('t'),
-                ),
-                const SizedBox(width: 7),
-                JmTagChip(
-                  text: '本周',
-                  active: _time == 'w',
-                  onTap: () => _setTime('w'),
-                ),
-                const SizedBox(width: 7),
-                JmTagChip(
-                  text: '本月',
-                  active: _time == 'm',
-                  onTap: () => _setTime('m'),
-                ),
-              ],
-            ),
-          ),
-        const SizedBox(height: 8),
-        Expanded(child: _buildBody()),
-      ],
+      ),
     );
-    return Scaffold(body: SafeArea(bottom: false, child: body));
   }
 
   Widget _buildBody() {
@@ -448,12 +430,13 @@ class _JmSearchPageState extends State<JmSearchPage>
       );
     }
     return JmRefreshIndicator(
-      color: JmColors.accent,
       onRefresh: () => _run(reset: true),
       child: GridView.builder(
         controller: _scroll,
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 44),
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
         itemCount:
             _items.length +
             (_loadingMore ||
@@ -461,7 +444,12 @@ class _JmSearchPageState extends State<JmSearchPage>
                         _items.length < _total)
                 ? 1
                 : 0),
-        gridDelegate: jmComicGridDelegate(),
+        gridDelegate: jmComicGridDelegate(
+          maxCrossAxisExtent: 218,
+          mainAxisSpacing: 14,
+          crossAxisSpacing: 12,
+          childAspectRatio: 0.68,
+        ),
         itemBuilder: (context, index) {
           if (index >= _items.length) {
             if (_loadingMore) {
@@ -499,40 +487,30 @@ class _JmSearchPageState extends State<JmSearchPage>
   }
 
   Widget _buildDiscovery() {
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
     if (_discoveryLoading) {
       return const JmLoading(label: '正在准备搜索建议');
     }
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 44),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
       children: [
-        Container(
-          padding: const EdgeInsets.all(17),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF35252A), Color(0xFF1A191E)],
-            ),
-            borderRadius: BorderRadius.circular(22),
-          ),
+        JmPanel(
+          padding: const EdgeInsets.all(16),
           child: Row(
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 46,
+                height: 46,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.08),
+                  color: JmColors.accent.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(15),
                 ),
                 child: const Icon(
                   Icons.casino_rounded,
-                  color: JmColors.gold,
+                  color: JmColors.accent,
                   size: 23,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 13),
               const Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -540,80 +518,80 @@ class _JmSearchPageState extends State<JmSearchPage>
                     Text(
                       '不知道看什么？',
                       style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                     SizedBox(height: 4),
-                    Text(
-                      '让 JM 随机推荐一部作品',
-                      style: TextStyle(color: Colors.white54, fontSize: 10.5),
-                    ),
+                    Text('让 JM 随机推荐一部作品', style: TextStyle(fontSize: 10.5)),
                   ],
                 ),
               ),
-              FilledButton(
-                onPressed: _randomRecommend,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 38),
-                  padding: const EdgeInsets.symmetric(horizontal: 13),
+              JmPressable(
+                onTap: _randomRecommend,
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 15),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: context.jmOnSurface,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    '换一部',
+                    style: TextStyle(
+                      color: Theme.of(context).scaffoldBackgroundColor,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
-                child: const Text('试试'),
               ),
             ],
           ),
         ),
         if (_history.isNotEmpty) ...[
-          const SizedBox(height: 24),
-          Row(
-            children: [
-              const Text(
-                '最近搜索',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-              ),
-              const Spacer(),
-              TextButton(
-                onPressed: () async {
-                  final prefs = await SharedPreferences.getInstance();
-                  await prefs.remove(JmPreferenceKeys.searchHistory);
-                  if (mounted) setState(() => _history = const []);
-                },
-                child: const Text('清空'),
-              ),
-            ],
+          const SizedBox(height: 22),
+          JmSectionHeading(
+            title: '最近搜索',
+            actionLabel: '清空',
+            onAction: () async {
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.remove(JmPreferenceKeys.searchHistory);
+              if (mounted) setState(() => _history = const []);
+            },
           ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 7,
-            runSpacing: 7,
-            children: _history
+          const SizedBox(height: 10),
+          JmPanel(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _history
+                  .map(
+                    (tag) => JmTagChip(text: tag, onTap: () => _applyTag(tag)),
+                  )
+                  .toList(growable: false),
+            ),
+          ),
+        ],
+        const SizedBox(height: 22),
+        const JmSectionHeading(title: '热门标签', subtitle: '来自 JM 搜索热词，点按直接搜索'),
+        const SizedBox(height: 10),
+        JmPanel(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _hotTags
                 .map((tag) => JmTagChip(text: tag, onTap: () => _applyTag(tag)))
                 .toList(growable: false),
           ),
-        ],
-        const SizedBox(height: 24),
-        const Text(
-          '热门标签',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
         ),
-        const SizedBox(height: 4),
-        Text('来自 JM 搜索热词，点按直接搜索', style: TextStyle(color: muted, fontSize: 10)),
-        const SizedBox(height: 11),
-        Wrap(
-          spacing: 7,
-          runSpacing: 7,
-          children: _hotTags
-              .map((tag) => JmTagChip(text: tag, onTap: () => _applyTag(tag)))
-              .toList(growable: false),
-        ),
-        const SizedBox(height: 28),
-        Container(
-          padding: const EdgeInsets.all(15),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(17),
-          ),
+        const SizedBox(height: 22),
+        JmPanel(
+          color: context.jmSurfaceMuted,
+          border: false,
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -624,7 +602,11 @@ class _JmSearchPageState extends State<JmSearchPage>
               const SizedBox(height: 7),
               Text(
                 '支持漫画名、作者、标签和 JM 号；也可以从分类页按更新时间、浏览量和评分筛选。',
-                style: TextStyle(color: muted, fontSize: 10.5, height: 1.55),
+                style: TextStyle(
+                  color: context.jmMuted,
+                  fontSize: 10.5,
+                  height: 1.55,
+                ),
               ),
             ],
           ),
