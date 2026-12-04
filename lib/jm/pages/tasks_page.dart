@@ -7,6 +7,7 @@ import '../models/jm_extended_models.dart';
 import '../theme/jm_theme.dart';
 import '../widgets/jm_widgets.dart';
 import 'login_sheet.dart';
+import '../widgets/jm_refresh_indicator.dart';
 
 class JmTasksPage extends StatefulWidget {
   const JmTasksPage({super.key});
@@ -98,7 +99,7 @@ class _JmTasksPageState extends State<JmTasksPage> {
                     child: const Text('刷新'),
                   ),
                 )
-              : RefreshIndicator(
+              : JmRefreshIndicator(
                   color: JmColors.accent,
                   onRefresh: _load,
                   child: ListView.separated(

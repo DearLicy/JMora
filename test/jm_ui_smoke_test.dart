@@ -43,7 +43,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('我的'), findsOneWidget);
-    expect(find.text('JM 全部功能'), findsOneWidget);
+    expect(find.text('登录 JM 账号'), findsOneWidget);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -520));
+    await tester.pumpAndSettle();
     expect(find.text('设置与偏好'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -54,8 +56,10 @@ void main() {
     await tester.pumpWidget(await _buildTestApp(const JmProfilePage()));
     await tester.pumpAndSettle();
 
-    expect(find.text('我的内容'), findsOneWidget);
-    expect(find.text('关于 JMora'), findsOneWidget);
+    expect(find.text('登录后可用'), findsOneWidget);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -520));
+    await tester.pumpAndSettle();
+    expect(find.text('JM 全部功能'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

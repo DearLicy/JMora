@@ -9,7 +9,7 @@ class JmPressable extends StatefulWidget {
     this.onLongPress,
     this.onHover,
     this.borderRadius,
-    this.pressedScale = 0.972,
+    this.pressedScale = 1,
     this.hoverScale = 1.012,
     this.haptic = true,
   });
@@ -45,11 +45,11 @@ class _JmPressableState extends State<JmPressable> {
           : _hovered && interactive
           ? widget.hoverScale
           : 1,
-      duration: const Duration(milliseconds: 150),
+      duration: const Duration(milliseconds: 90),
       curve: Curves.easeOutCubic,
       child: AnimatedOpacity(
         opacity: _pressed ? 0.88 : 1,
-        duration: const Duration(milliseconds: 110),
+        duration: const Duration(milliseconds: 80),
         curve: Curves.easeOut,
         child: widget.child,
       ),

@@ -743,6 +743,7 @@ class JmApi {
             data['count'],
       ),
       page: page,
+      total: jmInt(data['total'] ?? data['count']),
     );
   }
 

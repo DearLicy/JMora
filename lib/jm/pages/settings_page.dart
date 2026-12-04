@@ -313,8 +313,14 @@ class _JmSettingsPageState extends State<JmSettingsPage> {
     final accountSubtitle = loggedIn
         ? 'UID ${user!.uid} · ${user.levelName.isEmpty ? 'Lv.${user.level}' : user.levelName}'
         : '登录后同步收藏、签到、追漫与评论区';
+    final surfaceLow = Theme.of(context).colorScheme.surfaceContainerLow;
     return Scaffold(
-      appBar: AppBar(title: const Text('设置')),
+      backgroundColor: surfaceLow,
+      appBar: AppBar(
+        backgroundColor: surfaceLow,
+        surfaceTintColor: Colors.transparent,
+        title: const Text('设置'),
+      ),
       body: SafeArea(
         top: false,
         child: JmContentFrame(

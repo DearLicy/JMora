@@ -5,6 +5,7 @@ import '../models/jm_announcement.dart';
 import '../services/jm_announcement_service.dart';
 import '../theme/jm_theme.dart';
 import 'announcement_sheet.dart';
+import '../widgets/jm_refresh_indicator.dart';
 
 class JmAnnouncementsPage extends StatefulWidget {
   const JmAnnouncementsPage({super.key});
@@ -44,7 +45,7 @@ class _JmAnnouncementsPageState extends State<JmAnnouncementsPage> {
           ),
         ],
       ),
-      body: RefreshIndicator(
+      body: JmRefreshIndicator(
         color: JmColors.accent,
         onRefresh: () => controller.refresh(force: true),
         child: items.isEmpty

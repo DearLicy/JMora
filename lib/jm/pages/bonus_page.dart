@@ -11,6 +11,7 @@ import '../theme/jm_theme.dart';
 import '../widgets/jm_browser_image.dart';
 import '../widgets/jm_pressable.dart';
 import '../widgets/jm_widgets.dart';
+import '../widgets/jm_refresh_indicator.dart';
 
 class JmBonusPage extends StatefulWidget {
   const JmBonusPage({super.key});
@@ -127,7 +128,7 @@ class _JmBonusPageState extends State<JmBonusPage> {
                 )
               : _items.isEmpty
               ? const JmEmptyState(title: '暂时没有一番赏活动')
-              : RefreshIndicator(
+              : JmRefreshIndicator(
                   color: JmColors.accent,
                   onRefresh: () => _load(reset: true),
                   child: CustomScrollView(

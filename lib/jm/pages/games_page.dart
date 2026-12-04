@@ -11,6 +11,7 @@ import '../theme/jm_theme.dart';
 import '../widgets/jm_browser_image.dart';
 import '../widgets/jm_pressable.dart';
 import '../widgets/jm_widgets.dart';
+import '../widgets/jm_refresh_indicator.dart';
 
 class JmGamesPage extends StatefulWidget {
   const JmGamesPage({super.key});
@@ -97,7 +98,7 @@ class _JmGamesPageState extends State<JmGamesPage> {
               ? JmErrorState(message: _error!, onRetry: _load)
               : catalog == null || catalog.items.isEmpty
               ? const JmEmptyState(title: '游戏库暂时没有内容')
-              : RefreshIndicator(
+              : JmRefreshIndicator(
                   color: JmColors.accent,
                   onRefresh: _load,
                   child: CustomScrollView(

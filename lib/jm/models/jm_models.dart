@@ -886,9 +886,11 @@ class JmNotificationPage {
     required this.items,
     required this.unreadCount,
     required this.page,
+    this.total = 0,
   });
 
   final List<JmNotificationItem> items;
   final int unreadCount;
   final int page;
+  final int total;
 }

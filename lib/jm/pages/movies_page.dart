@@ -11,6 +11,7 @@ import '../theme/jm_theme.dart';
 import '../utils/jm_format.dart';
 import '../widgets/jm_widgets.dart';
 import 'movie_detail_page.dart';
+import '../widgets/jm_refresh_indicator.dart';
 
 class JmMoviesPage extends StatefulWidget {
   const JmMoviesPage({super.key});
@@ -206,7 +207,7 @@ class _JmMoviesPageState extends State<JmMoviesPage> {
                 ? JmErrorState(message: _error!, onRetry: _load)
                 : _items.isEmpty
                 ? const JmEmptyState(title: '没有找到影片')
-                : RefreshIndicator(
+                : JmRefreshIndicator(
                     color: JmColors.accent,
                     onRefresh: _load,
                     child: GridView.builder(

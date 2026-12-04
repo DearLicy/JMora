@@ -10,6 +10,7 @@ import '../theme/jm_theme.dart';
 import '../widgets/jm_browser_image.dart';
 import '../widgets/jm_pressable.dart';
 import '../widgets/jm_widgets.dart';
+import '../widgets/jm_refresh_indicator.dart';
 
 class JmBlogsPage extends StatefulWidget {
   const JmBlogsPage({super.key});
@@ -126,7 +127,7 @@ class _JmBlogsPageState extends State<JmBlogsPage> {
                 )
               : _items.isEmpty
               ? const JmEmptyState(title: '专栏暂时没有内容')
-              : RefreshIndicator(
+              : JmRefreshIndicator(
                   color: JmColors.accent,
                   onRefresh: () => _load(reset: true),
                   child: ListView.separated(

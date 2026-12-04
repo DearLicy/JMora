@@ -10,6 +10,7 @@ import '../theme/jm_theme.dart';
 import '../widgets/jm_pressable.dart';
 import '../widgets/jm_widgets.dart';
 import 'login_sheet.dart';
+import '../widgets/jm_refresh_indicator.dart';
 
 class JmForumPage extends StatefulWidget {
   const JmForumPage({super.key});
@@ -120,7 +121,7 @@ class _JmForumPageState extends State<JmForumPage> {
                 )
               : _items.isEmpty
               ? const JmEmptyState(title: '讨论区暂时没有内容')
-              : RefreshIndicator(
+              : JmRefreshIndicator(
                   color: JmColors.accent,
                   onRefresh: () => _load(reset: true),
                   child: ListView.separated(

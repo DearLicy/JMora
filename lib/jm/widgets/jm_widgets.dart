@@ -465,6 +465,38 @@ class JmLoading extends StatelessWidget {
   }
 }
 
+class JmSkeletonBox extends StatelessWidget {
+  const JmSkeletonBox({
+    super.key,
+    this.width,
+    required this.height,
+    this.radius = 12,
+  });
+
+  final double? width;
+  final double height;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(color: theme.colorScheme.surfaceContainerHigh),
+            const _Shimmer(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class JmErrorState extends StatelessWidget {
   const JmErrorState({super.key, required this.message, required this.onRetry});
 

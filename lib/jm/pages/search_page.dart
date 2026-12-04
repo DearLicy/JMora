@@ -13,6 +13,7 @@ import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
 import '../widgets/jm_widgets.dart';
 import 'detail_page.dart';
+import '../widgets/jm_refresh_indicator.dart';
 
 class JmSearchPage extends StatefulWidget {
   const JmSearchPage({
@@ -446,7 +447,7 @@ class _JmSearchPageState extends State<JmSearchPage>
             : null,
       );
     }
-    return RefreshIndicator(
+    return JmRefreshIndicator(
       color: JmColors.accent,
       onRefresh: () => _run(reset: true),
       child: GridView.builder(

@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../auth/jm_app_controller.dart';
+import '../auth/jm_preferences_controller.dart';
 import '../layout/jm_layout.dart';
 import '../models/jm_models.dart';
 import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
 import '../widgets/jm_widgets.dart';
 import 'detail_page.dart';
+import '../widgets/jm_refresh_indicator.dart';
 
 class JmCategoryPage extends StatefulWidget {
   const JmCategoryPage({super.key});
@@ -123,10 +125,12 @@ class _JmCategoryPageState extends State<JmCategoryPage>
 
   Future<void> _warmImages() async {
     if (!mounted) return;
+    final preferences = context.read<JmPreferencesController>();
+    if (!preferences.preloadCovers) return;
     await preloadJmImages(
       context,
       _items.map((comic) => comic.coverUrl),
-      limit: 12,
+      limit: preferences.preloadLimit,
     );
   }
 
@@ -155,7 +159,7 @@ class _JmCategoryPageState extends State<JmCategoryPage>
                   ? const JmLoading(label: '正在整理分类')
                   : _error != null
                   ? JmErrorState(message: _error!, onRetry: _loadCatalog)
-                  : RefreshIndicator(
+                  : JmRefreshIndicator(
                       color: JmColors.accent,
                       onRefresh: _loadCatalog,
                       child: ListView(

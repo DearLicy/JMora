@@ -10,6 +10,7 @@ import '../theme/jm_theme.dart';
 import '../widgets/jm_browser_image.dart';
 import '../widgets/jm_pressable.dart';
 import '../widgets/jm_widgets.dart';
+import '../widgets/jm_refresh_indicator.dart';
 
 class JmNovelsPage extends StatefulWidget {
   const JmNovelsPage({super.key, this.filter = ''});
@@ -141,7 +142,7 @@ class _JmNovelsPageState extends State<JmNovelsPage> {
                 )
               : _items.isEmpty
               ? const JmEmptyState(title: '小说区暂时没有内容')
-              : RefreshIndicator(
+              : JmRefreshIndicator(
                   color: JmColors.accent,
                   onRefresh: () => _load(reset: true),
                   child: CustomScrollView(
