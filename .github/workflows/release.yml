@@ -219,7 +219,7 @@ jobs:
   ios:
     name: Unsigned iOS archive
     needs: validate
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 45
     continue-on-error: true
     env:
@@ -267,7 +267,7 @@ jobs:
   macos:
     name: macOS archive
     needs: validate
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 45
     env:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
