@@ -31,11 +31,13 @@ updates:
       # Flutter 3.35.1 is the reproducible compatibility baseline. A Gradle/AGP
       # major jump must be coordinated with a Flutter SDK upgrade.
       - dependency-name: com.android.application
-        update-types: [version-update:semver-major]
+        update-types: [version-update:semver-major, version-update:semver-minor]
       - dependency-name: gradle
-        update-types: [version-update:semver-major]
+        update-types: [version-update:semver-major, version-update:semver-minor]
       - dependency-name: gradle-wrapper
-        update-types: [version-update:semver-major]
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: org.jetbrains.kotlin.android
+        update-types: [version-update:semver-major, version-update:semver-minor]
     groups:
       gradle-minor-patch:
         patterns:
