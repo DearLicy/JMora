@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/jm_api.dart';
 import '../models/jm_models.dart';
+import '../services/jm_web_relay.dart';
 
 class JmAppController extends ChangeNotifier {
   JmAppController(this.preferences, this.api);
@@ -39,6 +40,12 @@ class JmAppController extends ChangeNotifier {
     _booting = true;
     _bootError = null;
     notifyListeners();
+    if (kIsWeb && !jmWebRelayConfigured) {
+      _bootError = jmWebRelayHelp;
+      _booting = false;
+      notifyListeners();
+      return;
+    }
     try {
       _restoreUser();
       final storedHost = preferences.getString(_hostKey);

@@ -4,10 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../api/jm_api.dart';
 import '../auth/jm_app_controller.dart';
 import '../models/jm_models.dart';
+import '../theme/jm_theme.dart';
 import '../widgets/jm_scrambled_image.dart';
-import '../widgets/jm_widgets.dart';
 
 class JmReaderPage extends StatefulWidget {
   const JmReaderPage({
@@ -32,21 +33,28 @@ class _JmReaderPageState extends State<JmReaderPage> {
   String? _error;
   bool _loading = true;
   bool _horizontal = false;
+  bool _fitWidth = true;
+  bool _controlsVisible = true;
+  bool _initialScrollApplied = false;
   late int _page = widget.initialPage < 1 ? 1 : widget.initialPage;
+  double _verticalFraction = 0;
+  Timer? _hideTimer;
   final _scroll = ScrollController();
   late final _pages = PageController(initialPage: _page - 1);
 
   @override
   void initState() {
     super.initState();
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _load();
   }
 
   @override
   void dispose() {
+    _hideTimer?.cancel();
     _scroll.dispose();
     _pages.dispose();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
@@ -59,16 +67,27 @@ class _JmReaderPageState extends State<JmReaderPage> {
       final read = await context.read<JmAppController>().api.getRead(
         widget.readId,
       );
+      if (read.images.isEmpty) {
+        throw const JmApiException('这条线路返回了空画页，请切换线路后重试');
+      }
       if (!mounted) return;
       setState(() {
         _read = read;
-        if (_page > read.images.length) {
-          _page = read.images.isEmpty ? 1 : read.images.length;
-        }
+        if (_page > read.images.length) _page = read.images.length;
+        if (_page < 1) _page = 1;
         _loading = false;
       });
       unawaited(_rememberPage(_page));
       unawaited(_recordHistory());
+      _scheduleHide();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _horizontal || _initialScrollApplied) return;
+        final count = read.images.length;
+        if (count <= 1 || !_scroll.hasClients) return;
+        _initialScrollApplied = true;
+        final fraction = (_page - 1) / (count - 1);
+        _scroll.jumpTo(_scroll.position.maxScrollExtent * fraction);
+      });
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -78,93 +97,270 @@ class _JmReaderPageState extends State<JmReaderPage> {
     }
   }
 
+  void _scheduleHide() {
+    _hideTimer?.cancel();
+    _hideTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted && !_loading) setState(() => _controlsVisible = false);
+    });
+  }
+
+  void _toggleControls() {
+    setState(() => _controlsVisible = !_controlsVisible);
+    if (_controlsVisible) _scheduleHide();
+  }
+
+  void _goToPage(int page) {
+    final count = _read?.images.length ?? 0;
+    if (count == 0) return;
+    final next = page.clamp(1, count);
+    if (next == _page) return;
+    setState(() => _page = next);
+    if (_horizontal) {
+      _pages.jumpToPage(next - 1);
+    } else if (_scroll.hasClients) {
+      final fraction = count == 1 ? 0.0 : (next - 1) / (count - 1);
+      _scroll.animateTo(
+        _scroll.position.maxScrollExtent * fraction,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    }
+    unawaited(_rememberPage(next));
+    _scheduleHide();
+  }
+
+  void _handleSurfaceTap(TapUpDetails details) {
+    final width = MediaQuery.sizeOf(context).width;
+    if (_horizontal) {
+      if (details.localPosition.dx < width * 0.24) {
+        _goToPage(_page - 1);
+        return;
+      }
+      if (details.localPosition.dx > width * 0.76) {
+        _goToPage(_page + 1);
+        return;
+      }
+    }
+    _toggleControls();
+  }
+
+  void _updateVerticalProgress(ScrollMetrics metrics) {
+    final fraction = metrics.maxScrollExtent <= 0
+        ? 0.0
+        : (metrics.pixels / metrics.maxScrollExtent).clamp(0.0, 1.0);
+    final count = _read?.images.length ?? 0;
+    final page = count <= 1 ? 1 : 1 + (fraction * (count - 1)).round();
+    final changed = page != _page;
+    setState(() {
+      _verticalFraction = fraction;
+      _page = page;
+    });
+    if (changed) unawaited(_rememberPage(page));
+  }
+
+  Future<void> _showSettings() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          return SafeArea(
+            top: false,
+            child: Container(
+              decoration: BoxDecoration(
+                color: Theme.of(context).scaffoldBackgroundColor,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
+              ),
+              padding: const EdgeInsets.fromLTRB(22, 18, 22, 26),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '阅读设置',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    '阅读方式',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(
+                        value: false,
+                        icon: Icon(Icons.view_agenda_rounded),
+                        label: Text('纵向'),
+                      ),
+                      ButtonSegment(
+                        value: true,
+                        icon: Icon(Icons.looks_two_rounded),
+                        label: Text('翻页'),
+                      ),
+                    ],
+                    selected: {_horizontal},
+                    onSelectionChanged: (value) {
+                      final horizontal = value.first;
+                      setState(() => _horizontal = horizontal);
+                      setSheetState(() {});
+                      if (horizontal) {
+                        _pages.jumpToPage(_page - 1);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    '画页适配',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: true, label: Text('适应宽度')),
+                      ButtonSegment(value: false, label: Text('适应高度')),
+                    ],
+                    selected: {_fitWidth},
+                    onSelectionChanged: (value) {
+                      setState(() => _fitWidth = value.first);
+                      setSheetState(() {});
+                    },
+                  ),
+                  const SizedBox(height: 22),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('完成'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    _scheduleHide();
+  }
+
   @override
   Widget build(BuildContext context) {
     final read = _read;
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black.withValues(alpha: 0.78),
-        foregroundColor: Colors.white,
-        titleSpacing: 0,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-            ),
-            if (read != null)
-              Text(
-                '${_page == 0 ? 1 : _page} / ${read.images.length}',
-                style: const TextStyle(
-                  color: Colors.white54,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: _horizontal ? '纵向阅读' : '翻页阅读',
-            onPressed: () => setState(() => _horizontal = !_horizontal),
-            icon: Icon(
-              _horizontal ? Icons.view_agenda_rounded : Icons.looks_two_rounded,
-            ),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: _handleSurfaceTap,
+            child: _loading
+                ? const Center(
+                    child: CircularProgressIndicator(color: JmColors.accent),
+                  )
+                : _error != null
+                ? _ReaderError(message: _error!, onRetry: _load)
+                : read == null
+                ? const _ReaderError(message: '没有可阅读的画页')
+                : _buildContent(read),
           ),
-          IconButton(
-            tooltip: '刷新',
-            onPressed: _load,
-            icon: const Icon(Icons.refresh_rounded),
+          _TopReaderBar(
+            visible: _controlsVisible,
+            title: widget.title,
+            chapter: read?.name ?? '',
+            page: _page,
+            total: read?.images.length ?? 0,
+            onBack: () => Navigator.maybePop(context),
+            onSettings: _showSettings,
+          ),
+          _BottomReaderBar(
+            visible: _controlsVisible,
+            page: _page,
+            total: read?.images.length ?? 0,
+            progress: _horizontal
+                ? (read == null || read.images.length <= 1
+                      ? 0
+                      : (_page - 1) / (read.images.length - 1))
+                : _verticalFraction,
+            horizontal: _horizontal,
+            fitWidth: _fitWidth,
+            onProgressStart: () => setState(() => _controlsVisible = true),
+            onProgressChanged: (value) {
+              final count = read?.images.length ?? 0;
+              if (count <= 1) return;
+              _goToPage((value * (count - 1)).round() + 1);
+            },
+            onToggleMode: () {
+              setState(() => _horizontal = !_horizontal);
+              if (_horizontal) _pages.jumpToPage(_page - 1);
+              _scheduleHide();
+            },
+            onToggleFit: () => setState(() => _fitWidth = !_fitWidth),
+            onSettings: _showSettings,
           ),
         ],
       ),
-      body: _loading
-          ? const JmLoading(label: '正在取回画页')
-          : _error != null
-          ? JmErrorState(message: _error!, onRetry: _load)
-          : read == null
-          ? const JmEmptyState(title: '没有可阅读的画页')
-          : _horizontal
-          ? PageView.builder(
-              controller: _pages,
-              itemCount: read.images.length,
-              onPageChanged: (index) {
-                setState(() => _page = index + 1);
-                unawaited(_rememberPage(_page));
-              },
-              itemBuilder: (context, index) {
-                return InteractiveViewer(
-                  minScale: 1,
-                  maxScale: 4,
-                  child: Center(
-                    child: JmScrambledImage(
-                      url: read.images[index].url,
-                      aid: read.id,
-                      scrambleId: read.scrambleId,
-                    ),
-                  ),
-                );
-              },
-            )
-          : ListView.builder(
-              controller: _scroll,
-              padding: const EdgeInsets.only(bottom: 34),
-              itemCount: read.images.length,
-              itemBuilder: (context, index) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: JmScrambledImage(
-                    url: read.images[index].url,
-                    aid: read.id,
-                    scrambleId: read.scrambleId,
-                  ),
-                );
-              },
+    );
+  }
+
+  Widget _buildContent(JmReadData read) {
+    if (_horizontal) {
+      return PageView.builder(
+        controller: _pages,
+        itemCount: read.images.length,
+        onPageChanged: (index) {
+          setState(() => _page = index + 1);
+          unawaited(_rememberPage(_page));
+          _scheduleHide();
+        },
+        itemBuilder: (context, index) {
+          return InteractiveViewer(
+            minScale: 1,
+            maxScale: 4,
+            child: SizedBox.expand(
+              child: JmScrambledImage(
+                url: read.images[index].url,
+                aid: read.id,
+                scrambleId: read.scrambleId,
+                fit: _fitWidth ? BoxFit.fitWidth : BoxFit.contain,
+              ),
             ),
+          );
+        },
+      );
+    }
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification.metrics.axis == Axis.vertical) {
+          _updateVerticalProgress(notification.metrics);
+        }
+        return false;
+      },
+      child: ListView.builder(
+        controller: _scroll,
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        padding: const EdgeInsets.only(bottom: 24),
+        itemCount: read.images.length,
+        itemBuilder: (context, index) {
+          return Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: _fitWidth ? 0 : 10,
+              vertical: 1,
+            ),
+            child: JmScrambledImage(
+              url: read.images[index].url,
+              aid: read.id,
+              scrambleId: read.scrambleId,
+              fit: _fitWidth ? BoxFit.fitWidth : BoxFit.contain,
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -180,6 +376,293 @@ class _JmReaderPageState extends State<JmReaderPage> {
       readId: widget.readId,
       chapterTitle: widget.title,
       page: page,
+    );
+  }
+}
+
+class _TopReaderBar extends StatelessWidget {
+  const _TopReaderBar({
+    required this.visible,
+    required this.title,
+    required this.chapter,
+    required this.page,
+    required this.total,
+    required this.onBack,
+    required this.onSettings,
+  });
+
+  final bool visible;
+  final String title;
+  final String chapter;
+  final int page;
+  final int total;
+  final VoidCallback onBack;
+  final VoidCallback onSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      ignoring: !visible,
+      child: AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration: const Duration(milliseconds: 180),
+        child: Container(
+          height: 108,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Colors.black87, Colors.transparent],
+            ),
+          ),
+          child: SafeArea(
+            bottom: false,
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: onBack,
+                  icon: const Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        chapter.isEmpty
+                            ? '$page / $total'
+                            : '$chapter  ·  $page / $total',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white54,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: onSettings,
+                  icon: const Icon(
+                    Icons.tune_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BottomReaderBar extends StatelessWidget {
+  const _BottomReaderBar({
+    required this.visible,
+    required this.page,
+    required this.total,
+    required this.progress,
+    required this.horizontal,
+    required this.fitWidth,
+    required this.onProgressStart,
+    required this.onProgressChanged,
+    required this.onToggleMode,
+    required this.onToggleFit,
+    required this.onSettings,
+  });
+
+  final bool visible;
+  final int page;
+  final int total;
+  final double progress;
+  final bool horizontal;
+  final bool fitWidth;
+  final VoidCallback onProgressStart;
+  final ValueChanged<double> onProgressChanged;
+  final VoidCallback onToggleMode;
+  final VoidCallback onToggleFit;
+  final VoidCallback onSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: IgnorePointer(
+        ignoring: !visible,
+        child: AnimatedOpacity(
+          opacity: visible ? 1 : 0,
+          duration: const Duration(milliseconds: 180),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(18, 24, 18, 8),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.bottomCenter,
+                end: Alignment.topCenter,
+                colors: [Colors.black87, Colors.transparent],
+              ),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        '${page.clamp(1, total == 0 ? 1 : total)} / $total',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 10,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      Expanded(
+                        child: SliderTheme(
+                          data: SliderTheme.of(context).copyWith(
+                            trackHeight: 3,
+                            activeTrackColor: JmColors.accent,
+                            inactiveTrackColor: Colors.white24,
+                            thumbColor: Colors.white,
+                            overlayColor: JmColors.accent.withValues(
+                              alpha: 0.18,
+                            ),
+                            thumbShape: const RoundSliderThumbShape(
+                              enabledThumbRadius: 4,
+                            ),
+                            overlayShape: const RoundSliderOverlayShape(
+                              overlayRadius: 13,
+                            ),
+                          ),
+                          child: Slider(
+                            value: progress.clamp(0.0, 1.0),
+                            onChangeStart: (_) => onProgressStart(),
+                            onChanged: onProgressChanged,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      _ReaderTool(
+                        icon: horizontal
+                            ? Icons.view_agenda_rounded
+                            : Icons.looks_two_rounded,
+                        label: horizontal ? '纵向' : '翻页',
+                        onTap: onToggleMode,
+                      ),
+                      _ReaderTool(
+                        icon: fitWidth
+                            ? Icons.fit_screen_rounded
+                            : Icons.fit_screen_outlined,
+                        label: fitWidth ? '宽' : '高',
+                        onTap: onToggleFit,
+                      ),
+                      _ReaderTool(
+                        icon: Icons.tune_rounded,
+                        label: '设置',
+                        onTap: onSettings,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReaderTool extends StatelessWidget {
+  const _ReaderTool({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        child: Column(
+          children: [
+            Icon(icon, color: Colors.white70, size: 18),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: const TextStyle(color: Colors.white54, fontSize: 9),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReaderError extends StatelessWidget {
+  const _ReaderError({required this.message, this.onRetry});
+
+  final String message;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.image_not_supported_outlined,
+              color: Colors.white38,
+              size: 46,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white60,
+                fontSize: 12,
+                height: 1.5,
+              ),
+            ),
+            if (onRetry != null) ...[
+              const SizedBox(height: 16),
+              OutlinedButton(onPressed: onRetry, child: const Text('重试')),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

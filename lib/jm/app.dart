@@ -1,11 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'api/jm_api.dart';
 import 'auth/jm_app_controller.dart';
 import 'pages/root_shell.dart';
+import 'services/jm_announcement_service.dart';
 import 'theme/jm_theme.dart';
 
 class JmAppBootstrap extends StatefulWidget {
@@ -38,6 +41,10 @@ class _JmAppBootstrapState extends State<JmAppBootstrap> {
         Provider<JmApi>.value(value: _api),
         ChangeNotifierProvider<JmAppController>.value(value: _controller),
         ChangeNotifierProvider<JmThemeController>.value(value: _theme),
+        ChangeNotifierProvider<JmAnnouncementController>(
+          create: (_) =>
+              JmAnnouncementController(widget.preferences)..bootstrap(),
+        ),
       ],
       child: const _JmMaterialApp(),
     );
@@ -172,6 +179,19 @@ class _JmBootError extends StatelessWidget {
                   icon: const Icon(Icons.refresh_rounded),
                   label: const Text('重新连接'),
                 ),
+                if (kIsWeb) ...[
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: () => launchUrl(
+                      Uri.parse(
+                        'https://github.com/DearLicy/JMora/blob/main/docs/WEB_CORS_RELAY.md',
+                      ),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                    icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                    label: const Text('查看 Web 中继说明'),
+                  ),
+                ],
               ],
             ),
           ),

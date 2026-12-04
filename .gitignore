@@ -39,3 +39,7 @@ ios/Flutter/ephemeral/
 *.key
 *.pem
 *.env
+__pycache__/
+*.pyc
+relay/.wrangler/
+relay/.dev.vars

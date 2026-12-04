@@ -73,6 +73,9 @@ GET  /daily
 POST /daily_chk
 GET  /notifications
 GET  /notifications/unreadCount
+GET  /videos
+GET  /videos/filter
+GET  /video
 ```
 
 `/comic_read` 请求参数为 `id=<read-id>&express=off`。返回的 `images[]` 每项包含 `page` 和 `image`，`scramble_id` 用于画页切片还原。
@@ -121,6 +124,16 @@ t = m   本月
 GET /notifications?page=1
 GET /notifications/unreadCount
 ```
+
+影片接口：
+
+```text
+GET /videos?page=1&video_type=movie&search_query=&sub_category=
+GET /videos/filter?video_type=movie&lang=TW
+GET /video?id=<vid>&video_type=movie
+```
+
+影片详情的 `video` 对象包含 `vid`、`title`、`photo`、`video_src`、`full_url`、`date`、`view`、`factory`、`characters`、`girls`、`description` 和 `tags`。`video_src` 可能是 MP4 或 `prvhls2` HLS 地址；Web 播放器对 HLS 使用 HLS.js，原生端使用平台播放器。
 
 ## 画页切片
 

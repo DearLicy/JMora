@@ -44,7 +44,8 @@ jobs:
         shell: bash
         env:
           REPO_NAME: ${{ github.event.repository.name }}
-        run: flutter build web --release --base-href "/${REPO_NAME}/"
+          JM_WEB_RELAY_URL: ${{ vars.JM_WEB_RELAY_URL }}
+        run: flutter build web --release --base-href "/${REPO_NAME}/" --dart-define=JM_WEB_RELAY="${JM_WEB_RELAY_URL}"
 
       - name: Disable Jekyll
         run: touch build/web/.nojekyll

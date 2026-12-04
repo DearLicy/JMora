@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-04T14:30:00.000Z",
+  "announcements": [
+    {
+      "id": "welcome-jmora-2026-12",
+      "type": "notice",
+      "priority": "normal",
+      "title": "JMora 远程公告中心已启用",
+      "body": "以后新版本、维护通知和项目动态都会在这里发布。\n\nJMora 仍然直接连接官方 APP 接口，不注入站内广告，不托管漫画内容。更新检查、公告记录和阅读进度都保存在本机或你的设备上。\n\n感谢使用 JMora。",
+      "published_at": "2026-12-04T14:30:00.000Z",
+      "expires_at": null,
+      "action": {
+        "label": "查看 JMora 项目",
+        "url": "https://github.com/DearLicy/JMora"
+      }
+    }
+  ]
+}

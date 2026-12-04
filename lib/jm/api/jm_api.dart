@@ -5,6 +5,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/jm_models.dart';
+import '../models/jm_movie_models.dart';
+import '../services/jm_web_relay.dart';
 import 'jm_crypto.dart';
 
 const String kJmVersion = '2.1.14';
@@ -100,7 +102,7 @@ class JmApi {
     for (final manifest in kJmManifestUrls) {
       try {
         final response = await _publicDio.get<String>(
-          manifest,
+          jmRelayUrl(manifest),
           options: Options(responseType: ResponseType.plain),
         );
         final body = response.data;
@@ -256,27 +258,32 @@ class JmApi {
         headers: _headers(timestamp: ts),
         responseType: ResponseType.json,
       );
-      if (kIsWeb) options.extra = {'withCredentials': true};
       final currentUser = user;
       if (currentUser != null && currentUser.isLoggedIn) {
         options.headers?['Authorization'] = 'Bearer ${currentUser.token}';
-        if (!kIsWeb && currentUser.session.isNotEmpty) {
-          options.headers?['Cookie'] = 'AVS=${currentUser.session}';
+        if (currentUser.session.isNotEmpty) {
+          if (kIsWeb) {
+            options.headers?['X-JM-Session'] = currentUser.session;
+          } else {
+            options.headers?['Cookie'] = 'AVS=${currentUser.session}';
+          }
         }
       }
       try {
+        final targetUri =
+            Uri.parse('$base${path.replaceFirst(RegExp(r'^/+'), '')}').replace(
+              queryParameters: {
+                for (final entry in params.entries) entry.key: '${entry.value}',
+              },
+            );
+        final requestUri = jmRelayUri(targetUri).toString();
         final response = post
             ? await _dio.post<dynamic>(
-                '$base${path.replaceFirst(RegExp(r'^/+'), '')}',
-                queryParameters: params,
+                requestUri,
                 data: FormData.fromMap(form ?? const {}),
                 options: options,
               )
-            : await _dio.get<dynamic>(
-                '$base${path.replaceFirst(RegExp(r'^/+'), '')}',
-                queryParameters: params,
-                options: options,
-              );
+            : await _dio.get<dynamic>(requestUri, options: options);
         final outer = response.data is Map
             ? jmMap(response.data)
             : jmMap(jsonDecode(response.data.toString()));
@@ -588,6 +595,53 @@ class JmApi {
       '/notifications/unreadCount',
     );
     return jmInt(data['unread'] ?? data['count'] ?? data['value']);
+  }
+
+  Future<JmMoviePage> getMovies(
+    int page, {
+    String videoType = 'movie',
+    String searchQuery = '',
+    String subCategory = '',
+  }) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/videos',
+      query: {
+        'page': page,
+        'video_type': videoType,
+        'search_query': searchQuery.trim(),
+        'sub_category': subCategory,
+      },
+    );
+    final container = jmMap(data['data']);
+    final raw = jmList(
+      data['list'] ?? container['list'] ?? data['items'] ?? data['value'],
+    );
+    return JmMoviePage(
+      items: raw
+          .map(
+            (item) =>
+                JmMovieSummary.fromJson(jmMap(item), imageHost: _imageHost),
+          )
+          .where((item) => item.id.isNotEmpty)
+          .toList(growable: false),
+      total: jmInt(data['total'] ?? container['total'], raw.length),
+      page: page,
+    );
+  }
+
+  Future<JmMovieDetail> getMovie(
+    String id, {
+    String videoType = 'movie',
+  }) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/video',
+      query: {'id': id, 'video_type': videoType},
+    );
+    final detail = JmMovieDetail.fromJson(data, imageHost: _imageHost);
+    if (detail.video.id.isEmpty) {
+      throw const JmApiException('影片信息为空');
+    }
+    return detail;
   }
 
   String coverFor(String id) => jmCoverUrl(_imageHost, id);

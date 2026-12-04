@@ -16,6 +16,8 @@
 | `Deploy Web` | push `main` / 手动 | 构建 `build/web` 并部署 GitHub Pages |
 | `Release` | `v*` tag / 手动 | Android APK、Web zip、可选 unsigned iOS IPA、SHA-256 和 GitHub Release |
 | `Dependency Review` | PR | 检查高危依赖变化 |
+| `Deploy Web Relay` | 手动 | 可选部署 Cloudflare Web CORS 中继 |
+| `Publish announcement` | 手动 | 更新 `assets/data/announcements.json` 并提交到 `main` |
 
 `CI` 的 Android job 会生成 **debug-signed fallback** APK，仅用于证明 Flutter/Gradle/Android 构建链可用，不应当作正式商店包。正式签名由 `Release` 工作流读取 Secrets 后完成。
 
@@ -24,6 +26,7 @@
 - GitHub Actions 已启用，默认 `GITHUB_TOKEN` 权限为只读。
 - GitHub Pages 使用 `workflow` source，已由 `Deploy Web` 成功部署。
 - Dependency Graph 和 Dependabot security updates 已启用；Dependency Review 已验证可读取 PR 依赖差异。
+- Web CORS 中继变量 `JM_WEB_RELAY_URL` 用于 Pages/Release Web 构建；未配置时 Web 会显示明确的中继配置提示。
 - 允许 Squash merge 和 Rebase merge，禁止 Merge commit；合并后自动删除分支。
 - Issue 模板、PR 模板、CODEOWNERS、安全策略、贡献指南和行为准则均已提交。
 - Dependabot 每周检查 GitHub Actions、Gradle 和 pub 依赖，并会生成分组 PR。
@@ -72,3 +75,7 @@ git push origin v0.2.0
 ## Pages 路径
 
 Pages workflow 使用项目路径 `/<repository-name>/` 作为 `--base-href`。若绑定自定义域名或部署到根路径，需要同步修改 `.github/workflows/pages.yml`。
+
+## Web 中继
+
+首次使用 Web 版前，按 [`WEB_CORS_RELAY.md`](WEB_CORS_RELAY.md) 部署 `relay/worker.mjs`，然后把 Worker URL 写入仓库变量 `JM_WEB_RELAY_URL`。原生端不需要该配置。

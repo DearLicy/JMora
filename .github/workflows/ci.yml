@@ -104,7 +104,9 @@ jobs:
         run: flutter pub get
 
       - name: Build web
-        run: flutter build web --release
+        env:
+          JM_WEB_RELAY_URL: ${{ vars.JM_WEB_RELAY_URL }}
+        run: flutter build web --release --dart-define=JM_WEB_RELAY="${JM_WEB_RELAY_URL}"
 
       - name: Upload web preview
         uses: actions/upload-artifact@v7

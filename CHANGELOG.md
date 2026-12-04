@@ -2,17 +2,25 @@
 
 All notable changes to JMora are documented here.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-04
 
 ### Changed
 
 - CI now builds a release-mode Android APK on every pull request and `main` push.
 - Dependabot updates are grouped by ecosystem and guarded against dependency versions that require a newer Dart SDK than the pinned Flutter baseline.
 - Dependency Graph is enabled for repository dependency review; release artifacts include build metadata and aggregate checksums.
+- The Web build can use a Cloudflare CORS relay configured by `JM_WEB_RELAY_URL`.
 
 ### Fixed
 
 - Release workflow now reads the documented `ANDROID_STORE_PASSWORD` secret and fails clearly when only part of the signing configuration is present.
+
+### Added
+
+- Remote GitHub announcement feed with local cache, unread state, today snooze and acknowledgement.
+- In-app update check against GitHub Releases with release notes and platform download links.
+- Movie/video discovery, detail pages and a custom video player surface with web HLS support.
+- Immersive manga reader with vertical/paged modes, progress, fit-width/fit-height, zoom and reader settings.
 
 ## [0.2.0] - 2026-12-04
 

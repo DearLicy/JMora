@@ -8,6 +8,7 @@ import '../models/jm_models.dart';
 import '../theme/jm_theme.dart';
 import '../widgets/jm_widgets.dart';
 import 'detail_page.dart';
+import 'movies_page.dart';
 import 'routes_sheet.dart';
 import 'search_page.dart';
 
@@ -137,6 +138,27 @@ class _JmHomePageState extends State<JmHomePage>
                                     ),
                                   ),
                                 ],
+                              ),
+                            ),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const JmMoviesPage(),
+                                ),
+                              ),
+                              child: Container(
+                                width: 44,
+                                height: 44,
+                                margin: const EdgeInsets.only(right: 8),
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.surfaceContainerLow,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: const Icon(
+                                  Icons.movie_outlined,
+                                  size: 22,
+                                ),
                               ),
                             ),
                             InkWell(

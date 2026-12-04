@@ -44,7 +44,9 @@ JMora 是一个面向禁漫 APP 接口的第三方 Flutter 客户端。它直接
 | 搜索 | 标题、作者、JM 车号；最新/浏览/喜欢/评分排序；今日/本周/本月/全部时间 |
 | 分类 | 分类入口、子分类、标签、最近更新/人气切换 |
 | 详情 | 封面、作者、标签、作品/角色、统计、相关推荐、章节列表 |
+| 影片 | 电影/视频/写真列表、详情、相关推荐、原作漫画跳转 |
 | 阅读 | 纵向连续阅读、单页翻页、缩放、APP 切片还原、阅读进度恢复 |
+| 播放 | 自定义视频控制栏、进度拖动、倍速、HLS Web 兼容、完整版入口 |
 | 线路 | 加密线路清单、延迟测速、自动选择、手动切换、空结果线路回退 |
 | 图源 | `app_shunts` 图源切换 |
 | 账号 | 登录、JWT/AVS 会话持久化、退出登录 |
@@ -53,6 +55,7 @@ JMora 是一个面向禁漫 APP 接口的第三方 Flutter 客户端。它直接
 | 通知 | 站内通知列表、未读数入口 |
 | 主题 | 深色/浅色、Dramora 风格圆角与动效 |
 | 构建 | Android / iOS / Web，GitHub Actions 自动发布 |
+| 运营 | GitHub 远程公告、在线更新检查、本机已读/稍后状态 |
 
 ## 技术栈
 
@@ -64,6 +67,7 @@ JMora 是一个面向禁漫 APP 接口的第三方 Flutter 客户端。它直接
 | 存储 | SharedPreferences |
 | 加密 | AES-256-ECB / MD5（PointyCastle + crypto） |
 | 图片 | `dart:ui` 解码 + Canvas 纵向切片重排 |
+| 视频 | `video_player` + 自定义控制栏 + HLS.js Web 适配 |
 | CI/CD | GitHub Actions / Pages / Release |
 
 ## 架构
@@ -126,7 +130,7 @@ flutter build ios --release --no-codesign
 flutter run --dart-define=JM_PROXY=http://user:password@proxy.example:3128
 ```
 
-Web 端应使用浏览器/系统代理；`JM_PROXY` 只在原生 Dart HttpClient 生效。
+Web 端需要配置 CORS 中继，不能使用 `JM_PROXY`（它只对原生 Dart HttpClient 生效）。仓库内置 Cloudflare Worker，部署步骤见 [`docs/WEB_CORS_RELAY.md`](docs/WEB_CORS_RELAY.md)。
 
 ## GitHub Actions
 
@@ -136,9 +140,10 @@ Web 端应使用浏览器/系统代理；`JM_PROXY` 只在原生 Dart HttpClient
 - [`pages.yml`](.github/workflows/pages.yml)：`main` 自动部署 Flutter Web 到 GitHub Pages。
 - [`release.yml`](.github/workflows/release.yml)：推送 `v*` tag 或手动触发，构建 Android APK、Web zip、可选 unsigned iOS IPA，并自动创建 Release；每个产物都带 SHA-256。
 - [`dependency-review.yml`](.github/workflows/dependency-review.yml)：PR 依赖安全审查。
+- [`deploy-relay.yml`](.github/workflows/deploy-relay.yml)：可选部署 Cloudflare Web CORS 中继。
 - [Dependabot](.github/dependabot.yml)、Issue 模板、PR 模板、CODEOWNERS、SECURITY、CONTRIBUTING 和 Code of Conduct。
 
-依赖更新按 GitHub Actions、Gradle 和 pub 分组；项目固定 Flutter `3.35.1` 作为可复现基线，Dependabot 会忽略当前 Dart SDK 无法解析的版本。GitHub Pages、Dependency Graph、分支保护和正式签名配置步骤见 [`docs/REPO_SETUP.md`](docs/REPO_SETUP.md)。
+依赖更新按 GitHub Actions、Gradle 和 pub 分组；项目固定 Flutter `3.35.1` 作为可复现基线，Dependabot 会忽略当前 Dart SDK 无法解析的版本。GitHub Pages、Dependency Graph、分支保护和正式签名配置步骤见 [`docs/REPO_SETUP.md`](docs/REPO_SETUP.md)。Web 跨域中继见 [`docs/WEB_CORS_RELAY.md`](docs/WEB_CORS_RELAY.md)。
 
 ## 产物
 

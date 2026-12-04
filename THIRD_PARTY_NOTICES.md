@@ -11,5 +11,7 @@ Runtime dependencies include:
 - crypto — BSD-style license;
 - shared_preferences — BSD-style license;
 - url_launcher — BSD-style license.
+- video_player — BSD-style license;
+- HLS.js (loaded by the optional Web video surface) — Apache-2.0.
 
 The JM name, logo and any accessed content belong to their respective rights holders. This repository does not claim ownership of those materials and does not redistribute comic pages or account data.

@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/jm_theme.dart';
+import '../services/jm_web_relay.dart';
 import 'jm_widgets.dart';
 
 class JmScrambledImage extends StatefulWidget {
@@ -15,11 +16,13 @@ class JmScrambledImage extends StatefulWidget {
     required this.url,
     required this.aid,
     required this.scrambleId,
+    this.fit = BoxFit.fitWidth,
   });
 
   final String url;
   final String aid;
   final String scrambleId;
+  final BoxFit fit;
 
   @override
   State<JmScrambledImage> createState() => _JmScrambledImageState();
@@ -61,7 +64,7 @@ class _JmScrambledImageState extends State<JmScrambledImage> {
         if (snapshot.hasData) {
           return RawImage(
             image: snapshot.data,
-            fit: BoxFit.fitWidth,
+            fit: widget.fit,
             filterQuality: FilterQuality.medium,
           );
         }
@@ -126,7 +129,7 @@ Future<ui.Image> _decode(String url, String aid, String scrambleId) async {
       receiveTimeout: const Duration(seconds: 30),
       validateStatus: (status) => status != null && status < 500,
     ),
-  ).get<List<int>>(url, options: Options(headers: jmImageHeaders));
+  ).get<List<int>>(jmRelayUrl(url), options: Options(headers: jmImageHeaders));
   final bytes = response.data;
   if (bytes == null || bytes.isEmpty) throw StateError('empty image');
   final codec = await ui.instantiateImageCodec(Uint8List.fromList(bytes));

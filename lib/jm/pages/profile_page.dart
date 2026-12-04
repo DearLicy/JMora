@@ -5,13 +5,17 @@ import 'package:url_launcher/url_launcher.dart';
 import '../auth/jm_app_controller.dart';
 import '../app_metadata.dart';
 import '../models/jm_models.dart';
+import '../services/jm_announcement_service.dart';
+import '../services/jm_update_service.dart';
 import '../theme/jm_theme.dart';
 import '../utils/jm_format.dart';
 import '../widgets/jm_widgets.dart';
+import 'announcements_page.dart';
 import 'daily_sheet.dart';
 import 'login_sheet.dart';
 import 'notifications_page.dart';
 import 'routes_sheet.dart';
+import 'update_sheet.dart';
 
 class JmProfilePage extends StatefulWidget {
   const JmProfilePage({super.key});
@@ -24,6 +28,8 @@ class _JmProfilePageState extends State<JmProfilePage>
     with AutomaticKeepAliveClientMixin {
   JmDailyData? _daily;
   int _unread = 0;
+  bool _checkingUpdate = false;
+  String _updateMessage = '';
 
   @override
   bool get wantKeepAlive => true;
@@ -53,11 +59,28 @@ class _JmProfilePageState extends State<JmProfilePage>
     } catch (_) {}
   }
 
+  Future<void> _checkUpdate() async {
+    if (_checkingUpdate) return;
+    setState(() {
+      _checkingUpdate = true;
+      _updateMessage = '';
+    });
+    try {
+      final result = await JmUpdateService.checkLatest();
+      if (mounted) await showJmUpdateSheet(context, result);
+    } catch (error) {
+      if (mounted) setState(() => _updateMessage = error.toString());
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final controller = context.watch<JmAppController>();
     final themeController = context.watch<JmThemeController>();
+    final announcements = context.watch<JmAnnouncementController>();
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
     final user = controller.user;
@@ -170,6 +193,56 @@ class _JmProfilePageState extends State<JmProfilePage>
                 },
               ),
             ],
+            const SizedBox(height: 22),
+            Text('公告与更新', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 10),
+            _SettingTile(
+              icon: Icons.campaign_outlined,
+              title: '公告中心',
+              subtitle: announcements.unreadCount > 0
+                  ? '${announcements.unreadCount} 条未读公告'
+                  : announcements.announcements.isEmpty
+                  ? '查看项目公告与维护通知'
+                  : '查看全部公告与历史记录',
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (announcements.unreadCount > 0) ...[
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: const BoxDecoration(
+                        color: JmColors.accent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                  ],
+                  const Icon(Icons.chevron_right_rounded),
+                ],
+              ),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const JmAnnouncementsPage(),
+                ),
+              ),
+            ),
+            const SizedBox(height: 9),
+            _SettingTile(
+              icon: Icons.sync_rounded,
+              title: _checkingUpdate ? '正在检查更新…' : '检查更新',
+              subtitle: _updateMessage.isNotEmpty
+                  ? _updateMessage
+                  : '通过 GitHub Releases 获取最新版本',
+              trailing: _checkingUpdate
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.chevron_right_rounded),
+              onTap: _checkingUpdate ? null : _checkUpdate,
+            ),
             const SizedBox(height: 22),
             Text('关于 JMora', style: theme.textTheme.titleMedium),
             const SizedBox(height: 10),

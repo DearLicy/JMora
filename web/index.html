@@ -32,6 +32,9 @@
 
   <title>JMora</title>
   <link rel="manifest" href="manifest.json">
+  <!-- HLS.js is only used by the custom Web video surface. Native players use
+       the platform's built-in HLS implementation; MP4 playback does not need it. -->
+  <script defer src="https://cdn.jsdelivr.net/npm/hls.js@1.6.15/dist/hls.min.js"></script>
 </head>
 <body>
   <script src="flutter_bootstrap.js" async></script>

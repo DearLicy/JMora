@@ -69,3 +69,25 @@ REA `inspect_apk_signature` 观察到 v2 签名块存在、签名内容自洽；
 - 仓库 Dependency Graph 已启用，依赖比较接口可正常返回 PR 差异。
 - Dependabot 对 `shared_preferences`、`cupertino_icons` 和 `url_launcher` 的新版本请求已确认需要 Dart 3.11/3.12，因此项目保留 Flutter 3.35.1 兼容基线并在 Dependabot 中屏蔽这些版本。
 - Release 工作流的 Android 签名 Secret 名称已统一为 `ANDROID_STORE_PASSWORD`；未配置 keystore 时会明确标记为 debug signing。
+
+## 0.3.0 远程配置与新媒体验证
+
+```text
+flutter analyze        -> No issues found
+flutter test           -> 13 tests passed
+flutter build web      -> build/web
+flutter build apk      -> build/app/outputs/flutter-apk/app-release.apk
+```
+
+本地构建：
+
+```text
+APK SHA-256: c0aaf6ea8bacac794ee57136f0461a7a336bf71ee9fd150a1fd94e4a8330ac6e
+Web zip SHA-256: c27eb5e61f117fbb4f05a578171efebf890e8fc58fe01f3c79cca92f89cd8c7f
+APK size: 58,096,726 bytes
+```
+
+- Cloudflare Worker 已用 `wrangler dev --local` 启动验证：OPTIONS 返回 204，CORS 允许自定义 Token 头，未知目标返回 403。
+- 未配置 `JM_WEB_RELAY` 的本地 Web 构建会显示明确的中继配置提示，不再把浏览器 CORS 原文暴露给用户。
+- 远程公告 JSON、公告模型、更新版本比较和影片详情解析已由单元测试覆盖。
+- 新增的影片播放器和 HLS.js Web 适配通过 Web/Android 编译；当前测试网络未取得可播放的影片 CDN 流，因此没有声称完成真实视频播放 smoke。

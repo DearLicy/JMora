@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/jm_models.dart';
+import '../services/jm_web_relay.dart';
 import '../theme/jm_theme.dart';
 import '../utils/jm_format.dart';
 
@@ -35,7 +36,7 @@ class JmCoverImage extends StatelessWidget {
     final image = url.trim().isEmpty
         ? placeholder
         : Image.network(
-            url,
+            jmRelayUrl(url),
             fit: fit,
             headers: jmImageHeaders,
             filterQuality: FilterQuality.medium,
