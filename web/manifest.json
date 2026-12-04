@@ -1,0 +1,35 @@
+{
+    "name": "JMora · 禁漫第三方客户端",
+    "short_name": "JMora",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#09090B",
+    "theme_color": "#FF5B45",
+    "description": "基于 Dramora 视觉语言的禁漫第三方客户端。",
+    "orientation": "portrait-primary",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}

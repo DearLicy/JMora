@@ -1,0 +1,41 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+!build/web/
+coverage/
+dist/
+*.iml
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Android / iOS
+android/.gradle/
+android/local.properties
+android/key.properties
+*.jks
+*.keystore
+**/Pods/
+**/.symlinks/
+ios/Podfile.lock
+ios/Flutter/ephemeral/
+
+# IDE
+.idea/
+.vscode/
+.metadata
+
+# Local analysis, captures and secrets
+.work/
+.refs/
+*.log
+*.har
+*.pcap
+*.pcapng
+*.cookie
+*.cookies
+*.key
+*.pem
+*.env

@@ -1,0 +1,15 @@
+# Third-Party Notices
+
+JMora is based on the GPL-3.0 licensed design and source conventions of [Dramora](https://github.com/DearLicy/Dramora).
+
+Runtime dependencies include:
+
+- Flutter and the Dart SDK — BSD-style licenses;
+- Dio — MIT;
+- Provider — MIT;
+- PointyCastle — BSD-style license;
+- crypto — BSD-style license;
+- shared_preferences — BSD-style license;
+- url_launcher — BSD-style license.
+
+The JM name, logo and any accessed content belong to their respective rights holders. This repository does not claim ownership of those materials and does not redistribute comic pages or account data.

@@ -1,0 +1,225 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../api/jm_api.dart';
+import '../models/jm_models.dart';
+
+class JmAppController extends ChangeNotifier {
+  JmAppController(this.preferences, this.api);
+
+  final SharedPreferences preferences;
+  final JmApi api;
+
+  static const _tokenKey = 'jm_token';
+  static const _userKey = 'jm_user';
+  static const _hostKey = 'jm_host';
+  static const _imageSourceKey = 'jm_image_source';
+  static const _readingPrefix = 'jm_reading_';
+
+  bool _booting = true;
+  String? _bootError;
+  bool _settingsReady = false;
+  JmUser? _user;
+  JmRoute? _selectedRoute;
+  List<JmRoute> _routes = const [];
+
+  bool get booting => _booting;
+  String? get bootError => _bootError;
+  bool get settingsReady => _settingsReady;
+  JmUser? get user => _user;
+  bool get isLoggedIn => _user?.isLoggedIn ?? false;
+  JmRoute? get selectedRoute => _selectedRoute;
+  List<JmRoute> get routes => List.unmodifiable(_routes);
+  JmAppSettings get settings => api.settings;
+
+  Future<void> bootstrap() async {
+    _booting = true;
+    _bootError = null;
+    notifyListeners();
+    try {
+      _restoreUser();
+      final storedHost = preferences.getString(_hostKey);
+      api.selectedImageSource = preferences.getString(_imageSourceKey) ?? '1';
+      if (storedHost != null && storedHost.isNotEmpty) {
+        api.setRouteHost(storedHost);
+      }
+      final routes = await api.discoverRoutes();
+      _routes = routes;
+      if (storedHost == null ||
+          storedHost.isEmpty ||
+          !routes.any((route) => route.host == storedHost)) {
+        final probed = await api.probeRoutes();
+        _routes = probed;
+        final available =
+            probed
+                .where((route) => route.status != JmRouteStatus.offline)
+                .toList()
+              ..sort(
+                (a, b) =>
+                    (a.latencyMs ?? 999999).compareTo(b.latencyMs ?? 999999),
+              );
+        await _loadSettingsWithFallback(
+          available.isNotEmpty ? available : probed,
+        );
+      } else {
+        _selectedRoute = routes.firstWhere((route) => route.host == storedHost);
+        try {
+          await api.loadSettings(probeRoutesFirst: false);
+        } catch (_) {
+          await _loadSettingsWithFallback(routes);
+        }
+      }
+      _settingsReady = true;
+      await preferences.setString(
+        _hostKey,
+        api.currentRoute?.host ?? _selectedRoute?.host ?? '',
+      );
+      await preferences.setString(_imageSourceKey, api.selectedImageSource);
+      _booting = false;
+      notifyListeners();
+    } catch (error) {
+      _bootError = error.toString();
+      _booting = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> retry() => bootstrap();
+
+  void _restoreUser() {
+    final raw = preferences.getString(_userKey);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final user = JmUser.fromJson(jmMap(jsonDecode(raw)));
+      if (user.isLoggedIn) {
+        _user = user;
+        api.user = user;
+      }
+    } catch (_) {
+      preferences.remove(_userKey);
+    }
+  }
+
+  Future<void> _selectRoute(JmRoute route, {bool notify = true}) async {
+    _selectedRoute = route;
+    api.setRouteHost(route.host);
+    await preferences.setString(_hostKey, route.host);
+    if (notify) notifyListeners();
+  }
+
+  Future<void> _loadSettingsWithFallback(List<JmRoute> routes) async {
+    Object? lastError;
+    for (final route in routes) {
+      try {
+        _selectedRoute = route;
+        api.setRouteHost(route.host);
+        await api.loadSettings(probeRoutesFirst: false);
+        await preferences.setString(_hostKey, route.host);
+        return;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError ?? const JmApiException('没有可用线路');
+  }
+
+  Future<void> selectRoute(JmRoute route) async {
+    await _selectRoute(route);
+    try {
+      await api.loadSettings(probeRoutesFirst: false);
+      _settingsReady = true;
+      await preferences.setString(_imageSourceKey, api.selectedImageSource);
+    } catch (error) {
+      _bootError = error.toString();
+      await _loadSettingsWithFallback(
+        _routes
+            .where((candidate) => candidate.host != route.host)
+            .toList(growable: false),
+      );
+      _bootError = null;
+      _settingsReady = true;
+    }
+    notifyListeners();
+  }
+
+  Future<List<JmRoute>> refreshRoutes() async {
+    final probed = await api.probeRoutes();
+    _routes = probed;
+    notifyListeners();
+    return probed;
+  }
+
+  Future<void> changeImageSource(String key) async {
+    api.selectedImageSource = key;
+    await preferences.setString(_imageSourceKey, key);
+    await api.loadSettings(probeRoutesFirst: false);
+    _settingsReady = true;
+    notifyListeners();
+  }
+
+  Future<void> login(String username, String password) async {
+    final user = await api.login(username, password);
+    _user = user;
+    await preferences.setString(_userKey, jsonEncode(user.toJson()));
+    await preferences.setString(_tokenKey, user.token);
+    notifyListeners();
+  }
+
+  Future<void> logout() async {
+    await api.logout();
+    _user = null;
+    await preferences.remove(_userKey);
+    await preferences.remove(_tokenKey);
+    notifyListeners();
+  }
+
+  Future<void> refreshUser() async {
+    final current = _user;
+    if (current == null) return;
+    // The API has no dedicated refresh endpoint; the login response is the
+    // source of the current coin/experience values and remains valid locally.
+    notifyListeners();
+  }
+
+  JmReadingPosition? readingPositionFor(String albumId) {
+    final raw = preferences.getString('$_readingPrefix$albumId');
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return JmReadingPosition.fromJson(jmMap(jsonDecode(raw)));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveReadingPosition({
+    required String albumId,
+    required String readId,
+    required String chapterTitle,
+    int page = 1,
+  }) async {
+    if (albumId.isEmpty || readId.isEmpty) return;
+    final position = JmReadingPosition(
+      albumId: albumId,
+      readId: readId,
+      chapterTitle: chapterTitle,
+      page: page,
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    await preferences.setString(
+      '$_readingPrefix$albumId',
+      jsonEncode(position.toJson()),
+    );
+  }
+
+  Future<void> clearReadingPosition(String albumId) async {
+    await preferences.remove('$_readingPrefix$albumId');
+  }
+
+  void clearBootError() {
+    _bootError = null;
+    notifyListeners();
+  }
+}

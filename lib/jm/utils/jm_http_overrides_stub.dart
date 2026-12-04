@@ -1,0 +1,1 @@
+void configureJmProxyPlatform(String proxy) {}

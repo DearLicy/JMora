@@ -1,0 +1,44 @@
+name: jmora
+description: JMora - 基于 Dramora 设计语言的禁漫第三方客户端。
+publish_to: 'none'
+version: 0.2.0+2
+
+environment:
+  sdk: ^3.9.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  crypto: ^3.0.6
+  dio: ^5.8.0+1
+  pointycastle: ^4.0.0
+  provider: ^6.1.5
+  shared_preferences: ^2.5.3
+  url_launcher: ^6.3.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/brand/jm_logo.png
+    - assets/brand/jm_logo_72.png
+    - assets/brand/jm_wordmark.webp
+  fonts:
+    - family: GuomuLatin
+      fonts:
+        - asset: assets/fonts/GuomuLatin-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/GuomuLatin-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/GuomuLatin-Bold.ttf
+          weight: 700
+    - family: GuomuCJK
+      fonts:
+        - asset: assets/fonts/GuomuCJK.ttf

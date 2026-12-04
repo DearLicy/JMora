@@ -1,0 +1,6 @@
+# Copy to android/key.properties for a locally signed release build.
+# Never commit the real file or the keystore.
+storePassword=change-me
+keyPassword=change-me
+keyAlias=jmora
+storeFile=/absolute/path/to/jmora-release.jks

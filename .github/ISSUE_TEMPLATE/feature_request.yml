@@ -1,0 +1,48 @@
+name: Feature request
+description: Suggest a user-facing improvement or integration.
+title: '[Feature] '
+labels: ['enhancement']
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What is difficult today, and who encounters it?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Browse / discovery
+        - Search / categories
+        - Reader
+        - Account / library / daily check-in
+        - Route / image source
+        - Settings / accessibility
+        - Build / release / repository
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+
+  - type: checkboxes
+    id: boundary
+    attributes:
+      label: Scope
+      options:
+        - label: This request does not require bypassing account permissions or redistributing copyrighted content.
+          required: true

@@ -1,0 +1,176 @@
+<p align="center">
+  <img src="assets/brand/jm_logo.png" width="112" height="112" alt="JMora Logo" />
+</p>
+
+<h1 align="center">JMora · 禁漫第三方客户端</h1>
+
+<p align="center">
+  <strong>基于 Dramora 设计语言的 Flutter 多端禁漫客户端</strong><br />
+  阅读优先 · 无站内广告 · 线路自动测速 · APP 接口
+</p>
+
+<p align="center">
+  <a href="https://github.com/DearLicy/JMora/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/DearLicy/JMora/actions/workflows/ci.yml/badge.svg" /></a>
+  <a href="https://github.com/DearLicy/JMora/actions/workflows/pages.yml"><img alt="Deploy Web" src="https://github.com/DearLicy/JMora/actions/workflows/pages.yml/badge.svg" /></a>
+  <a href="https://github.com/DearLicy/JMora/releases"><img alt="Release" src="https://img.shields.io/github/v/release/DearLicy/JMora?display_name=tag" /></a>
+  <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.35.1-02569B?logo=flutter" />
+  <img alt="Android" src="https://img.shields.io/badge/Android-24%2B-3DDC84?logo=android&logoColor=white" />
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-GPL--3.0-blue" /></a>
+</p>
+
+---
+
+## 关于
+
+JMora 是一个面向禁漫 APP 接口的第三方 Flutter 客户端。它直接请求已确认的 APP JSON 接口，不渲染官方广告位，不依赖业务中转服务，并保留 APP 的线路/图源选择、账号会话、收藏、追漫和签到能力。
+
+> 仅用于个人学习、接口研究与已授权的测试账号验证。本项目不是禁漫官方客户端，不托管、不分发任何漫画内容。请遵守所在地区法律和站点服务条款。
+
+## 功能
+
+| 模块 | 能力 |
+| --- | --- |
+| 首页 | 推荐专题、最新上架、自适应封面瀑布/网格 |
+| 搜索 | 标题、作者、JM 车号；最新/浏览/喜欢/评分排序；今日/本周/本月/全部时间 |
+| 分类 | 分类入口、子分类、标签、最近更新/人气切换 |
+| 详情 | 封面、作者、标签、作品/角色、统计、相关推荐、章节列表 |
+| 阅读 | 纵向连续阅读、单页翻页、缩放、APP 切片还原、阅读进度恢复 |
+| 线路 | 加密线路清单、延迟测速、自动选择、手动切换、空结果线路回退 |
+| 图源 | `app_shunts` 图源切换 |
+| 账号 | 登录、JWT/AVS 会话持久化、退出登录 |
+| 书架 | 收藏、追漫记录、长按取消收藏 |
+| 每日 | 签到、补签日历、JCoin/EXP 奖励状态 |
+| 通知 | 站内通知列表、未读数入口 |
+| 主题 | 深色/浅色、Dramora 风格圆角与动效 |
+| 构建 | Android / iOS / Web，GitHub Actions 自动发布 |
+
+## 技术栈
+
+| 层 | 技术 |
+| --- | --- |
+| UI | Flutter 3.35 / Material 3 |
+| 状态 | Provider / ChangeNotifier |
+| 网络 | Dio |
+| 存储 | SharedPreferences |
+| 加密 | AES-256-ECB / MD5（PointyCastle + crypto） |
+| 图片 | `dart:ui` 解码 + Canvas 纵向切片重排 |
+| CI/CD | GitHub Actions / Pages / Release |
+
+## 架构
+
+```mermaid
+flowchart LR
+    UI[Flutter Pages] --> C[JmAppController]
+    C --> API[JmApi]
+    API --> R[JmRouteManager]
+    API --> CACHE[SharedPreferences]
+    API --> NET[Official APP JSON API]
+    CACHE --> LOCAL[Session / Reading Position / Theme]
+    API --> IMG[JmScrambledImage]
+    IMG --> CDN[Official Image CDN]
+```
+
+业务请求流程：
+
+1. APP 加密线路清单 → 解出 `jm3_Server`。
+2. 对线路执行 `/setting` 延迟测速，选择可用线路。
+3. 请求携带 `Tokenparam`、`Token`；响应数据用时间戳派生密钥解密。
+4. 图片地址返回后按 `scramble_id`、漫画 ID 和文件名计算切片数，在客户端重排。
+5. 空画页的 HTTP 200 响应被视为线路异常，自动回退到其他线路。
+
+## 接口来源
+
+通过 REA 拆解 `JMComic3v2.1.14.apk` 的 Capacitor 前端与静态 JS chunk，并结合以下项目交叉验证：
+
+- [ComicGUISpider](https://github.com/jasoneri/ComicGUISpider)
+- [jmcomic-ai](https://github.com/hect0x7/jmcomic-ai)
+- [JMComic-Crawler-Python](https://github.com/hect0x7/JMComic-Crawler-Python)
+- [jm-view-server](https://github.com/hect0x7/jm-view-server)
+- [JMComic-APK](https://github.com/hect0x7/JMComic-APK)
+- [JMComic-qt](https://github.com/hect0x7/JMComic-qt)
+
+详细接口、响应解密和切片算法见 [`docs/API_NOTES.md`](docs/API_NOTES.md)。
+
+## 快速开始
+
+要求 Flutter `3.35.1` / Dart `3.9.x`。
+
+```bash
+flutter pub get
+flutter analyze
+flutter test
+flutter run
+```
+
+构建：
+
+```bash
+flutter build web --release
+flutter build apk --release
+flutter build ios --release --no-codesign
+```
+
+代理测试（不要提交真实凭据）：
+
+```bash
+flutter run --dart-define=JM_PROXY=http://user:password@proxy.example:3128
+```
+
+Web 端应使用浏览器/系统代理；`JM_PROXY` 只在原生 Dart HttpClient 生效。
+
+## GitHub Actions
+
+仓库已包含：
+
+- [`ci.yml`](.github/workflows/ci.yml)：PR/push 运行格式检查、analyze、test 和 Web 构建。
+- [`pages.yml`](.github/workflows/pages.yml)：`main` 自动部署 Flutter Web 到 GitHub Pages。
+- [`release.yml`](.github/workflows/release.yml)：推送 `v*` tag 构建 Android APK、Web zip、可选 unsigned iOS IPA，并自动创建 Release。
+- [`dependency-review.yml`](.github/workflows/dependency-review.yml)：PR 依赖安全审查。
+- [Dependabot](.github/dependabot.yml)、Issue 模板、PR 模板、CODEOWNERS、SECURITY、CONTRIBUTING 和 Code of Conduct。
+
+GitHub Pages 和正式签名配置步骤见 [`docs/REPO_SETUP.md`](docs/REPO_SETUP.md)。
+
+## 产物
+
+当前工作区保留了测试构建：
+
+- `dist/JMora-0.2.0-android.apk`
+- `dist/JMora-0.2.0-web.zip`
+
+正式发布请使用 GitHub Release 工作流；默认未配置 keystore 时 Android release 会回退到 debug signing，不能作为商店发布包。
+
+## 安全与隐私
+
+- 不提交密码、JWT、`AVS` cookie、代理凭据或账号私有数据。
+- 登录 token 存于本机 SharedPreferences，不承诺硬件级密钥保护；公共设备不建议登录。
+- 测试账号的签到、补签、收藏、点赞等写入操作应由用户主动触发，CI 不执行真实写操作。
+- 安全问题请走仓库 Security 私有报告流程，不要公开粘贴凭证。
+
+## 已知边界
+
+- APP 域名、线路、图床和活动字段会变化；客户端有内置兜底线路和手动切换，但不保证官方接口永久兼容。
+- 不存在对评论、番赏、支付、购买等所有网页版功能的首版覆盖；首版聚焦阅读主链路。
+- Web 端受 CORS、Cloudflare 和浏览器代理策略影响；原生端是主要目标。
+- iOS 构建需要 macOS/Xcode，仓库的 Actions 生成 unsigned IPA，不包含开发者签名。
+- 不提供绕过账号权限、付费内容或地区限制的能力。
+
+## 目录
+
+```text
+lib/
+├── main.dart
+└── jm/
+    ├── api/       # API、线路、AES、图片切片网络层
+    ├── auth/      # 会话、主题、阅读位置与偏好
+    ├── models/    # 接口实体
+    ├── pages/     # 首页、搜索、分类、详情、阅读器、书架、通知、我的
+    ├── theme/     # Dramora 风格主题
+    ├── utils/     # 格式化、代理配置
+    └── widgets/   # 封面、卡片、切图阅读器
+```
+
+## 验证与许可
+
+- [`docs/VALIDATION.md`](docs/VALIDATION.md)：格式检查、测试、Web/Android 构建和运行时 smoke 记录。
+- 本项目基于 [Dramora](https://github.com/DearLicy/Dramora) 的 GPL-3.0 代码与视觉约定重构，采用 GPL-3.0 发布。
+- 禁漫名称、图标、接口与内容权利归原权利人所有；JMora 与禁漫官方无隶属关系。

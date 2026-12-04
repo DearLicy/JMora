@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to JMora are documented here.
+
+## [0.2.0] - 2026-12-04
+
+### Added
+
+- Search sorting by latest, views, likes and score; time filters for today, week, month and all time.
+- Long-press removal from the favorites shelf.
+- Local reading position restore and remote watch-history recording.
+- In-app notification center with unread count.
+- Android release signing through `android/key.properties` and GitHub Secrets.
+- GitHub Actions CI, Pages deployment, tagged releases, dependency review and Dependabot.
+- Issue templates, PR template, CODEOWNERS, security and contributor policies.
+- Model and crypto tests.
+
+### Changed
+
+- Detail-page favorite button now toggles add/remove using the server response type.
+- Version metadata is centralized in `JmAppMetadata` and bumped to `0.2.0+2`.
+- README now documents architecture, build/release flow, repository setup and security boundaries.
+
+### Fixed
+
+- Reader fallback now treats an empty APP image list as a failed route instead of a successful empty chapter.
+- Route probing uses the selected setting timestamp for response decryption.
+- CI test execution avoids proxy environment interfering with the local Flutter test websocket.
+
+## [0.1.0] - 2026-12-04
+
+### Added
+
+- Initial Flutter Android/iOS/Web client.
+- APP route manifest decryption and automatic route probing.
+- Login, browsing, search, categories, detail, reader, favorites, watch history and daily check-in UI.
+- AES response decryption and JM image slice reconstruction.

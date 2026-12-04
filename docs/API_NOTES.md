@@ -1,0 +1,155 @@
+# JM APP 接口笔记
+
+本文件记录 JMora 首版实现所依据的可复现接口事实。来源是 `JMComic3v2.1.14.apk` 的 Capacitor 前端、官网页面和参考项目；没有把测试账号、代理凭据或登录 token 写入仓库。
+
+## 请求头
+
+```http
+Tokenparam: <unix-seconds>,2.1.14
+Token: md5("<unix-seconds>" + "185Hcomic3PAPP7R")
+X-Requested-With: com.JMComic3.app
+Accept: application/json
+```
+
+登录后额外发送：
+
+```http
+Authorization: Bearer <jwttoken>
+Cookie: AVS=<s>
+```
+
+## 线路清单
+
+APP 从以下地址获取 `newsvr-2025.txt`，文件内容是 AES-256-ECB 加密的 Base64。
+
+```text
+https://rup4a04-c02.tos-cn-hongkong.bytepluses.com/newsvr-2025.txt
+https://rup4a04-c01.tos-ap-southeast-1.bytepluses.com/newsvr-2025.txt
+https://rup4a04-c03.tos-cn-beijing.bytepluses.com.cn/newsvr-2025.txt
+```
+
+解密 key 是 `md5("diosfjckwpqpdfjkvnqQjsik")` 的 32 个 ASCII 字符，模式 `AES/ECB/PKCS7`。解出的 `jm3_Server` 是 `[host, label]` 列表。
+
+首版测速使用：
+
+```text
+GET https://<host>/setting?lang=TW&t=<ts>
+```
+
+按请求耗时排序，并从成功返回的线路读取 `img_host`、`app_shunts` 和 `main_web_host`。
+
+## 响应解密
+
+正常接口返回：
+
+```json
+{"code":200,"data":"<base64>"}
+```
+
+`data` 使用当前请求时间戳对应的 key：
+
+```text
+key = ASCII(md5("<ts>" + "185Hcomic3PAPP7R"))
+cipher = AES-256-ECB/PKCS7
+```
+
+`/chapter_view_template` 是例外，使用第二个 APP secret；首版阅读器不依赖该接口，而是直接使用 `/comic_read` 返回的画页。
+
+## 验证过的接口
+
+```text
+GET  /setting
+POST /login
+GET  /promote
+GET  /latest
+GET  /search
+GET  /categories
+GET  /categories/filter
+GET  /album
+GET  /comic_read
+GET  /favorite
+GET  /watch_list
+GET  /daily
+POST /daily_chk
+GET  /notifications
+GET  /notifications/unreadCount
+```
+
+`/comic_read` 请求参数为 `id=<read-id>&express=off`。返回的 `images[]` 每项包含 `page` 和 `image`，`scramble_id` 用于画页切片还原。
+
+`/daily_chk` 表单字段：
+
+```text
+user_id, daily_id            # 今日签到
+user_id, daily_id, date      # 指定日期补签
+```
+
+补签次数由服务端返回的 `makeup_used` / `makeup_limit` 约束；客户端只把未签到且早于今天的日期标记为可点击。
+
+收藏切换：
+
+```text
+POST /favorite    aid=<album-id>
+
+data.status = ok
+data.type   = add | edit | move | remove
+```
+
+`add/edit/move` 表示加入或移动收藏，`remove` 表示取消收藏。阅读器打开时还会调用：
+
+```text
+POST /watch_list  id=<album-id>
+```
+
+搜索排序参数：
+
+```text
+o = mr  最新
+o = mv  浏览
+o = tf  喜欢
+o = tr  评分
+
+t = a   全部时间
+t = t   今日
+t = w   本周
+t = m   本月
+```
+
+通知：
+
+```text
+GET /notifications?page=1
+GET /notifications/unreadCount
+```
+
+## 画页切片
+
+从 `comic_read.id` 和图片 URL 的文件名（不含扩展名）计算：
+
+```text
+if id < scramble_id: segments = 0
+else if id < 268850: segments = 10
+else:
+  x = id < 421926 ? 10 : 8
+  segments = (ord(md5(str(id) + filename)[-1]) % x) * 2 + 2
+```
+
+切片按从下到上的顺序重排，再绘制到新画布。实现位于 `lib/jm/widgets/jm_scrambled_image.dart`。
+
+## 线路差异
+
+在测试代理下，同一次 `/comic_read` 请求出现线路差异：
+
+- 某些线路返回 HTTP 200，但 `images` 为空。
+- 其他线路返回完整 `total_page` 与 `images`。
+- 客户端会把空图片列表视为线路失败，自动尝试其他线路。
+
+这解释了实现中为什么不能只相信 HTTP 状态码，也不能仅根据 `/setting` 成功就认定线路可阅读。
+
+## 证据与限制
+
+- APK SHA-256：`07303788fae2d027e3c8a4a1d766aacd5f4668f022bbc84a1fdb652ffaab66d3`
+- 解析到的 APP 版本：`2.1.14`
+- 入口页是 Capacitor WebView，实际业务代码位于 `assets/public/static/js`。
+- 官网在测试网络返回 Cloudflare challenge；APP 的 `setting` 与业务接口可用，因此首版以 APP 接口为主，不依赖网页 DOM。
+- 接口域名、图床域名和活动字段可能继续变化；实现保留了内置兜底线路和手动线路/图源切换。

@@ -1,0 +1,60 @@
+# 验证记录
+
+## 静态检查
+
+```text
+flutter analyze        -> No issues found
+flutter test           -> 8 tests passed
+flutter build web      -> build/web -> dist/JMora-0.2.0-web.zip
+flutter build apk      -> build/app/outputs/flutter-apk/app-release.apk -> dist/JMora-0.2.0-android.apk
+```
+
+## APK
+
+```text
+package: com.dearlicy.jmora
+versionName: 0.2.0
+versionCode: 2
+minSdkVersion: 24
+targetSdkVersion: 36
+application-label: JMora
+SHA-256: 79fc3cdbae171dba3534c3d21bdf1bb58c9e4fa8d8e922bbbe9ca4fd394bf709
+Web zip SHA-256: 98f54bfda075060873ac9782d66eee9310abcb91c5bb3088e506f789a3a62500
+```
+
+REA `inspect_apk_signature` 观察到 v2 签名块存在、签名内容自洽；构建配置目前使用 Flutter 模板的 debug signing config，所以这是可安装测试包，不是生产签名包。REA 不验证证书链、签名真实性或发布身份。
+
+## Web 运行时
+
+用本地 Chromium + Playwright 给 Flutter Web 页面拦截并转发官方 APP 接口，完成以下 smoke：
+
+1. 线路清单获取、AES 解密、线路测速和自动选择。
+2. `/setting` 成功，图源域名可加载。
+3. 首页 `/promote`、`/latest` 和封面图片成功渲染。
+4. 点击漫画卡片进入 `/album` 详情。
+5. 点击继续阅读进入 `/comic_read`，纵向画页与切片还原可见。
+6. 注入已验证的测试会话后，`/favorite` 与 `/daily` 成功返回；个人页展示 JCoin、收藏数、等级和签到状态。
+7. 签到弹层展示 12 月日历、已签到日期、补签 2/5 和今日签到按钮。
+8. 0.2.0 构建重新验证首页、搜索筛选页、详情和阅读器 smoke。
+
+测试中没有调用签到/补签按钮，没有消耗账号的补签次数，也没有执行收藏添加、点赞、退出登录等写操作。
+
+## 网页端与 APP 端差异
+
+- `18comic.vip` 在当前测试网络返回 Cloudflare challenge，未依赖网页 DOM 作为首版实现依据。
+- APP 的 `/comic_read` 在相同测试条件下出现线路差异：一部分线路返回 200 + 空 `images`，另一部分线路返回完整画页。客户端必须把空图片列表当成线路失败并回退。
+- 网页端更多依赖 HTML 解析；本项目实现走 APP 的加密 JSON 接口，更适合 Flutter 原生/Web 直接复用。
+
+## 限制
+
+- 当前服务器没有连接 Android 设备或模拟器，Android 端只完成编译、manifest 和 APK 签名结构检查；相同 Dart UI/接口逻辑在 Web 上完成动态验证。
+- 没有执行 iOS 构建（Linux 环境不提供 Xcode）。
+- 没有对账号执行会改变状态的签到、补签、收藏、点赞等写操作。
+
+## 0.2.0 新增验证
+
+- 搜索页展示最新/浏览/喜欢/评分排序和今日/本周/本月时间筛选。
+- 阅读器打开时写入本机阅读位置，并向 `/watch_list` 记录阅读历史。
+- 详情页收藏按钮根据服务端 `type=add/edit/move/remove` 切换状态；书架支持长按移除收藏。
+- 站内通知页与未读数入口已接入。
+- GitHub Actions 工作流通过 `actionlint 1.7.7` 校验。

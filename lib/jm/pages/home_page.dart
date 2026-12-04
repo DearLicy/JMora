@@ -1,0 +1,513 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../auth/jm_app_controller.dart';
+import '../models/jm_models.dart';
+import '../theme/jm_theme.dart';
+import '../widgets/jm_widgets.dart';
+import 'detail_page.dart';
+import 'routes_sheet.dart';
+import 'search_page.dart';
+
+class JmHomePage extends StatefulWidget {
+  const JmHomePage({super.key});
+
+  @override
+  State<JmHomePage> createState() => _JmHomePageState();
+}
+
+class _JmHomePageState extends State<JmHomePage>
+    with AutomaticKeepAliveClientMixin {
+  List<JmPromoteSection> _sections = const [];
+  List<JmComicSummary> _latest = const [];
+  String? _error;
+  bool _loading = true;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    try {
+      final api = context.read<JmAppController>().api;
+      final values = await Future.wait<dynamic>([
+        api.getPromote(),
+        api.getLatest(1),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _sections = values[0] as List<JmPromoteSection>;
+        _latest = (values[1] as JmPagedComics).items;
+        _loading = false;
+        _error = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error.toString();
+      });
+    }
+  }
+
+  void _openComic(JmComicSummary comic, String heroTag) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            JmDetailPage(id: comic.id, summary: comic, heroTag: heroTag),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final theme = Theme.of(context);
+    final controller = context.watch<JmAppController>();
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          color: JmColors.accent,
+          onRefresh: () => _load(silent: true),
+          child: _loading && _sections.isEmpty
+              ? ListView(
+                  children: const [
+                    SizedBox(height: 360, child: JmLoading(label: '正在翻开首页')),
+                  ],
+                )
+              : _error != null && _sections.isEmpty
+              ? ListView(
+                  children: [
+                    SizedBox(
+                      height: 500,
+                      child: JmErrorState(
+                        message: _error!,
+                        onRetry: () => _load(),
+                      ),
+                    ),
+                  ],
+                )
+              : CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                        child: Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(14),
+                              child: Image.asset(
+                                'assets/brand/jm_logo_72.png',
+                                width: 44,
+                                height: 44,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'JMora',
+                                    style: theme.textTheme.headlineMedium
+                                        ?.copyWith(fontSize: 25),
+                                  ),
+                                  Text(
+                                    '禁漫 · 无广告阅读',
+                                    style: TextStyle(
+                                      color: muted,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      const JmSearchPage(standalone: true),
+                                ),
+                              ),
+                              child: Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.surfaceContainerLow,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: const Icon(
+                                  Icons.search_rounded,
+                                  size: 22,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+                        child: InkWell(
+                          onTap: () => showJmRoutesSheet(context),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 5),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: const BoxDecoration(
+                                    color: JmColors.mint,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 7),
+                                Text(
+                                  controller.selectedRoute?.name ?? '正在选择线路',
+                                  style: const TextStyle(
+                                    color: JmColors.mint,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                if (controller.selectedRoute?.latencyMs !=
+                                    null) ...[
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    '${controller.selectedRoute!.latencyMs!.toStringAsFixed(0)} ms',
+                                    style: TextStyle(
+                                      color: muted,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ],
+                                const Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 16,
+                                  color: JmColors.muted,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (_sections.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: _HeroCarousel(
+                          comics: _sections
+                              .expand((section) => section.items)
+                              .take(6)
+                              .toList(growable: false),
+                          onTap: (comic) =>
+                              _openComic(comic, 'jm-home-hero-${comic.id}'),
+                        ),
+                      ),
+                    for (var i = 1; i < _sections.length && i < 5; i++)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 27),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                ),
+                                child: JmSectionHeader(
+                                  title: _sections[i].title.isEmpty
+                                      ? '继续探索'
+                                      : _sections[i].title,
+                                  subtitle:
+                                      '${_sections[i].items.length} 部精选作品',
+                                  action: '查看全部',
+                                  onAction: () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => JmSearchPage(
+                                        standalone: true,
+                                        initialQuery: _sections[i].title,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 13),
+                              SizedBox(
+                                height: 238,
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                  ),
+                                  itemCount: _sections[i].items.length,
+                                  separatorBuilder: (context, index) =>
+                                      const SizedBox(width: 11),
+                                  itemBuilder: (context, index) {
+                                    final comic = _sections[i].items[index];
+                                    return SizedBox(
+                                      width: 154,
+                                      child: JmComicCard(
+                                        comic: comic,
+                                        heroTag:
+                                            'jm-home-${_sections[i].id}-${comic.id}',
+                                        onTap: () => _openComic(
+                                          comic,
+                                          'jm-home-${_sections[i].id}-${comic.id}',
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 28, 20, 0),
+                        child: JmSectionHeader(
+                          title: '刚刚更新',
+                          subtitle: '来自服务端的最新上架',
+                          action: '更多',
+                          onAction: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const JmSearchPage(
+                                standalone: true,
+                                initialTab: 1,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 44),
+                      sliver: SliverGrid(
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              mainAxisSpacing: 13,
+                              crossAxisSpacing: 13,
+                              childAspectRatio: 0.67,
+                            ),
+                        delegate: SliverChildBuilderDelegate((context, index) {
+                          final comic = _latest[index];
+                          return JmComicCard(
+                            comic: comic,
+                            heroTag: 'jm-home-latest-${comic.id}',
+                            onTap: () =>
+                                _openComic(comic, 'jm-home-latest-${comic.id}'),
+                          );
+                        }, childCount: _latest.length),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroCarousel extends StatefulWidget {
+  const _HeroCarousel({required this.comics, required this.onTap});
+
+  final List<JmComicSummary> comics;
+  final ValueChanged<JmComicSummary> onTap;
+
+  @override
+  State<_HeroCarousel> createState() => _HeroCarouselState();
+}
+
+class _HeroCarouselState extends State<_HeroCarousel> {
+  final _controller = PageController();
+  Timer? _timer;
+  int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 6), (_) {
+      if (!mounted || widget.comics.length < 2) return;
+      final next = (_index + 1) % widget.comics.length;
+      _controller.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 520),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.comics.isEmpty) return const SizedBox.shrink();
+    return Column(
+      children: [
+        SizedBox(
+          height: 410,
+          child: PageView.builder(
+            controller: _controller,
+            itemCount: widget.comics.length,
+            onPageChanged: (index) => setState(() => _index = index),
+            itemBuilder: (context, index) {
+              final comic = widget.comics[index];
+              return Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 8,
+                ),
+                child: GestureDetector(
+                  onTap: () => widget.onTap(comic),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(26),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        JmCoverImage(
+                          url: comic.coverUrl,
+                          title: comic.displayTitle,
+                          radius: 26,
+                          heroTag: 'jm-home-hero-${comic.id}',
+                        ),
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Color(0x06000000),
+                                Color(0x14000000),
+                                Color(0xEE000000),
+                              ],
+                              stops: [0.3, 0.58, 1],
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: 17,
+                          top: 17,
+                          child: JmGlassChip(
+                            text: comic.category.isEmpty
+                                ? '精选'
+                                : comic.category,
+                            icon: Icons.local_fire_department_rounded,
+                          ),
+                        ),
+                        Positioned(
+                          left: 20,
+                          right: 20,
+                          bottom: 22,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                comic.displayTitle,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 24,
+                                  height: 1.16,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.5,
+                                ),
+                              ),
+                              const SizedBox(height: 9),
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.auto_stories_rounded,
+                                    color: JmColors.accentSoft,
+                                    size: 15,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'JM${comic.id}',
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  const Text(
+                                    '立即阅读',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 3),
+                                  const Icon(
+                                    Icons.arrow_forward_rounded,
+                                    color: Colors.white,
+                                    size: 15,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 7),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: List.generate(widget.comics.length, (index) {
+            final active = index == _index;
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              width: active ? 18 : 5,
+              height: 5,
+              decoration: BoxDecoration(
+                color: active
+                    ? JmColors.accent
+                    : Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(99),
+              ),
+            );
+          }),
+        ),
+      ],
+    );
+  }
+}
