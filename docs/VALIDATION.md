@@ -58,3 +58,14 @@ REA `inspect_apk_signature` 观察到 v2 签名块存在、签名内容自洽；
 - 详情页收藏按钮根据服务端 `type=add/edit/move/remove` 切换状态；书架支持长按移除收藏。
 - 站内通知页与未读数入口已接入。
 - GitHub Actions 工作流通过 `actionlint 1.7.7` 校验。
+
+## GitHub 远端验证
+
+2026-12-04 已确认：
+
+- `CI` 运行 `47347287055` 在 `main` 上成功，`Analyze & Test` 和 `Web build` 均通过。
+- `Deploy Web` 运行 `47347287107` 成功，Pages artifact 已上传。
+- `https://dearlicy.github.io/JMora/` 返回 HTTP 200，`flutter_bootstrap.js` 和 `main.dart.js` 可访问。
+- 仓库 Dependency Graph 已启用，依赖比较接口可正常返回 PR 差异。
+- Dependabot 对 `shared_preferences`、`cupertino_icons` 和 `url_launcher` 的新版本请求已确认需要 Dart 3.11/3.12，因此项目保留 Flutter 3.35.1 兼容基线并在 Dependabot 中屏蔽这些版本。
+- Release 工作流的 Android 签名 Secret 名称已统一为 `ANDROID_STORE_PASSWORD`；未配置 keystore 时会明确标记为 debug signing。

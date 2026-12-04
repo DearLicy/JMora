@@ -4,16 +4,70 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
+    labels:
+      - dependencies
+      - github-actions
+    commit-message:
+      prefix: 'chore(actions)'
+      include: scope
+    groups:
+      github-actions:
+        patterns:
+          - '*'
 
   - package-ecosystem: gradle
     directory: /android
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
+    labels:
+      - dependencies
+      - gradle
+    commit-message:
+      prefix: 'chore(gradle)'
+      include: scope
+    ignore:
+      # Flutter 3.35.1 is the reproducible compatibility baseline. A Gradle/AGP
+      # major jump must be coordinated with a Flutter SDK upgrade.
+      - dependency-name: com.android.application
+        update-types: [version-update:semver-major]
+      - dependency-name: gradle
+        update-types: [version-update:semver-major]
+      - dependency-name: gradle-wrapper
+        update-types: [version-update:semver-major]
+    groups:
+      gradle-minor-patch:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
 
   - package-ecosystem: pub
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
+    labels:
+      - dependencies
+      - pub
+    commit-message:
+      prefix: 'chore(pub)'
+      include: scope
+    ignore:
+      # These releases require Dart 3.11/3.12; this app pins Flutter 3.35.1
+      # (Dart 3.9). Remove the pin together with a verified Flutter upgrade.
+      - dependency-name: shared_preferences
+        versions: ['2.5.6']
+      - dependency-name: cupertino_icons
+        versions: ['2.0.0']
+      - dependency-name: url_launcher
+        versions: ['6.3.3']
+    groups:
+      pub-minor-patch:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch

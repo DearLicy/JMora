@@ -1,5 +1,8 @@
 # Copy to android/key.properties for a locally signed release build.
 # Never commit the real file or the keystore.
+# GitHub Actions uses these repository secrets instead:
+# ANDROID_KEYSTORE_BASE64, ANDROID_STORE_PASSWORD,
+# ANDROID_KEY_PASSWORD and ANDROID_KEY_ALIAS.
 storePassword=change-me
 keyPassword=change-me
 keyAlias=jmora

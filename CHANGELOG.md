@@ -2,6 +2,18 @@
 
 All notable changes to JMora are documented here.
 
+## [Unreleased]
+
+### Changed
+
+- CI now builds a release-mode Android APK on every pull request and `main` push.
+- Dependabot updates are grouped by ecosystem and guarded against dependency versions that require a newer Dart SDK than the pinned Flutter baseline.
+- Dependency Graph is enabled for repository dependency review; release artifacts include build metadata and aggregate checksums.
+
+### Fixed
+
+- Release workflow now reads the documented `ANDROID_STORE_PASSWORD` secret and fails clearly when only part of the signing configuration is present.
+
 ## [0.2.0] - 2026-12-04
 
 ### Added

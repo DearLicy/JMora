@@ -18,6 +18,16 @@
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-GPL--3.0-blue" /></a>
 </p>
 
+<p align="center">
+  <a href="https://dearlicy.github.io/JMora/"><strong>在线 Web 预览</strong></a>
+  ·
+  <a href="https://github.com/DearLicy/JMora/releases">Release 下载</a>
+  ·
+  <a href="docs/REPO_SETUP.md">仓库配置</a>
+  ·
+  <a href="docs/VALIDATION.md">验证记录</a>
+</p>
+
 ---
 
 ## 关于
@@ -122,22 +132,24 @@ Web 端应使用浏览器/系统代理；`JM_PROXY` 只在原生 Dart HttpClient
 
 仓库已包含：
 
-- [`ci.yml`](.github/workflows/ci.yml)：PR/push 运行格式检查、analyze、test 和 Web 构建。
+- [`ci.yml`](.github/workflows/ci.yml)：PR/push 运行格式检查、analyze、test、Android APK 和 Web 构建。
 - [`pages.yml`](.github/workflows/pages.yml)：`main` 自动部署 Flutter Web 到 GitHub Pages。
-- [`release.yml`](.github/workflows/release.yml)：推送 `v*` tag 构建 Android APK、Web zip、可选 unsigned iOS IPA，并自动创建 Release。
+- [`release.yml`](.github/workflows/release.yml)：推送 `v*` tag 或手动触发，构建 Android APK、Web zip、可选 unsigned iOS IPA，并自动创建 Release；每个产物都带 SHA-256。
 - [`dependency-review.yml`](.github/workflows/dependency-review.yml)：PR 依赖安全审查。
 - [Dependabot](.github/dependabot.yml)、Issue 模板、PR 模板、CODEOWNERS、SECURITY、CONTRIBUTING 和 Code of Conduct。
 
-GitHub Pages 和正式签名配置步骤见 [`docs/REPO_SETUP.md`](docs/REPO_SETUP.md)。
+依赖更新按 GitHub Actions、Gradle 和 pub 分组；项目固定 Flutter `3.35.1` 作为可复现基线，Dependabot 会忽略当前 Dart SDK 无法解析的版本。GitHub Pages、Dependency Graph、分支保护和正式签名配置步骤见 [`docs/REPO_SETUP.md`](docs/REPO_SETUP.md)。
 
 ## 产物
 
-当前工作区保留了测试构建：
+从 [最新 Release](https://github.com/DearLicy/JMora/releases) 下载：
 
-- `dist/JMora-0.2.0-android.apk`
-- `dist/JMora-0.2.0-web.zip`
+- Android APK
+- Web 静态站 zip
+- 可选 unsigned iOS IPA
+- `SHA256SUMS.txt` 和构建信息文件
 
-正式发布请使用 GitHub Release 工作流；默认未配置 keystore 时 Android release 会回退到 debug signing，不能作为商店发布包。
+本地构建产物位于 `dist/`，不会提交到 Git。正式发布请使用 GitHub Release 工作流；未配置 keystore 时 Android release 会回退到 debug signing，并在 Release 日志和 `BUILD_INFO-android.txt` 中标注，不能作为商店发布包。
 
 ## 安全与隐私
 

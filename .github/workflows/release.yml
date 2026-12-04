@@ -15,20 +15,38 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref_name }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
+  validate:
+    name: Validate release tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check tag format
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        shell: bash
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Release tag must look like v1.2.3 or v1.2.3-rc.1: $RELEASE_TAG"
+            exit 1
+          fi
+
   android:
     name: Android APK
+    needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      signing_mode: ${{ steps.signing.outputs.mode }}
     env:
-      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -44,14 +62,29 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Determine Android signing mode
+        id: signing
+        shell: bash
+        run: |
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=debug-fallback" >> "$GITHUB_OUTPUT"
+            echo "::warning::Android signing secrets are not configured; the APK will be debug-signed and is not suitable for store distribution."
+          fi
+
       - name: Decode Android keystore
         if: env.ANDROID_KEYSTORE_BASE64 != ''
         shell: bash
         env:
-          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
+          if [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is set, but one or more Android signing secrets are missing."
+            exit 1
+          fi
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/android/upload-keystore.jks"
           {
             printf 'storePassword=%s\n' "$STORE_PASSWORD"
@@ -68,28 +101,38 @@ jobs:
 
       - name: Package APK
         shell: bash
+        env:
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
         run: |
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk "dist/JMora-${RELEASE_TAG}-android.apk"
           sha256sum "dist/JMora-${RELEASE_TAG}-android.apk" > "dist/JMora-${RELEASE_TAG}-android.apk.sha256"
+          {
+            printf 'JMora %s\n' "$RELEASE_TAG"
+            printf 'commit=%s\n' "$GITHUB_SHA"
+            printf 'workflow=android\n'
+            printf 'signing=%s\n' "$SIGNING_MODE"
+          } > "dist/BUILD_INFO-android.txt"
 
       - name: Upload Android artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v8
         with:
           name: android-release
           path: |
             dist/*.apk
             dist/*.sha256
+            dist/BUILD_INFO-android.txt
 
   web:
     name: Web archive
+    needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -110,25 +153,33 @@ jobs:
           mkdir -p dist
           (cd build/web && zip -qr "../../dist/JMora-${RELEASE_TAG}-web.zip" .)
           sha256sum "dist/JMora-${RELEASE_TAG}-web.zip" > "dist/JMora-${RELEASE_TAG}-web.zip.sha256"
+          {
+            printf 'JMora %s\n' "$RELEASE_TAG"
+            printf 'commit=%s\n' "$GITHUB_SHA"
+            printf 'workflow=web\n'
+            printf 'base=root\n'
+          } > "dist/BUILD_INFO-web.txt"
 
       - name: Upload web artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v8
         with:
           name: web-release
           path: |
             dist/*.zip
             dist/*.sha256
+            dist/BUILD_INFO-web.txt
 
   ios:
     name: Unsigned iOS archive
+    needs: validate
     runs-on: macos-latest
     timeout-minutes: 45
     continue-on-error: true
     env:
-      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -150,14 +201,21 @@ jobs:
           cp -R build/ios/iphoneos/Runner.app Payload/Runner.app
           zip -qry "dist/JMora-${RELEASE_TAG}-unsigned.ipa" Payload
           sha256sum "dist/JMora-${RELEASE_TAG}-unsigned.ipa" > "dist/JMora-${RELEASE_TAG}-unsigned.ipa.sha256"
+          {
+            printf 'JMora %s\n' "$RELEASE_TAG"
+            printf 'commit=%s\n' "$GITHUB_SHA"
+            printf 'workflow=ios\n'
+            printf 'signing=unsigned\n'
+          } > "dist/BUILD_INFO-ios.txt"
 
       - name: Upload iOS artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v8
         with:
           name: ios-unsigned
           path: |
             dist/*.ipa
             dist/*.sha256
+            dist/BUILD_INFO-ios.txt
 
   publish:
     name: Publish GitHub Release
@@ -166,19 +224,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download Android artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: android-release
           path: dist
 
       - name: Download web artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: web-release
           path: dist
 
       - name: Download optional iOS artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: ios-unsigned
@@ -191,8 +249,9 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-          name: JMora ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: JMora ${{ inputs.tag || github.ref_name }}
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: |
             dist/*
