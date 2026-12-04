@@ -91,3 +91,14 @@ APK size: 58,096,726 bytes
 - 未配置 `JM_WEB_RELAY` 的本地 Web 构建会显示明确的中继配置提示，不再把浏览器 CORS 原文暴露给用户。
 - 远程公告 JSON、公告模型、更新版本比较和影片详情解析已由单元测试覆盖。
 - 新增的影片播放器和 HLS.js Web 适配通过 Web/Android 编译；当前测试网络未取得可播放的影片 CDN 流，因此没有声称完成真实视频播放 smoke。
+
+## Release 工作流验证
+
+`Release` 手动运行 `47360227591` 已完成：
+
+- tag 校验、Android APK、Web zip、unsigned iOS IPA 和 GitHub Release 发布全部通过。
+- 预览 release：`v0.3.0-rc.1`，已标记为 prerelease。
+- Android `BUILD_INFO-android.txt` 明确记录 `signing=debug-fallback`；正式商店包仍需配置 keystore secrets。
+- `SHA256SUMS.txt` 和三类 `BUILD_INFO-*.txt` 已上传到 Release。
+
+GitHub 的 `releases/latest` 默认不返回 prerelease，因此在线更新要真正提示用户升级，需要在配置 Android signing secrets 后发布正式 `v0.3.0`。
