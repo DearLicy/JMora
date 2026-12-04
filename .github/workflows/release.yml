@@ -115,7 +115,7 @@ jobs:
           } > "dist/BUILD_INFO-android.txt"
 
       - name: Upload Android artifact
-        uses: actions/upload-artifact@v8
+        uses: actions/upload-artifact@v7
         with:
           name: android-release
           path: |
@@ -161,7 +161,7 @@ jobs:
           } > "dist/BUILD_INFO-web.txt"
 
       - name: Upload web artifact
-        uses: actions/upload-artifact@v8
+        uses: actions/upload-artifact@v7
         with:
           name: web-release
           path: |
@@ -209,7 +209,7 @@ jobs:
           } > "dist/BUILD_INFO-ios.txt"
 
       - name: Upload iOS artifact
-        uses: actions/upload-artifact@v8
+        uses: actions/upload-artifact@v7
         with:
           name: ios-unsigned
           path: |
