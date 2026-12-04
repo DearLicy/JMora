@@ -27,6 +27,7 @@ All notable changes to JMora are documented here.
 - 修复悬浮底栏使用未收缩 `Center` 占满整屏高度，导致页面主体实际高度为 0 的问题。
 - 修复滚动容器中的 `JmContentFrame` 在无界高度下不参与正常布局的问题。
 - 修复 FilledButton、OutlinedButton 和 TextButton 未显式继承 CJK fallback，导致按钮中文可能显示方框的问题。
+- 补充 Web viewport meta，修复手机浏览器按桌面宽度缩放导致公告弹层和页面右侧被裁切的问题。
 
 ### Verified
 
