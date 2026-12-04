@@ -1,18 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../models/jm_models.dart';
-import '../services/jm_web_relay.dart';
 import '../theme/jm_theme.dart';
 import '../utils/jm_format.dart';
-
-const Map<String, String> jmImageHeaders = {
-  'User-Agent':
-      'Mozilla/5.0 (Linux; Android 9; V1938CT Build/PQ3A.190705.11211812; wv) '
-      'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 '
-      'Chrome/91.0.4472.114 Safari/537.36',
-  'X-Requested-With': 'com.JMComic3.app',
-  'Accept': 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
-};
+import 'jm_browser_image.dart';
 
 class JmCoverImage extends StatelessWidget {
   const JmCoverImage({
@@ -33,21 +24,19 @@ class JmCoverImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final placeholder = _CoverPlaceholder(title: title);
+    final loading = Stack(
+      fit: StackFit.expand,
+      children: [placeholder, const _Shimmer()],
+    );
     final image = url.trim().isEmpty
         ? placeholder
-        : Image.network(
-            jmRelayUrl(url),
+        : JmBrowserImage(
+            url: url,
             fit: fit,
-            headers: jmImageHeaders,
-            filterQuality: FilterQuality.medium,
-            frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-              if (wasSynchronouslyLoaded || frame != null) return child;
-              return Stack(
-                fit: StackFit.expand,
-                children: [placeholder, const _Shimmer()],
-              );
-            },
-            errorBuilder: (context, error, stackTrace) => placeholder,
+            placeholder: placeholder,
+            loadingPlaceholder: loading,
+            errorPlaceholder: placeholder,
+            borderRadius: BorderRadius.circular(radius),
           );
     final clipped = ClipRRect(
       borderRadius: BorderRadius.circular(radius),

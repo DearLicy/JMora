@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/jm_api.dart';
 import '../models/jm_models.dart';
-import '../services/jm_web_relay.dart';
 
 class JmAppController extends ChangeNotifier {
   JmAppController(this.preferences, this.api);
@@ -40,43 +39,30 @@ class JmAppController extends ChangeNotifier {
     _booting = true;
     _bootError = null;
     notifyListeners();
-    if (kIsWeb && !jmWebRelayConfigured) {
-      _bootError = jmWebRelayHelp;
-      _booting = false;
-      notifyListeners();
-      return;
-    }
     try {
       _restoreUser();
       final storedHost = preferences.getString(_hostKey);
+      final webStoredHost = kIsWeb && !JmApi.isWebCorsHost(storedHost)
+          ? null
+          : storedHost;
       api.selectedImageSource = preferences.getString(_imageSourceKey) ?? '1';
-      if (storedHost != null && storedHost.isNotEmpty) {
-        api.setRouteHost(storedHost);
+      if (webStoredHost != null && webStoredHost.isNotEmpty) {
+        api.setRouteHost(webStoredHost);
       }
       final routes = await api.discoverRoutes();
       _routes = routes;
-      if (storedHost == null ||
-          storedHost.isEmpty ||
-          !routes.any((route) => route.host == storedHost)) {
-        final probed = await api.probeRoutes();
-        _routes = probed;
-        final available =
-            probed
-                .where((route) => route.status != JmRouteStatus.offline)
-                .toList()
-              ..sort(
-                (a, b) =>
-                    (a.latencyMs ?? 999999).compareTo(b.latencyMs ?? 999999),
-              );
-        await _loadSettingsWithFallback(
-          available.isNotEmpty ? available : probed,
-        );
+      if (webStoredHost == null ||
+          webStoredHost.isEmpty ||
+          !routes.any((route) => route.host == webStoredHost)) {
+        await _connectWithRetry();
       } else {
-        _selectedRoute = routes.firstWhere((route) => route.host == storedHost);
+        _selectedRoute = routes.firstWhere(
+          (route) => route.host == webStoredHost,
+        );
         try {
           await api.loadSettings(probeRoutesFirst: false);
         } catch (_) {
-          await _loadSettingsWithFallback(routes);
+          await _connectWithRetry();
         }
       }
       _settingsReady = true;
@@ -133,6 +119,35 @@ class JmAppController extends ChangeNotifier {
     throw lastError ?? const JmApiException('没有可用线路');
   }
 
+  Future<void> _connectWithRetry() async {
+    Object? lastError;
+    final rounds = kIsWeb ? 3 : 1;
+    for (var round = 0; round < rounds; round++) {
+      if (round > 0) {
+        await Future<void>.delayed(Duration(milliseconds: 240 * round));
+      }
+      final probed = await api.probeRoutes();
+      _routes = probed;
+      final ordered =
+          <JmRoute>[
+            ...probed.where((route) => route.status != JmRouteStatus.offline),
+            ...probed.where((route) => route.status == JmRouteStatus.offline),
+          ]..sort((a, b) {
+            final aOffline = a.status == JmRouteStatus.offline;
+            final bOffline = b.status == JmRouteStatus.offline;
+            if (aOffline != bOffline) return aOffline ? 1 : -1;
+            return (a.latencyMs ?? 999999).compareTo(b.latencyMs ?? 999999);
+          });
+      try {
+        await _loadSettingsWithFallback(ordered);
+        return;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError ?? const JmApiException('线路暂时不可用，请稍后重试');
+  }
+
   Future<void> selectRoute(JmRoute route) async {
     await _selectRoute(route);
     try {
@@ -153,7 +168,7 @@ class JmAppController extends ChangeNotifier {
   }
 
   Future<List<JmRoute>> refreshRoutes() async {
-    final probed = await api.probeRoutes();
+    final probed = await api.probeRoutes(exhaustive: true);
     _routes = probed;
     notifyListeners();
     return probed;

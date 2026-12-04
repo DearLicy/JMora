@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/jm_theme.dart';
 import '../services/jm_web_relay.dart';
+import '../widgets/jm_browser_image.dart';
 import '../widgets/jm_video_controller.dart';
 
 class JmVideoPlayerPage extends StatefulWidget {
@@ -179,11 +180,11 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
             if (controller != null && controller.isReady)
               Center(child: controller.buildView())
             else if (widget.poster.isNotEmpty)
-              Image.network(
-                jmRelayUrl(widget.poster),
+              JmBrowserImage(
+                url: widget.poster,
                 fit: BoxFit.contain,
-                errorBuilder: (_, _, _) =>
-                    const ColoredBox(color: Colors.black),
+                placeholder: const ColoredBox(color: Colors.black),
+                errorPlaceholder: const ColoredBox(color: Colors.black),
               )
             else
               const ColoredBox(color: Colors.black),

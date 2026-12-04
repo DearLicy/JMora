@@ -10,13 +10,6 @@ const String _jmWebRelay = String.fromEnvironment('JM_WEB_RELAY');
 
 String get jmWebRelayBase => _jmWebRelay.trim().replaceAll(RegExp(r'/+$'), '');
 
-bool get jmWebRelayConfigured => !kIsWeb || jmWebRelayBase.isNotEmpty;
-
-const String jmWebRelayHelp =
-    'Web 预览需要配置 CORS 中继。请按 docs/WEB_CORS_RELAY.md 部署 Worker，'
-    '再在 GitHub Actions 仓库变量中设置 JM_WEB_RELAY_URL；'
-    '本地开发可使用 --dart-define=JM_WEB_RELAY=http://127.0.0.1:8787。';
-
 String jmRelayUrl(String url) {
   final value = url.trim();
   if (!kIsWeb || value.isEmpty || jmWebRelayBase.isEmpty) return value;

@@ -88,7 +88,10 @@ APK size: 58,096,726 bytes
 ```
 
 - Cloudflare Worker 已用 `wrangler dev --local` 启动验证：OPTIONS 返回 204，CORS 允许自定义 Token 头，未知目标返回 403。
-- 未配置 `JM_WEB_RELAY` 的本地 Web 构建会显示明确的中继配置提示，不再把浏览器 CORS 原文暴露给用户。
+- Web 默认使用 `www.cdngwc.net` 等返回 CORS 头的线路；浏览器已验证只带 `Token`/`Tokenparam` 的 `/setting` 请求可返回 200。Cloudflare Worker 仅作为线路不支持 CORS 时的可选回退。
+- 干净 Chromium profile 的直连 smoke 中，首轮线路优先 `www.cdngwc.net`；成功样本记录为 `0` 个 CORS 失败、`0` 个图片 CORS 失败、`0` 个 API 请求失败。
+- 首页封面、详情页封面和漫画阅读页画页均使用浏览器原生 `<img>`；阅读页实际加载 `tencent.jmdanjonproxy.xyz` 的 WebP 画页时未出现图片 CORS 失败。
+- 线路全部失败时会自动进行 3 轮重试；最终失败界面只显示“线路暂时不可用，请稍后重试”，不再把 DioException/CORS 原文暴露给用户。
 - 远程公告 JSON、公告模型、更新版本比较和影片详情解析已由单元测试覆盖。
 - 新增的影片播放器和 HLS.js Web 适配通过 Web/Android 编译；当前测试网络未取得可播放的影片 CDN 流，因此没有声称完成真实视频播放 smoke。
 
