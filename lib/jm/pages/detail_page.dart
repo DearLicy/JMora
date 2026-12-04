@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../auth/jm_app_controller.dart';
+import '../layout/jm_layout.dart';
 import '../models/jm_models.dart';
+import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
 import '../utils/jm_format.dart';
 import '../widgets/jm_widgets.dart';
@@ -49,6 +53,12 @@ class _JmDetailPageState extends State<JmDetailPage> {
         _detail = detail;
         _loading = false;
       });
+      unawaited(
+        preloadJmImages(context, [
+          detail.coverUrl,
+          ...detail.related.map((comic) => comic.coverUrl),
+        ], limit: 8),
+      );
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -198,18 +208,21 @@ class _JmDetailPageState extends State<JmDetailPage> {
                       itemCount: detail.related.length > 6
                           ? 6
                           : detail.related.length,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            mainAxisSpacing: 12,
-                            crossAxisSpacing: 12,
-                            childAspectRatio: 0.69,
-                          ),
+                      gridDelegate: jmComicGridDelegate(
+                        maxCrossAxisExtent: 190,
+                        mainAxisSpacing: 12,
+                        crossAxisSpacing: 12,
+                        childAspectRatio: 0.69,
+                      ),
                       itemBuilder: (context, index) {
                         final comic = detail.related[index];
                         return JmComicCard(
                           comic: comic,
                           heroTag: 'jm-related-${comic.id}',
+                          onHover: () => context
+                              .read<JmAppController>()
+                              .api
+                              .prefetchAlbum(comic.id),
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => JmDetailPage(

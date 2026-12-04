@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../auth/jm_app_controller.dart';
+import '../layout/jm_layout.dart';
 import '../models/jm_models.dart';
+import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
 import '../widgets/jm_widgets.dart';
 import 'daily_sheet.dart';
@@ -60,6 +64,7 @@ class _JmLibraryPageState extends State<JmLibraryPage>
         _daily = results[1] as JmDailyData;
         _loading = false;
       });
+      unawaited(_warmImages());
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -67,6 +72,15 @@ class _JmLibraryPageState extends State<JmLibraryPage>
         _error = error.toString();
       });
     }
+  }
+
+  Future<void> _warmImages() async {
+    if (!mounted) return;
+    await preloadJmImages(
+      context,
+      _items.map((comic) => comic.coverUrl),
+      limit: 12,
+    );
   }
 
   void _switchTab(int tab) {
@@ -239,19 +253,14 @@ class _JmLibraryPageState extends State<JmLibraryPage>
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(20, 14, 20, 44),
                   sliver: SliverGrid(
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          mainAxisSpacing: 13,
-                          crossAxisSpacing: 13,
-                          childAspectRatio: 0.67,
-                        ),
+                    gridDelegate: jmComicGridDelegate(),
                     delegate: SliverChildBuilderDelegate((context, index) {
                       final comic = _items[index];
                       final tag = 'jm-library-$index-${comic.id}';
                       return JmComicCard(
                         comic: comic,
                         heroTag: tag,
+                        onHover: () => controller.api.prefetchAlbum(comic.id),
                         onLongPress: _tab == 0
                             ? () => _removeFavorite(comic)
                             : null,

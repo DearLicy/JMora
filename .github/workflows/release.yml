@@ -123,6 +123,52 @@ jobs:
             dist/*.sha256
             dist/BUILD_INFO-android.txt
 
+  windows:
+    name: Windows archive
+    needs: validate
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.35.1
+          channel: stable
+          cache: true
+
+      - name: Resolve packages
+        run: flutter pub get
+
+      - name: Build Windows
+        run: flutter build windows --release
+
+      - name: Package Windows
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "dist/JMora-${env:RELEASE_TAG}-windows.zip"
+          ((Get-FileHash "dist/JMora-${env:RELEASE_TAG}-windows.zip" -Algorithm SHA256).Hash.ToLower() + "  JMora-${env:RELEASE_TAG}-windows.zip") | Set-Content "dist/JMora-${env:RELEASE_TAG}-windows.zip.sha256"
+          @(
+            "JMora ${env:RELEASE_TAG}",
+            "commit=${env:GITHUB_SHA}",
+            "workflow=windows",
+            "signing=unsigned"
+          ) | Set-Content dist/BUILD_INFO-windows.txt
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-release
+          path: |
+            dist/*.zip
+            dist/*.sha256
+            dist/BUILD_INFO-windows.txt
+
   web:
     name: Web archive
     needs: validate
@@ -218,10 +264,56 @@ jobs:
             dist/*.sha256
             dist/BUILD_INFO-ios.txt
 
+  macos:
+    name: macOS archive
+    needs: validate
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.35.1
+          channel: stable
+          cache: true
+
+      - name: Resolve packages
+        run: flutter pub get
+
+      - name: Build macOS
+        run: flutter build macos --release
+
+      - name: Package macOS
+        shell: bash
+        run: |
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent "build/macos/Build/Products/Release/jmora.app" "dist/JMora-${RELEASE_TAG}-macos.zip"
+          shasum -a 256 "dist/JMora-${RELEASE_TAG}-macos.zip" > "dist/JMora-${RELEASE_TAG}-macos.zip.sha256"
+          {
+            printf 'JMora %s\n' "$RELEASE_TAG"
+            printf 'commit=%s\n' "$GITHUB_SHA"
+            printf 'workflow=macos\n'
+            printf 'signing=unsigned\n'
+          } > "dist/BUILD_INFO-macos.txt"
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-release
+          path: |
+            dist/*.zip
+            dist/*.sha256
+            dist/BUILD_INFO-macos.txt
+
   publish:
     name: Publish GitHub Release
-    needs: [android, web, ios]
-    if: ${{ always() && needs.android.result == 'success' && needs.web.result == 'success' }}
+    needs: [android, web, windows, ios, macos]
+    if: ${{ always() && needs.android.result == 'success' && needs.web.result == 'success' && needs.windows.result == 'success' && needs.macos.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download Android artifact
@@ -234,6 +326,18 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: web-release
+          path: dist
+
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-release
+          path: dist
+
+      - name: Download macOS artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: macos-release
           path: dist
 
       - name: Download optional iOS artifact

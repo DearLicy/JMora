@@ -114,3 +114,70 @@ jobs:
           name: jmora-web-preview
           path: build/web
           retention-days: 7
+
+  windows:
+    name: Windows build
+    needs: quality
+    if: github.event_name != 'pull_request'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.35.1
+          channel: stable
+          cache: true
+
+      - name: Resolve packages
+        run: flutter pub get
+
+      - name: Build Windows
+        run: flutter build windows --release
+
+      - name: Package Windows preview
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath build/JMora-windows-preview.zip
+
+      - name: Upload Windows preview
+        uses: actions/upload-artifact@v7
+        with:
+          name: jmora-windows-preview
+          path: build/JMora-windows-preview.zip
+          retention-days: 7
+
+  macos:
+    name: macOS build
+    needs: quality
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.35.1
+          channel: stable
+          cache: true
+
+      - name: Resolve packages
+        run: flutter pub get
+
+      - name: Build macOS
+        run: flutter build macos --release
+
+      - name: Package macOS preview
+        run: ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/jmora.app build/JMora-macos-preview.zip
+
+      - name: Upload macOS preview
+        uses: actions/upload-artifact@v7
+        with:
+          name: jmora-macos-preview
+          path: build/JMora-macos-preview.zip
+          retention-days: 7

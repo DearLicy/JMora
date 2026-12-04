@@ -64,6 +64,7 @@ class _JmMaterialApp extends StatelessWidget {
       theme: buildJmTheme(Brightness.light),
       darkTheme: buildJmTheme(Brightness.dark),
       themeMode: theme.mode,
+      scrollBehavior: const JmScrollBehavior(),
       locale: const Locale('zh', 'CN'),
       supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
       localizationsDelegates: const [

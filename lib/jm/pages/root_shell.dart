@@ -5,9 +5,12 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../app_metadata.dart';
+import '../layout/jm_layout.dart';
 import '../services/jm_announcement_service.dart';
 import '../services/jm_update_service.dart';
 import '../theme/jm_theme.dart';
+import '../widgets/jm_pressable.dart';
 import 'announcement_sheet.dart';
 import 'category_page.dart';
 import 'home_page.dart';
@@ -37,6 +40,14 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
     JmSearchPage(),
     JmLibraryPage(),
     JmProfilePage(),
+  ];
+
+  static const _items = <(IconData, IconData, String)>[
+    (Icons.home_outlined, Icons.home_rounded, '首页'),
+    (Icons.grid_view_outlined, Icons.grid_view_rounded, '分类'),
+    (Icons.search_rounded, Icons.search_rounded, '搜索'),
+    (Icons.bookmark_border_rounded, Icons.bookmark_rounded, '书架'),
+    (Icons.person_outline_rounded, Icons.person_rounded, '我的'),
   ];
 
   @override
@@ -155,60 +166,273 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final width = MediaQuery.sizeOf(context).width;
+    final desktop = width >= JmBreakpoints.expanded;
+    final extendedRail = width >= JmBreakpoints.wide;
+    final pages = IndexedStack(index: _index, children: _pages);
     return Scaffold(
-      body: IndexedStack(index: _index, children: _pages),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: theme.scaffoldBackgroundColor.withValues(alpha: 0.96),
-          border: Border(
-            top: BorderSide(color: theme.dividerColor.withValues(alpha: 0.55)),
+      body: desktop
+          ? Row(
+              children: [
+                _DesktopRail(
+                  index: _index,
+                  items: _items,
+                  extended: extendedRail,
+                  onSelected: _selectTab,
+                ),
+                Expanded(child: JmContentFrame(child: pages)),
+              ],
+            )
+          : pages,
+      bottomNavigationBar: desktop
+          ? null
+          : _AppBottomBar(index: _index, items: _items, onSelected: _selectTab),
+    );
+  }
+
+  void _selectTab(int value) {
+    if (value == _index) return;
+    HapticFeedback.selectionClick();
+    setState(() => _index = value);
+  }
+}
+
+class _AppBottomBar extends StatelessWidget {
+  const _AppBottomBar({
+    required this.index,
+    required this.items,
+    required this.onSelected,
+  });
+
+  final int index;
+  final List<(IconData, IconData, String)> items;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.42);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface.withValues(alpha: dark ? 0.96 : 0.98),
+        border: Border(
+          top: BorderSide(
+            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.18),
           ),
         ),
-        child: NavigationBar(
-          height: 70,
-          selectedIndex: _index,
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          indicatorColor: JmColors.accent.withValues(alpha: 0.14),
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-          onDestinationSelected: (value) {
-            if (value == _index) return;
-            HapticFeedback.selectionClick();
-            setState(() => _index = value);
-          },
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home_rounded, color: JmColors.accent),
-              label: '首页',
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? 0.28 : 0.05),
+            blurRadius: 24,
+            offset: const Offset(0, -6),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 62,
+          child: Row(
+            children: List.generate(items.length, (itemIndex) {
+              final selected = itemIndex == index;
+              final item = items[itemIndex];
+              return Expanded(
+                child: Semantics(
+                  selected: selected,
+                  button: true,
+                  label: item.$3,
+                  child: JmPressable(
+                    onTap: () => onSelected(itemIndex),
+                    child: Center(
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        padding: const EdgeInsets.fromLTRB(10, 5, 10, 6),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? JmColors.accent.withValues(
+                                  alpha: dark ? 0.16 : 0.1,
+                                )
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(17),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 170),
+                              child: Icon(
+                                selected ? item.$2 : item.$1,
+                                key: ValueKey(selected),
+                                size: 22,
+                                color: selected ? JmColors.accent : muted,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            AnimatedDefaultTextStyle(
+                              duration: const Duration(milliseconds: 180),
+                              style: TextStyle(
+                                fontSize: 10,
+                                height: 1,
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: selected
+                                    ? theme.colorScheme.onSurface
+                                    : muted,
+                              ),
+                              child: Text(item.$3),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DesktopRail extends StatelessWidget {
+  const _DesktopRail({
+    required this.index,
+    required this.items,
+    required this.extended,
+    required this.onSelected,
+  });
+
+  final int index;
+  final List<(IconData, IconData, String)> items;
+  final bool extended;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.56);
+    return SafeArea(
+      right: false,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        width: extended ? 196 : 86,
+        padding: EdgeInsets.fromLTRB(extended ? 16 : 10, 22, 10, 16),
+        decoration: BoxDecoration(
+          color: theme.scaffoldBackgroundColor,
+          border: Border(
+            right: BorderSide(
+              color: theme.dividerColor.withValues(alpha: 0.36),
             ),
-            NavigationDestination(
-              icon: Icon(Icons.grid_view_outlined),
-              selectedIcon: Icon(
-                Icons.grid_view_rounded,
-                color: JmColors.accent,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: extended ? 6 : 0),
+              child: Row(
+                mainAxisAlignment: extended
+                    ? MainAxisAlignment.start
+                    : MainAxisAlignment.center,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(13),
+                    child: Image.asset(
+                      'assets/brand/jm_logo_72.png',
+                      width: 38,
+                      height: 38,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  if (extended) ...[
+                    const SizedBox(width: 11),
+                    const Text(
+                      'JMora',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              label: '分类',
             ),
-            NavigationDestination(
-              icon: Icon(Icons.search_rounded),
-              selectedIcon: Icon(Icons.search_rounded, color: JmColors.accent),
-              label: '搜索',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.bookmark_border_rounded),
-              selectedIcon: Icon(
-                Icons.bookmark_rounded,
-                color: JmColors.accent,
+            const SizedBox(height: 34),
+            for (var itemIndex = 0; itemIndex < items.length; itemIndex++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: (() {
+                  final button = JmPressable(
+                    onTap: () => onSelected(itemIndex),
+                    borderRadius: BorderRadius.circular(16),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 190),
+                      height: 48,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: extended ? 14 : 0,
+                      ),
+                      decoration: BoxDecoration(
+                        color: itemIndex == index
+                            ? JmColors.accent.withValues(alpha: 0.12)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: extended
+                            ? MainAxisAlignment.start
+                            : MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            itemIndex == index
+                                ? items[itemIndex].$2
+                                : items[itemIndex].$1,
+                            size: 23,
+                            color: itemIndex == index ? JmColors.accent : muted,
+                          ),
+                          if (extended) ...[
+                            const SizedBox(width: 13),
+                            Text(
+                              items[itemIndex].$3,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: itemIndex == index
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                color: itemIndex == index
+                                    ? theme.colorScheme.onSurface
+                                    : muted,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  );
+                  return extended
+                      ? button
+                      : Tooltip(message: items[itemIndex].$3, child: button);
+                })(),
               ),
-              label: '书架',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded),
-              selectedIcon: Icon(Icons.person_rounded, color: JmColors.accent),
-              label: '我的',
-            ),
+            const Spacer(),
+            if (extended)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text(
+                  'JMora ${JmAppMetadata.version}\n无广告漫画阅读器',
+                  style: TextStyle(
+                    color: muted.withValues(alpha: 0.72),
+                    fontSize: 10,
+                    height: 1.6,
+                  ),
+                ),
+              ),
           ],
         ),
       ),

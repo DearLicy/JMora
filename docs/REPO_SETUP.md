@@ -12,9 +12,9 @@
 
 | 工作流 | 触发 | 作用 |
 | --- | --- | --- |
-| `CI` | push `main` / PR / 手动 | format、analyze、test、Android APK 和 Web 构建 |
+| `CI` | push `main` / PR / 手动 | format、analyze、test、Android/Web；`main`/手动再构建 Windows/macOS 预览 |
 | `Deploy Web` | push `main` / 手动 | 构建 `build/web` 并部署 GitHub Pages |
-| `Release` | `v*` tag / 手动 | Android APK、Web zip、可选 unsigned iOS IPA、SHA-256 和 GitHub Release |
+| `Release` | `v*` tag / 手动 | Android、Web、Windows、macOS、可选 unsigned iOS、SHA-256 和 GitHub Release |
 | `Dependency Review` | PR | 检查高危依赖变化 |
 | `Deploy Web Relay` | 手动 | 可选部署 Cloudflare Web CORS 中继 |
 | `Publish announcement` | 手动 | 更新 `assets/data/announcements.json` 并提交到 `main` |
@@ -35,7 +35,7 @@
 
 `main` 已配置 branch protection：
 
-- PR 需要 `Analyze & Test`、`Android build`、`Web build`、`Dependency Review` 通过；
+- PR 需要 `Analyze & Test`、`Android build`、`Web build`、`Dependency Review` 通过；桌面构建在 `main` push 或手动 CI 中执行；
 - 要求分支在合并前保持最新；
 - 禁止 force push 和删除分支；
 - 要求线性历史；
@@ -68,10 +68,12 @@ git push origin v0.2.0
 
 - `JMora-v0.2.0-android.apk`
 - `JMora-v0.2.0-web.zip`
-- `JMora-v0.2.0-unsigned.ipa`（macOS runner 成功时）
+- `JMora-v0.2.0-windows.zip`
+- `JMora-v0.2.0-macos.zip`
+- `JMora-v0.2.0-unsigned.ipa`（iOS runner 成功时）
 - 每个产物的 `.sha256`
 - `SHA256SUMS.txt`
-- `BUILD_INFO-android.txt` / `BUILD_INFO-web.txt` / `BUILD_INFO-ios.txt`
+- `BUILD_INFO-android.txt` / `BUILD_INFO-web.txt` / `BUILD_INFO-windows.txt` / `BUILD_INFO-macos.txt` / `BUILD_INFO-ios.txt`
 
 ## Pages 路径
 

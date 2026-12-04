@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../auth/jm_app_controller.dart';
+import '../layout/jm_layout.dart';
 import '../models/jm_models.dart';
+import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
 import '../widgets/jm_widgets.dart';
 import 'detail_page.dart';
@@ -106,6 +110,7 @@ class _JmCategoryPageState extends State<JmCategoryPage>
         _loadingMore = false;
         _error = null;
       });
+      unawaited(_warmImages());
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -114,6 +119,15 @@ class _JmCategoryPageState extends State<JmCategoryPage>
         _error = error.toString();
       });
     }
+  }
+
+  Future<void> _warmImages() async {
+    if (!mounted) return;
+    await preloadJmImages(
+      context,
+      _items.map((comic) => comic.coverUrl),
+      limit: 12,
+    );
   }
 
   Future<void> _loadMore() async {
@@ -260,12 +274,7 @@ class _JmCategoryPageState extends State<JmCategoryPage>
       controller: _scroll,
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 44),
       itemCount: _items.length + (_loadingMore ? 1 : 0),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 13,
-        crossAxisSpacing: 13,
-        childAspectRatio: 0.67,
-      ),
+      gridDelegate: jmComicGridDelegate(),
       itemBuilder: (context, index) {
         if (index >= _items.length) {
           return const Center(
@@ -280,6 +289,8 @@ class _JmCategoryPageState extends State<JmCategoryPage>
         return JmComicCard(
           comic: comic,
           heroTag: tag,
+          onHover: () =>
+              context.read<JmAppController>().api.prefetchAlbum(comic.id),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) =>
@@ -421,12 +432,7 @@ class _JmCategoryTagPageState extends State<JmCategoryTagPage> {
           : GridView.builder(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 44),
               itemCount: _items.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: 13,
-                crossAxisSpacing: 13,
-                childAspectRatio: 0.67,
-              ),
+              gridDelegate: jmComicGridDelegate(),
               itemBuilder: (context, index) {
                 final comic = _items[index];
                 return JmComicCard(
