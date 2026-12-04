@@ -2,6 +2,31 @@
 
 All notable changes to JMora are documented here.
 
+## [0.6.0] - 2026-12-04
+
+### Changed
+
+- 重写 `JmPressable`：对齐 Dramora 的透明度叠色反馈，移除缩放、弹簧和水波纹，补充语义标签、禁用状态和悬停预取。
+- 主题令牌对齐 Dramora：18px 卡片圆角、12px 输入框/按钮圆角、中性浅灰填充、FadeForwards 页面转场、统一下拉刷新和低干扰阴影。
+- 手机底栏改为 Dramora 原始 60px 结构，选中胶囊完整覆盖图标与文字；一级入口继续严格保持首页、分类、影片、我的四项。
+- 首页主视觉从 410px 收敛为 Dramora 式 228/250px，加入 TickerMode 感知、循环轮播、拖动暂停和三入口快捷卡。
+- 首页从重复的七宫格功能带和最多五段推荐区，收敛为“主视觉 + 三入口 + 精选横滑 + 最近上新网格”。
+- 分类页改为中性原生分组列表；影片页改为大号三 Tab、搜索框和双列卡片，不再使用独立网页式 AppBar。
+- “我的”页对齐 Dramora 无标题头部、固定宽度统计、简洁账号信息、访客登录按钮和个人作品网格。
+- 漫画卡片减少作者/更新时间堆叠，统一 16px 圆角、底部遮罩和两行标题信息密度。
+
+### Added
+
+- 新增四项底栏、首页搜索/消息入口、三入口快捷区和手机宽度 Widget 测试。
+- CI 新增加载 unsigned iOS IPA 的预览 job；`workflow_dispatch` 会在 Actions 上同时验证 Android、Web、Windows、macOS 与 iOS。
+
+### Verified
+
+- `dart format --output=none --set-exit-if-changed lib test` 通过。
+- `flutter analyze --no-pub` 通过，无 warning 或 error。
+- `flutter test --no-pub` 26 项全部通过。
+- 390×844 组件截图的首页、访客个人中心和四项底栏完成临时视觉检查，截图只写入 `/tmp` 后删除。
+
 ## [0.5.0] - 2026-12-05
 
 ### Added

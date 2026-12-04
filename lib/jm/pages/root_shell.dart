@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -21,6 +22,13 @@ import 'update_sheet.dart';
 class JmRootShell extends StatefulWidget {
   const JmRootShell({super.key});
 
+  static const navigationItems = <(IconData, IconData, String)>[
+    (Icons.home_outlined, Icons.home_rounded, '首页'),
+    (Icons.grid_view_outlined, Icons.grid_view_rounded, '分类'),
+    (Icons.movie_outlined, Icons.movie_rounded, '影片'),
+    (Icons.person_outline_rounded, Icons.person_rounded, '我的'),
+  ];
+
   @override
   State<JmRootShell> createState() => _JmRootShellState();
 }
@@ -39,13 +47,6 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
     JmCategoryPage(),
     JmMoviesPage(),
     JmProfilePage(),
-  ];
-
-  static const _items = <(IconData, IconData, String)>[
-    (Icons.home_outlined, Icons.home_rounded, '首页'),
-    (Icons.grid_view_outlined, Icons.grid_view_rounded, '分类'),
-    (Icons.movie_outlined, Icons.movie_rounded, '影片'),
-    (Icons.person_outline_rounded, Icons.person_rounded, '我的'),
   ];
 
   @override
@@ -198,7 +199,7 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
                 children: [
                   _DesktopRail(
                     index: _index,
-                    items: _items,
+                    items: JmRootShell.navigationItems,
                     extended: extendedRail,
                     onSelected: _selectTab,
                   ),
@@ -208,9 +209,9 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
             : pages,
         bottomNavigationBar: desktop
             ? null
-            : _AppBottomBar(
+            : JmAppBottomBar(
                 index: _index,
-                items: _items,
+                items: JmRootShell.navigationItems,
                 onSelected: _selectTab,
               ),
       ),
@@ -219,6 +220,7 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
 
   void _selectTab(int value) {
     if (value == _index) return;
+    HapticFeedback.selectionClick();
     setState(() {
       _index = value;
       _visited.add(value);
@@ -226,8 +228,9 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
   }
 }
 
-class _AppBottomBar extends StatelessWidget {
-  const _AppBottomBar({
+class JmAppBottomBar extends StatelessWidget {
+  const JmAppBottomBar({
+    super.key,
     required this.index,
     required this.items,
     required this.onSelected,
@@ -260,95 +263,79 @@ class _AppBottomBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        minimum: const EdgeInsets.only(bottom: 2),
         child: SizedBox(
-          height: 64,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-            child: Row(
-              children: List.generate(items.length, (itemIndex) {
-                final selected = itemIndex == index;
-                final item = items[itemIndex];
-                return Expanded(
-                  child: Semantics(
-                    selected: selected,
-                    button: true,
-                    label: item.$3,
-                    child: JmPressable(
-                      onTap: () => onSelected(itemIndex),
-                      borderRadius: BorderRadius.circular(18),
-                      haptic: true,
-                      child: Center(
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 220),
-                          curve: Curves.easeOutCubic,
-                          height: 50,
-                          margin: const EdgeInsets.symmetric(horizontal: 3),
-                          padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                          decoration: BoxDecoration(
-                            color: selected
-                                ? JmColors.accent.withValues(
-                                    alpha: dark ? 0.17 : 0.105,
-                                  )
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: selected
-                                  ? JmColors.accent.withValues(alpha: 0.12)
-                                  : Colors.transparent,
+          height: 60,
+          child: Row(
+            children: List.generate(items.length, (itemIndex) {
+              final selected = itemIndex == index;
+              final item = items[itemIndex];
+              return Expanded(
+                child: Semantics(
+                  selected: selected,
+                  button: true,
+                  label: item.$3,
+                  child: JmPressable(
+                    key: ValueKey('jm-nav-item-$itemIndex'),
+                    onTap: () => onSelected(itemIndex),
+                    button: false,
+                    pressedOpacity: 0.72,
+                    child: Center(
+                      child: AnimatedContainer(
+                        key: ValueKey('jm-nav-surface-$itemIndex'),
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 5),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? JmColors.accent.withValues(
+                                  alpha: dark ? 0.16 : 0.1,
+                                )
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 180),
+                              switchInCurve: Curves.easeOutCubic,
+                              transitionBuilder: (child, animation) =>
+                                  FadeTransition(
+                                    opacity: animation,
+                                    child: child,
+                                  ),
+                              child: Icon(
+                                selected ? item.$2 : item.$1,
+                                key: ValueKey<bool>(selected),
+                                size: 22,
+                                color: selected ? JmColors.accent : muted,
+                              ),
                             ),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 180),
-                                switchInCurve: Curves.easeOutCubic,
-                                switchOutCurve: Curves.easeInCubic,
-                                transitionBuilder: (child, animation) =>
-                                    FadeTransition(
-                                      opacity: animation,
-                                      child: ScaleTransition(
-                                        scale: Tween<double>(
-                                          begin: 0.9,
-                                          end: 1,
-                                        ).animate(animation),
-                                        child: child,
-                                      ),
-                                    ),
-                                child: Icon(
-                                  selected ? item.$2 : item.$1,
-                                  key: ValueKey(selected),
-                                  size: 21,
-                                  color: selected ? JmColors.accent : muted,
-                                ),
+                            const SizedBox(height: 3),
+                            AnimatedDefaultTextStyle(
+                              duration: const Duration(milliseconds: 180),
+                              curve: Curves.easeOutCubic,
+                              style: TextStyle(
+                                fontSize: 10,
+                                height: 1,
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: selected
+                                    ? theme.colorScheme.onSurface
+                                    : muted,
                               ),
-                              const SizedBox(height: 4),
-                              AnimatedDefaultTextStyle(
-                                duration: const Duration(milliseconds: 180),
-                                curve: Curves.easeOutCubic,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  height: 1,
-                                  letterSpacing: -0.1,
-                                  fontWeight: selected
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: selected
-                                      ? theme.colorScheme.onSurface
-                                      : muted,
-                                ),
-                                child: Text(item.$3),
-                              ),
-                            ],
-                          ),
+                              child: Text(item.$3),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                );
-              }),
-            ),
+                ),
+              );
+            }),
           ),
         ),
       ),

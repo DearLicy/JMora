@@ -9,6 +9,7 @@ import '../layout/jm_layout.dart';
 import '../models/jm_models.dart';
 import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
+import '../widgets/jm_pressable.dart';
 import '../widgets/jm_widgets.dart';
 import 'detail_page.dart';
 import '../widgets/jm_refresh_indicator.dart';
@@ -163,15 +164,25 @@ class _JmCategoryPageState extends State<JmCategoryPage>
                       color: JmColors.accent,
                       onRefresh: _loadCatalog,
                       child: ListView(
-                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 44),
+                        physics: const BouncingScrollPhysics(
+                          parent: AlwaysScrollableScrollPhysics(),
+                        ),
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
                         children: [
-                          Text('分类', style: theme.textTheme.headlineMedium),
-                          const SizedBox(height: 4),
+                          const Text(
+                            '分类',
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.6,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
                           Text(
                             '沿着口味，找到下一本',
                             style: TextStyle(color: muted, fontSize: 12),
                           ),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 18),
                           ...(_catalog?.categories ?? []).map(
                             (category) => _CategoryRow(
                               category: category,
@@ -179,7 +190,7 @@ class _JmCategoryPageState extends State<JmCategoryPage>
                             ),
                           ),
                           if ((_catalog?.blocks ?? []).isNotEmpty) ...[
-                            const SizedBox(height: 22),
+                            const SizedBox(height: 18),
                             ...(_catalog!.blocks).map(
                               (block) => Padding(
                                 padding: const EdgeInsets.only(bottom: 20),
@@ -276,9 +287,17 @@ class _JmCategoryPageState extends State<JmCategoryPage>
     }
     return GridView.builder(
       controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 44),
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
       itemCount: _items.length + (_loadingMore ? 1 : 0),
-      gridDelegate: jmComicGridDelegate(),
+      gridDelegate: jmComicGridDelegate(
+        maxCrossAxisExtent: 218,
+        mainAxisSpacing: 14,
+        crossAxisSpacing: 12,
+        childAspectRatio: 0.68,
+      ),
       itemBuilder: (context, index) {
         if (index >= _items.length) {
           return const Center(
@@ -316,33 +335,34 @@ class _CategoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = [
-      const [Color(0xFF5B2D2B), Color(0xFF2A2026)],
-      const [Color(0xFF2C3A41), Color(0xFF1D252B)],
-      const [Color(0xFF40352A), Color(0xFF241F1C)],
-      const [Color(0xFF332B47), Color(0xFF1E1B28)],
-    ][category.id.hashCode.abs() % 4];
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(19),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(19),
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: JmPressable(
           onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          semanticLabel: category.name,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 16),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(19),
-              gradient: LinearGradient(
-                colors: colors,
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              border: Border.all(color: Colors.white10),
-            ),
+            padding: const EdgeInsets.fromLTRB(13, 12, 10, 12),
             child: Row(
               children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: JmColors.accent.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: const Icon(
+                    Icons.auto_stories_rounded,
+                    color: JmColors.accent,
+                    size: 21,
+                  ),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -350,8 +370,8 @@ class _CategoryRow extends StatelessWidget {
                       Text(
                         category.name,
                         style: theme.textTheme.titleMedium?.copyWith(
-                          color: Colors.white,
-                          fontSize: 17,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                       if (category.subCategories.isNotEmpty) ...[
@@ -362,19 +382,21 @@ class _CategoryRow extends StatelessWidget {
                               .join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white38,
-                            fontSize: 10,
+                          style: TextStyle(
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.42,
+                            ),
+                            fontSize: 10.5,
                           ),
                         ),
                       ],
                     ],
                   ),
                 ),
-                const Icon(
-                  Icons.arrow_forward_rounded,
-                  color: Colors.white54,
-                  size: 19,
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
+                  size: 21,
                 ),
               ],
             ),

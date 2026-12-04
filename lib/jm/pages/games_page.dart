@@ -221,7 +221,6 @@ class _GameCard extends StatelessWidget {
       child: JmPressable(
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
-        hoverScale: 1.008,
         child: Stack(
           fit: StackFit.expand,
           children: [

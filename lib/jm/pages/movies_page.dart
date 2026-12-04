@@ -9,6 +9,7 @@ import '../models/jm_movie_models.dart';
 import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
 import '../utils/jm_format.dart';
+import '../widgets/jm_pressable.dart';
 import '../widgets/jm_widgets.dart';
 import 'movie_detail_page.dart';
 import '../widgets/jm_refresh_indicator.dart';
@@ -135,118 +136,182 @@ class _JmMoviesPageState extends State<JmMoviesPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('影片'),
-        actions: [
-          IconButton(
-            onPressed: _loading ? null : _load,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 4, 18, 8),
-            child: TextField(
-              controller: _search,
-              textInputAction: TextInputAction.search,
-              onChanged: (_) => setState(() {}),
-              onSubmitted: (_) => _submitSearch(),
-              decoration: InputDecoration(
-                hintText: '搜索影片、演员或关键词',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: _search.text.isEmpty
-                    ? null
-                    : IconButton(
-                        onPressed: () {
-                          _search.clear();
-                          _submitSearch();
+    return ColoredBox(
+      color: theme.colorScheme.surfaceContainerLow,
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+              child: Row(
+                children: [
+                  const Text(
+                    '影片',
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.6,
+                    ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    onPressed: _loading ? null : _load,
+                    icon: const Icon(Icons.refresh_rounded),
+                    tooltip: '刷新影片',
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: _MoviesTabs(
+                types: _types,
+                selected: _type,
+                onSelected: _selectType,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: TextField(
+                controller: _search,
+                textInputAction: TextInputAction.search,
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) => _submitSearch(),
+                decoration: InputDecoration(
+                  hintText: '搜索影片、演员或关键词',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: _search.text.isEmpty
+                      ? null
+                      : IconButton(
+                          onPressed: () {
+                            _search.clear();
+                            _submitSearch();
+                          },
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                  filled: true,
+                  fillColor: theme.colorScheme.surface,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null
+                  ? JmErrorState(message: _error!, onRetry: _load)
+                  : _items.isEmpty
+                  ? const JmEmptyState(title: '没有找到影片')
+                  : JmRefreshIndicator(
+                      color: JmColors.accent,
+                      onRefresh: _load,
+                      child: GridView.builder(
+                        controller: _scroll,
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
+                        gridDelegate: jmComicGridDelegate(
+                          maxCrossAxisExtent: 280,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 16,
+                          childAspectRatio: 0.72,
+                        ),
+                        itemCount: _items.length + (_loadingMore ? 2 : 0),
+                        itemBuilder: (context, index) {
+                          if (index >= _items.length) {
+                            return const Center(
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            );
+                          }
+                          final movie = _items[index];
+                          return _MovieCard(
+                            movie: movie,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => JmMovieDetailPage(
+                                  id: movie.id,
+                                  videoType: movie.videoType.isEmpty
+                                      ? _type
+                                      : movie.videoType,
+                                  summary: movie,
+                                ),
+                              ),
+                            ),
+                          );
                         },
-                        icon: const Icon(Icons.close_rounded),
                       ),
-                filled: true,
-                fillColor: theme.colorScheme.surfaceContainerLow,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MoviesTabs extends StatelessWidget {
+  const _MoviesTabs({
+    required this.types,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final List<(String, String, IconData)> types;
+  final String selected;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    return Row(
+      children: List.generate(types.length, (index) {
+        final type = types[index];
+        final active = selected == type.$1;
+        return Expanded(
+          child: Semantics(
+            selected: active,
+            button: true,
+            label: type.$2,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onSelected(type.$1),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  children: [
+                    AnimatedDefaultTextStyle(
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                      style: TextStyle(
+                        color: active
+                            ? onSurface
+                            : onSurface.withValues(alpha: 0.35),
+                        fontSize: active ? 18 : 15,
+                        fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                        letterSpacing: active ? -0.35 : -0.1,
+                      ),
+                      child: Text(type.$2),
+                    ),
+                    const SizedBox(height: 7),
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                      width: active ? 22 : 0,
+                      height: 3,
+                      decoration: BoxDecoration(
+                        color: onSurface,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
-          SizedBox(
-            height: 50,
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              scrollDirection: Axis.horizontal,
-              itemCount: _types.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final item = _types[index];
-                final selected = _type == item.$1;
-                return ChoiceChip(
-                  selected: selected,
-                  onSelected: (_) => _selectType(item.$1),
-                  avatar: Icon(item.$3, size: 16),
-                  label: Text(item.$2),
-                  showCheckmark: false,
-                  selectedColor: JmColors.accent.withValues(alpha: 0.16),
-                  labelStyle: TextStyle(
-                    color: selected ? JmColors.accent : null,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                );
-              },
-            ),
-          ),
-          Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _error != null
-                ? JmErrorState(message: _error!, onRetry: _load)
-                : _items.isEmpty
-                ? const JmEmptyState(title: '没有找到影片')
-                : JmRefreshIndicator(
-                    color: JmColors.accent,
-                    onRefresh: _load,
-                    child: GridView.builder(
-                      controller: _scroll,
-                      padding: const EdgeInsets.fromLTRB(18, 10, 18, 36),
-                      gridDelegate: jmComicGridDelegate(
-                        maxCrossAxisExtent: 280,
-                        crossAxisSpacing: 16,
-                        mainAxisSpacing: 18,
-                        childAspectRatio: 0.72,
-                      ),
-                      itemCount: _items.length + (_loadingMore ? 2 : 0),
-                      itemBuilder: (context, index) {
-                        if (index >= _items.length) {
-                          return const Center(
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          );
-                        }
-                        final movie = _items[index];
-                        return _MovieCard(
-                          movie: movie,
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => JmMovieDetailPage(
-                                id: movie.id,
-                                videoType: movie.videoType.isEmpty
-                                    ? _type
-                                    : movie.videoType,
-                                summary: movie,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-          ),
-        ],
-      ),
+        );
+      }),
     );
   }
 }
@@ -259,9 +324,10 @@ class _MovieCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return JmPressable(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(16),
+      semanticLabel: movie.title,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -229,7 +229,6 @@ class _NovelCard extends StatelessWidget {
     return JmPressable(
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
-      hoverScale: 1.015,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

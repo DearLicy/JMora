@@ -488,7 +488,7 @@ class _ProfileHeader extends StatelessWidget {
     final dark = theme.brightness == Brightness.dark;
     final loggedIn = user?.isLoggedIn == true;
     return Container(
-      padding: EdgeInsets.fromLTRB(16, top + 7, 16, 18),
+      padding: EdgeInsets.fromLTRB(18, top + 5, 18, 20),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -505,24 +505,23 @@ class _ProfileHeader extends StatelessWidget {
             height: 42,
             child: Row(
               children: [
-                Text(
-                  '我的',
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.5,
-                  ),
-                ),
                 const Spacer(),
                 if (loggedIn) ...[
                   _HeaderIcon(
+                    key: const ValueKey('jm-profile-messages'),
                     icon: Icons.mail_outline_rounded,
                     badge: unread,
                     onTap: onMessages,
+                    semanticLabel: '消息',
                   ),
-                  const SizedBox(width: 7),
+                  const SizedBox(width: 6),
                 ],
-                _HeaderIcon(icon: Icons.settings_outlined, onTap: onSettings),
+                _HeaderIcon(
+                  key: const ValueKey('jm-profile-settings'),
+                  icon: Icons.settings_outlined,
+                  onTap: onSettings,
+                  semanticLabel: '设置',
+                ),
               ],
             ),
           ),
@@ -533,26 +532,20 @@ class _ProfileHeader extends StatelessWidget {
             const SizedBox(height: 18),
             Row(
               children: [
-                Expanded(
-                  child: _ProfileStat(
-                    value: '${user!.favorites}',
-                    label: '收藏',
-                    onTap: onFavorites,
-                  ),
+                _ProfileStat(
+                  value: '${user!.favorites}',
+                  label: '收藏',
+                  onTap: onFavorites,
                 ),
-                Expanded(
-                  child: _ProfileStat(
-                    value: '$recentCount',
-                    label: '最近阅读',
-                    onTap: onRecent,
-                  ),
+                _ProfileStat(
+                  value: '$recentCount',
+                  label: '最近阅读',
+                  onTap: onRecent,
                 ),
-                Expanded(
-                  child: _ProfileStat(
-                    value: unread > 0 ? '$unread' : '—',
-                    label: '未读',
-                    onTap: onMessages,
-                  ),
+                _ProfileStat(
+                  value: unread > 0 ? '$unread' : '—',
+                  label: '未读',
+                  onTap: onMessages,
                 ),
               ],
             ),
@@ -657,28 +650,13 @@ class _LoggedProfile extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: muted, fontSize: 12),
               ),
-              const SizedBox(height: 7),
-              Row(
-                children: [
-                  _MiniBadge(
-                    text: user.levelName.isEmpty
-                        ? 'Lv.${user.level}'
-                        : user.levelName,
-                    color: JmColors.accent,
-                  ),
-                  const SizedBox(width: 6),
-                  _MiniBadge(text: '${user.coin} JCoin', color: JmColors.mint),
-                ],
-              ),
-              const SizedBox(height: 9),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: LinearProgressIndicator(
-                  value: (user.expPercent / 100).clamp(0.0, 1.0),
-                  minHeight: 4,
-                  backgroundColor: theme.colorScheme.surfaceContainerHigh,
-                  color: JmColors.accentSoft,
-                ),
+              const SizedBox(height: 4),
+              Text(
+                '${user.levelName.isEmpty ? 'Lv.${user.level}' : user.levelName}'
+                ' · ${user.coin} JCoin · EXP ${user.expPercent.toStringAsFixed(0)}%',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: muted, fontSize: 11),
               ),
             ],
           ),
@@ -702,14 +680,15 @@ class _GuestProfile extends StatelessWidget {
         Container(
           width: 72,
           height: 72,
-          padding: const EdgeInsets.all(2),
           decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
             shape: BoxShape.circle,
-            border: Border.all(
-              color: theme.dividerColor.withValues(alpha: 0.7),
-            ),
           ),
-          child: const ClipOval(child: _AvatarFallback()),
+          child: const Icon(
+            Icons.person_outline_rounded,
+            color: Color(0xFF8A8A8F),
+            size: 34,
+          ),
         ),
         const SizedBox(width: 15),
         Expanded(
@@ -728,13 +707,26 @@ class _GuestProfile extends StatelessWidget {
             ],
           ),
         ),
-        FilledButton(
-          onPressed: onLogin,
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(0, 40),
-            padding: const EdgeInsets.symmetric(horizontal: 18),
+        JmPressable(
+          key: const ValueKey('jm-profile-login'),
+          onTap: onLogin,
+          haptic: true,
+          semanticLabel: '登录 JM 账号',
+          borderRadius: BorderRadius.circular(12),
+          pressedOpacity: 0.82,
+          child: Container(
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Text(
+              '登录',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            ),
           ),
-          child: const Text('登录'),
         ),
       ],
     );
@@ -784,10 +776,17 @@ class _MiniBadge extends StatelessWidget {
 }
 
 class _HeaderIcon extends StatelessWidget {
-  const _HeaderIcon({required this.icon, required this.onTap, this.badge = 0});
+  const _HeaderIcon({
+    super.key,
+    required this.icon,
+    required this.onTap,
+    required this.semanticLabel,
+    this.badge = 0,
+  });
 
   final IconData icon;
   final VoidCallback onTap;
+  final String semanticLabel;
   final int badge;
 
   @override
@@ -797,8 +796,10 @@ class _HeaderIcon extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         JmPressable(
+          semanticLabel: semanticLabel,
           onTap: onTap,
           borderRadius: BorderRadius.circular(19),
+          pressedOpacity: 0.76,
           child: Container(
             width: 38,
             height: 38,
@@ -854,23 +855,31 @@ class _ProfileStat extends StatelessWidget {
       onTap: onTap,
       haptic: onTap != null,
       borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        child: Column(
-          children: [
-            Text(
-              value,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: TextStyle(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.48),
-                fontSize: 11,
+      pressedOpacity: 0.72,
+      semanticLabel: label,
+      child: SizedBox(
+        width: 72,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Column(
+            children: [
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 3),
+              Text(
+                label,
+                style: TextStyle(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.48),
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1109,7 +1118,6 @@ class _ProfileLibraryCard extends StatelessWidget {
     return JmPressable(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
-      hoverScale: 1.012,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1193,9 +1201,11 @@ class _DailyEntry extends StatelessWidget {
       child: Material(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        child: InkWell(
+        clipBehavior: Clip.antiAlias,
+        child: JmPressable(
           onTap: onTap,
           borderRadius: BorderRadius.circular(16),
+          semanticLabel: signed ? '今天已经签到' : '每日签到',
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
             child: Row(
@@ -1354,8 +1364,9 @@ class _MoreRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
+    return JmPressable(
       onTap: onTap,
+      semanticLabel: title,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
         child: Row(

@@ -181,3 +181,40 @@ jobs:
           name: jmora-macos-preview
           path: build/JMora-macos-preview.zip
           retention-days: 7
+
+  ios:
+    name: iOS unsigned preview
+    needs: quality
+    if: github.event_name != 'pull_request'
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.35.1
+          channel: stable
+          cache: true
+
+      - name: Resolve packages
+        run: flutter pub get
+
+      - name: Build unsigned iOS app
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          mkdir -p build/Payload
+          cp -R build/ios/iphoneos/Runner.app build/Payload/Runner.app
+          (cd build && zip -qry JMora-ios-preview.ipa Payload)
+
+      - name: Upload iOS preview
+        uses: actions/upload-artifact@v7
+        with:
+          name: jmora-ios-preview
+          path: build/JMora-ios-preview.ipa
+          retention-days: 7

@@ -143,11 +143,11 @@ class JmComicCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(compact ? 15 : 19);
+    final radius = BorderRadius.circular(compact ? 13 : 16);
     final image = JmCoverImage(
       url: comic.coverUrl,
       title: comic.displayTitle,
-      radius: compact ? 15 : 19,
+      radius: compact ? 13 : 16,
       heroTag: heroTag,
     );
     return Semantics(
@@ -158,7 +158,6 @@ class JmComicCard extends StatelessWidget {
         onHover: onHover,
         onLongPress: onLongPress,
         borderRadius: radius,
-        hoverScale: 1.018,
         child: ClipRRect(
           borderRadius: radius,
           child: Stack(
@@ -172,10 +171,10 @@ class JmComicCard extends StatelessWidget {
                     end: Alignment.bottomCenter,
                     colors: [
                       Colors.transparent,
-                      Color(0x12000000),
+                      Color(0x08000000),
                       Color(0xE6000000),
                     ],
-                    stops: [0.35, 0.62, 1],
+                    stops: [0.42, 0.66, 1],
                   ),
                 ),
               ),
@@ -205,7 +204,7 @@ class JmComicCard extends StatelessWidget {
                   children: [
                     Text(
                       comic.displayTitle,
-                      maxLines: compact ? 2 : 3,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: Colors.white,
@@ -215,25 +214,18 @@ class JmComicCard extends StatelessWidget {
                         letterSpacing: -0.15,
                       ),
                     ),
-                    if (comic.author.isNotEmpty && !compact) ...[
+                    if (!compact &&
+                        (comic.author.isNotEmpty || comic.updateAt > 0)) ...[
                       const SizedBox(height: 4),
                       Text(
-                        comic.author,
+                        comic.author.isNotEmpty
+                            ? comic.author
+                            : jmRelativeDate(comic.updateAt),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white60,
                           fontSize: 10.5,
-                        ),
-                      ),
-                    ],
-                    if (comic.updateAt > 0 && !compact) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        jmRelativeDate(comic.updateAt),
-                        style: const TextStyle(
-                          color: Colors.white38,
-                          fontSize: 10,
                         ),
                       ),
                     ],
@@ -304,13 +296,20 @@ class JmSectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: theme.textTheme.titleLarge),
+              Text(
+                title,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                ),
+              ),
               if (subtitle != null && subtitle!.isNotEmpty) ...[
                 const SizedBox(height: 3),
                 Text(
@@ -326,8 +325,14 @@ class JmSectionHeader extends StatelessWidget {
         if (action != null && onAction != null)
           TextButton(
             onPressed: onAction,
-            style: TextButton.styleFrom(foregroundColor: JmColors.accent),
-            child: Text(action!),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(action!),
+                const SizedBox(width: 2),
+                const Icon(Icons.chevron_right_rounded, size: 18),
+              ],
+            ),
           ),
       ],
     );
@@ -353,27 +358,22 @@ class JmTagChip extends StatelessWidget {
     ).colorScheme.onSurface.withValues(alpha: 0.72);
     return JmPressable(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: BorderRadius.circular(10),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
           color: active
               ? JmColors.accent
-              : (Theme.of(context).brightness == Brightness.dark
-                    ? JmColors.surfaceHigh
-                    : Colors.white),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: active ? JmColors.accent : Theme.of(context).dividerColor,
-          ),
+              : Theme.of(context).colorScheme.surfaceContainer,
+          borderRadius: BorderRadius.circular(10),
         ),
         child: Text(
           text,
           style: TextStyle(
             color: active ? Colors.white : muted,
             fontSize: 12,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),
@@ -399,7 +399,7 @@ class JmEmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final muted = Theme.of(
       context,
-    ).colorScheme.onSurface.withValues(alpha: 0.48);
+    ).colorScheme.onSurface.withValues(alpha: 0.5);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -410,10 +410,10 @@ class JmEmptyState extends StatelessWidget {
               width: 74,
               height: 74,
               decoration: BoxDecoration(
-                color: JmColors.accent.withValues(alpha: 0.1),
-                shape: BoxShape.circle,
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(24),
               ),
-              child: Icon(icon, color: JmColors.accent, size: 32),
+              child: Icon(icon, color: muted, size: 32),
             ),
             const SizedBox(height: 18),
             Text(title, style: Theme.of(context).textTheme.titleMedium),

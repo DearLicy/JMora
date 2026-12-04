@@ -43,7 +43,7 @@ JMora 是一个面向禁漫 APP 接口的第三方 Flutter 客户端。它直接
 
 | 模块 | 能力 |
 | --- | --- |
-| 首页 | 手机端 Dramora 式专题流；Web/桌面端侧栏 + 编辑精选 + 小红书式封面瀑布流；功能入口横条 |
+| 首页 | 手机端 Dramora 式主视觉、三入口快捷区、精选横滑与最近上新网格；Web/桌面端侧栏 + 编辑精选 + 小红书式封面瀑布流 |
 | 搜索 | 标题、作者、JM 车号；热门标签、搜索历史、随机推荐；最新/浏览/喜欢/评分排序；今日/本周/本月/全部时间 |
 | 分类 | 分类入口、子分类、标签、最近更新/人气切换 |
 | 详情 | 手机全屏详情；Web/桌面双栏沉浸式详情；封面、作者、标签、作品/角色、统计、评论入口、官方下载信息、相关推荐、章节列表 |
@@ -153,7 +153,7 @@ Web 端采用与 Dramora 相同的浏览器直连模型：API 只发送必要的
 
 仓库已包含：
 
-- [`ci.yml`](.github/workflows/ci.yml)：PR 运行格式检查、analyze、test、Android 和 Web；`main` 或手动运行还会构建 Windows 与 macOS 预览包。
+- [`ci.yml`](.github/workflows/ci.yml)：PR 运行格式检查、analyze、test、Android 和 Web；`main` 或手动运行还会构建 Windows、macOS 与 unsigned iOS 预览包。
 - [`pages.yml`](.github/workflows/pages.yml)：`main` 自动部署 Flutter Web 到 GitHub Pages。
 - [`release.yml`](.github/workflows/release.yml)：推送 `v*` tag 或手动触发，构建 Android APK、Web zip、Windows zip、macOS zip、可选 unsigned iOS IPA，并自动创建 Release；每个产物都带 SHA-256。
 - [`dependency-review.yml`](.github/workflows/dependency-review.yml)：PR 依赖安全审查。

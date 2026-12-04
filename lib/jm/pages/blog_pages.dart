@@ -173,7 +173,6 @@ class _BlogCard extends StatelessWidget {
       child: JmPressable(
         onTap: onTap,
         borderRadius: BorderRadius.circular(22),
-        hoverScale: 1.006,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

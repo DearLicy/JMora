@@ -158,3 +158,25 @@ Debug Web smoke 使用本地 `flutter run -d web-server` 和独立 Chromium：
 - 本机 smoke 结束后关闭了 flutter web-server 和 Chromium，没有在仓库生成 release 产物。
 
 正式 Android/Web/Windows/macOS/iOS 产物仍需由 GitHub Actions 重新构建并记录 Release SHA-256。
+
+## 0.6.0 Dramora 细节还原
+
+本版本只在本机执行 Flutter 格式、静态分析、Widget/单元测试和临时组件截图，不生成任何正式安装包。
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 26 tests passed
+```
+
+视觉与交互核对：
+
+- 按压组件不再缩放，统一使用 Dramora 的透明度叠色，并保留桌面悬停预取和语义标签。
+- 主题对齐 Dramora：卡片 18px、输入框/按钮 12px、中性浅灰填充、低干扰阴影和 FadeForwards 转场。
+- 手机底栏为 60px，四项固定为首页、分类、影片、我的；选中胶囊完整包住图标和文字。
+- 首页主视觉在手机上为 228px，支持 TickerMode 暂停、拖动暂停和循环轮播；七宫格功能带收敛为三入口快捷卡。
+- 首页只保留一段“精选推荐”横滑和“最近上新”网格，减少重复分区和网页式信息密度。
+- 分类、影片、我的页面完成中性原生布局与信息层级调整；临时 390×844 截图检查后已从 `/tmp` 删除。
+- 新增 Widget 测试覆盖四项导航、首页搜索/消息入口和三入口快捷区手机宽度布局。
+
+五端正式验证交由 GitHub Actions；CI 新增 unsigned iOS 预览 job，手动 `workflow_dispatch` 会同时运行 Android、Web、Windows、macOS 和 iOS。
