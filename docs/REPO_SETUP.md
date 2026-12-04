@@ -33,15 +33,16 @@
 
 ## 分支保护
 
-建议在 **Settings → Branches → Add branch protection rule** 为 `main` 配置：
+`main` 已配置 branch protection：
 
-- 要求 `Analyze & Test`、`Android build`、`Web build` 通过；
+- PR 需要 `Analyze & Test`、`Android build`、`Web build`、`Dependency Review` 通过；
 - 要求分支在合并前保持最新；
 - 禁止 force push 和删除分支；
 - 要求线性历史；
-- 要求 PR conversation 解决后合并。
+- 要求 PR conversation 解决后合并；
+- 仓库 owner 保留管理员应急直推能力，普通贡献者仍按保护规则合入。
 
-当前仓库由仓库所有者维护；如需强制多人审核，可再添加 collaborator 并开启 required approvals。
+仓库已开启 auto-merge 和 update branch；如需强制多人审核，可添加 collaborator 后开启 required approvals。
 
 ## Release secrets
 
