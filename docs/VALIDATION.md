@@ -105,3 +105,24 @@ APK size: 58,096,726 bytes
 - `SHA256SUMS.txt` 和三类 `BUILD_INFO-*.txt` 已上传到 Release。
 
 GitHub 的 `releases/latest` 默认不返回 prerelease，因此在线更新要真正提示用户升级，需要在配置 Android signing secrets 后发布正式 `v0.3.0`。
+
+## 0.4.0 五端与自适应 UI
+
+本版本按照“构建全部交给 GitHub Actions”的要求，本机只执行静态检查和单元测试，不生成 Android/iOS/Windows/macOS 安装包。
+
+```text
+flutter analyze        -> No issues found
+flutter test           -> 13 tests passed
+```
+
+计划由 Actions 验证：
+
+- Ubuntu：Flutter Web、Android APK、隐私/格式/测试。
+- Windows：`flutter build windows --release` 并生成免安装 zip。
+- macOS：`flutter build macos --release` 并生成 unsigned `.app.zip`。
+- macOS：unsigned iOS IPA。
+- Web/桌面：侧栏、瀑布流、悬停预取和宽屏网格。
+- 手机：Dramora 式底栏、缩放按压反馈和 Bouncing 滚动物理。
+- 阅读器：打开后预热当前页前后 2 页；封面与详情卡片悬停会预取对应数据。
+
+实际 Actions run ID、artifact 大小和 SHA-256 在本轮构建完成后补充。

@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../auth/jm_app_controller.dart';
+import '../layout/jm_layout.dart';
 import '../models/jm_models.dart';
+import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
+import '../widgets/jm_pressable.dart';
 import '../widgets/jm_widgets.dart';
 import 'detail_page.dart';
 import 'movies_page.dart';
@@ -55,6 +58,7 @@ class _JmHomePageState extends State<JmHomePage>
         _loading = false;
         _error = null;
       });
+      unawaited(_warmFeedImages());
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -62,6 +66,18 @@ class _JmHomePageState extends State<JmHomePage>
         _error = error.toString();
       });
     }
+  }
+
+  Future<void> _warmFeedImages() async {
+    if (!mounted) return;
+    final urls = <String>[
+      ..._latest.take(10).map((comic) => comic.coverUrl),
+      ..._sections
+          .expand((section) => section.items)
+          .take(8)
+          .map((comic) => comic.coverUrl),
+    ];
+    await preloadJmImages(context, urls, limit: 14);
   }
 
   void _openComic(JmComicSummary comic, String heroTag) {
@@ -73,12 +89,189 @@ class _JmHomePageState extends State<JmHomePage>
     );
   }
 
+  Widget _buildDesktop(BuildContext context) {
+    final theme = Theme.of(context);
+    final controller = context.read<JmAppController>();
+    final promoted = _sections
+        .expand((section) => section.items)
+        .take(10)
+        .toList(growable: false);
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(28, 22, 28, 12),
+                child: Row(
+                  children: [
+                    Text(
+                      '发现',
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontSize: 27,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(width: 28),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 620),
+                          child: JmPressable(
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    const JmSearchPage(standalone: true),
+                              ),
+                            ),
+                            borderRadius: BorderRadius.circular(999),
+                            child: Container(
+                              height: 44,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                              ),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.surfaceContainerLow,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: theme.dividerColor.withValues(
+                                    alpha: 0.34,
+                                  ),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.search_rounded,
+                                    size: 21,
+                                    color: theme.colorScheme.onSurface
+                                        .withValues(alpha: 0.46),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    '搜索漫画、作者或 JM 号',
+                                    style: TextStyle(
+                                      color: theme.colorScheme.onSurface
+                                          .withValues(alpha: 0.46),
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 18),
+                    _DesktopAction(
+                      icon: Icons.movie_outlined,
+                      label: '影片',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const JmMoviesPage(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _DesktopAction(
+                      icon: Icons.route_rounded,
+                      label: controller.selectedRoute?.name ?? '线路',
+                      onTap: () => showJmRoutesSheet(context),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (promoted.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(28, 16, 28, 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const JmSectionHeader(
+                        title: '编辑精选',
+                        subtitle: '从本周推荐中挑一些值得打开的',
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        height: 250,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
+                          itemCount: promoted.length,
+                          separatorBuilder: (context, index) =>
+                              const SizedBox(width: 15),
+                          itemBuilder: (context, index) {
+                            final comic = promoted[index];
+                            return SizedBox(
+                              width: 180,
+                              child: JmComicCard(
+                                comic: comic,
+                                heroTag: 'jm-desktop-feature-${comic.id}',
+                                onHover: () =>
+                                    controller.api.prefetchAlbum(comic.id),
+                                onTap: () => _openComic(
+                                  comic,
+                                  'jm-desktop-feature-${comic.id}',
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(28, 26, 28, 0),
+                child: JmSectionHeader(
+                  title: '推荐漫画',
+                  subtitle: '按瀑布流浏览刚刚更新的作品',
+                  action: '查看更多',
+                  onAction: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          const JmSearchPage(standalone: true, initialTab: 1),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(28, 16, 28, 44),
+                child: _DesktopMasonry(
+                  comics: _latest,
+                  onOpen: _openComic,
+                  onHover: (comic) => controller.api.prefetchAlbum(comic.id),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final theme = Theme.of(context);
     final controller = context.watch<JmAppController>();
     final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
+    final width = MediaQuery.sizeOf(context).width;
+    if (width >= JmBreakpoints.expanded &&
+        !_loading &&
+        _error == null &&
+        _latest.isNotEmpty) {
+      return _buildDesktop(context);
+    }
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -128,7 +321,7 @@ class _JmHomePageState extends State<JmHomePage>
                                   Text(
                                     'JMora',
                                     style: theme.textTheme.headlineMedium
-                                        ?.copyWith(fontSize: 25),
+                                        ?.copyWith(fontSize: 22),
                                   ),
                                   Text(
                                     '禁漫 · 无广告阅读',
@@ -140,7 +333,7 @@ class _JmHomePageState extends State<JmHomePage>
                                 ],
                               ),
                             ),
-                            InkWell(
+                            JmPressable(
                               borderRadius: BorderRadius.circular(14),
                               onTap: () => Navigator.of(context).push(
                                 MaterialPageRoute<void>(
@@ -161,7 +354,7 @@ class _JmHomePageState extends State<JmHomePage>
                                 ),
                               ),
                             ),
-                            InkWell(
+                            JmPressable(
                               borderRadius: BorderRadius.circular(14),
                               onTap: () => Navigator.of(context).push(
                                 MaterialPageRoute<void>(
@@ -327,18 +520,14 @@ class _JmHomePageState extends State<JmHomePage>
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(20, 14, 20, 44),
                       sliver: SliverGrid(
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              mainAxisSpacing: 13,
-                              crossAxisSpacing: 13,
-                              childAspectRatio: 0.67,
-                            ),
+                        gridDelegate: jmComicGridDelegate(),
                         delegate: SliverChildBuilderDelegate((context, index) {
                           final comic = _latest[index];
                           return JmComicCard(
                             comic: comic,
                             heroTag: 'jm-home-latest-${comic.id}',
+                            onHover: () =>
+                                controller.api.prefetchAlbum(comic.id),
                             onTap: () =>
                                 _openComic(comic, 'jm-home-latest-${comic.id}'),
                           );
@@ -530,6 +719,112 @@ class _HeroCarouselState extends State<_HeroCarousel> {
           }),
         ),
       ],
+    );
+  }
+}
+
+class _DesktopAction extends StatelessWidget {
+  const _DesktopAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Tooltip(
+      message: label,
+      child: JmPressable(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: theme.dividerColor),
+          ),
+          child: Icon(icon, size: 21),
+        ),
+      ),
+    );
+  }
+}
+
+class _DesktopMasonry extends StatelessWidget {
+  const _DesktopMasonry({
+    required this.comics,
+    required this.onOpen,
+    required this.onHover,
+  });
+
+  final List<JmComicSummary> comics;
+  final void Function(JmComicSummary comic, String heroTag) onOpen;
+  final ValueChanged<JmComicSummary> onHover;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final columns = (width / 226).floor().clamp(2, 7);
+        final gap = width < 1100 ? 16.0 : 22.0;
+        final buckets = List.generate(columns, (_) => <int>[]);
+        final heights = List<double>.filled(columns, 0);
+        for (var index = 0; index < comics.length; index++) {
+          var shortest = 0;
+          for (var column = 1; column < columns; column++) {
+            if (heights[column] < heights[shortest]) shortest = column;
+          }
+          buckets[shortest].add(index);
+          final ratio = 0.66 + (index % 4) * 0.018;
+          heights[shortest] += 1 / ratio + 0.2;
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var column = 0; column < columns; column++) ...[
+              if (column > 0) SizedBox(width: gap),
+              Expanded(
+                child: Column(
+                  children: [
+                    for (
+                      var bucketIndex = 0;
+                      bucketIndex < buckets[column].length;
+                      bucketIndex++
+                    ) ...[
+                      if (bucketIndex > 0) SizedBox(height: gap),
+                      AspectRatio(
+                        aspectRatio:
+                            0.66 + (buckets[column][bucketIndex] % 4) * 0.018,
+                        child: Builder(
+                          builder: (context) {
+                            final index = buckets[column][bucketIndex];
+                            final comic = comics[index];
+                            final tag = 'jm-desktop-latest-${comic.id}';
+                            return JmComicCard(
+                              comic: comic,
+                              heroTag: tag,
+                              onHover: () => onHover(comic),
+                              onTap: () => onOpen(comic, tag),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }

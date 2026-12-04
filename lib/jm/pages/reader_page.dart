@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../api/jm_api.dart';
 import '../auth/jm_app_controller.dart';
 import '../models/jm_models.dart';
+import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
 import '../widgets/jm_scrambled_image.dart';
 
@@ -79,6 +80,7 @@ class _JmReaderPageState extends State<JmReaderPage> {
       });
       unawaited(_rememberPage(_page));
       unawaited(_recordHistory());
+      unawaited(_warmAround(_page));
       _scheduleHide();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _horizontal || _initialScrollApplied) return;
@@ -126,6 +128,7 @@ class _JmReaderPageState extends State<JmReaderPage> {
       );
     }
     unawaited(_rememberPage(next));
+    unawaited(_warmAround(next));
     _scheduleHide();
   }
 
@@ -155,7 +158,10 @@ class _JmReaderPageState extends State<JmReaderPage> {
       _verticalFraction = fraction;
       _page = page;
     });
-    if (changed) unawaited(_rememberPage(page));
+    if (changed) {
+      unawaited(_rememberPage(page));
+      unawaited(_warmAround(page));
+    }
   }
 
   Future<void> _showSettings() async {
@@ -314,6 +320,7 @@ class _JmReaderPageState extends State<JmReaderPage> {
         onPageChanged: (index) {
           setState(() => _page = index + 1);
           unawaited(_rememberPage(_page));
+          unawaited(_warmAround(_page));
           _scheduleHide();
         },
         itemBuilder: (context, index) {
@@ -368,6 +375,18 @@ class _JmReaderPageState extends State<JmReaderPage> {
     try {
       await context.read<JmAppController>().api.recordHistory(widget.albumId);
     } catch (_) {}
+  }
+
+  Future<void> _warmAround(int page) async {
+    final read = _read;
+    if (read == null || read.images.isEmpty || !mounted) return;
+    final start = (page - 2).clamp(1, read.images.length);
+    final end = (page + 2).clamp(1, read.images.length);
+    await preloadJmImages(
+      context,
+      read.images.sublist(start - 1, end).map((image) => image.url),
+      limit: 5,
+    );
   }
 
   Future<void> _rememberPage(int page) async {

@@ -4,6 +4,7 @@ import '../models/jm_models.dart';
 import '../theme/jm_theme.dart';
 import '../utils/jm_format.dart';
 import 'jm_browser_image.dart';
+import 'jm_pressable.dart';
 
 class JmCoverImage extends StatelessWidget {
   const JmCoverImage({
@@ -127,6 +128,7 @@ class JmComicCard extends StatelessWidget {
     super.key,
     required this.comic,
     required this.onTap,
+    this.onHover,
     this.onLongPress,
     this.heroTag,
     this.compact = false,
@@ -134,6 +136,7 @@ class JmComicCard extends StatelessWidget {
 
   final JmComicSummary comic;
   final VoidCallback onTap;
+  final VoidCallback? onHover;
   final VoidCallback? onLongPress;
   final Object? heroTag;
   final bool compact;
@@ -150,13 +153,14 @@ class JmComicCard extends StatelessWidget {
     return Semantics(
       button: true,
       label: comic.displayTitle,
-      child: Material(
-        color: Colors.transparent,
+      child: JmPressable(
+        onTap: onTap,
+        onHover: onHover,
+        onLongPress: onLongPress,
         borderRadius: radius,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          onLongPress: onLongPress,
+        hoverScale: 1.018,
+        child: ClipRRect(
+          borderRadius: radius,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -347,8 +351,9 @@ class JmTagChip extends StatelessWidget {
     final muted = Theme.of(
       context,
     ).colorScheme.onSurface.withValues(alpha: 0.72);
-    return GestureDetector(
+    return JmPressable(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),

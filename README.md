@@ -5,8 +5,8 @@
 <h1 align="center">JMora · 禁漫第三方客户端</h1>
 
 <p align="center">
-  <strong>基于 Dramora 设计语言的 Flutter 多端禁漫客户端</strong><br />
-  阅读优先 · 无站内广告 · 线路自动测速 · APP 接口
+  <strong>手机端延续 Dramora 原生体验，电脑端采用 Blogstream / 小红书式发现流</strong><br />
+  阅读优先 · 无站内广告 · 五端自适应 · 线路自动测速 · APP 接口
 </p>
 
 <p align="center">
@@ -15,6 +15,9 @@
   <a href="https://github.com/DearLicy/JMora/releases"><img alt="Release" src="https://img.shields.io/github/v/release/DearLicy/JMora?display_name=tag" /></a>
   <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.35.1-02569B?logo=flutter" />
   <img alt="Android" src="https://img.shields.io/badge/Android-24%2B-3DDC84?logo=android&logoColor=white" />
+  <img alt="iOS" src="https://img.shields.io/badge/iOS-unsigned%20IPA-000000?logo=apple&logoColor=white" />
+  <img alt="Windows" src="https://img.shields.io/badge/Windows-10%2B-0078D4?logo=windows&logoColor=white" />
+  <img alt="macOS" src="https://img.shields.io/badge/macOS-11%2B-000000?logo=apple&logoColor=white" />
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-GPL--3.0-blue" /></a>
 </p>
 
@@ -40,7 +43,7 @@ JMora 是一个面向禁漫 APP 接口的第三方 Flutter 客户端。它直接
 
 | 模块 | 能力 |
 | --- | --- |
-| 首页 | 推荐专题、最新上架、自适应封面瀑布/网格 |
+| 首页 | 手机端 Dramora 式专题流；Web/桌面端侧栏 + 编辑精选 + 封面瀑布流 |
 | 搜索 | 标题、作者、JM 车号；最新/浏览/喜欢/评分排序；今日/本周/本月/全部时间 |
 | 分类 | 分类入口、子分类、标签、最近更新/人气切换 |
 | 详情 | 封面、作者、标签、作品/角色、统计、相关推荐、章节列表 |
@@ -54,7 +57,7 @@ JMora 是一个面向禁漫 APP 接口的第三方 Flutter 客户端。它直接
 | 每日 | 签到、补签日历、JCoin/EXP 奖励状态 |
 | 通知 | 站内通知列表、未读数入口 |
 | 主题 | 深色/浅色、Dramora 风格圆角与动效 |
-| 构建 | Android / iOS / Web，GitHub Actions 自动发布 |
+| 构建 | Android / iOS / Web / Windows / macOS，GitHub Actions 全端发布 |
 | 运营 | GitHub 远程公告、在线更新检查、本机已读/稍后状态 |
 
 ## 技术栈
@@ -63,11 +66,12 @@ JMora 是一个面向禁漫 APP 接口的第三方 Flutter 客户端。它直接
 | --- | --- |
 | UI | Flutter 3.35 / Material 3 |
 | 状态 | Provider / ChangeNotifier |
-| 网络 | Dio |
-| 存储 | SharedPreferences |
+| 网络 | Dio / 短时内存缓存 / 线路固定 |
+| 存储 | SharedPreferences / 本地阅读进度 |
 | 加密 | AES-256-ECB / MD5（PointyCastle + crypto） |
-| 图片 | `dart:ui` 解码 + Canvas 纵向切片重排 |
-| 视频 | `video_player` + 自定义控制栏 + HLS.js Web 适配 |
+| 图片 | 原生解码切片重排 + Web 浏览器 `<img>` |
+| 视频 | `video_player` / `video_player_win` + HLS.js Web 适配 |
+| 预加载 | 封面暖缓存、详情悬停预取、阅读器相邻页预取 |
 | CI/CD | GitHub Actions / Pages / Release |
 
 ## 架构
@@ -122,7 +126,11 @@ flutter run
 flutter build web --release
 flutter build apk --release
 flutter build ios --release --no-codesign
+flutter build windows --release
+flutter build macos --release
 ```
+
+正式包建议只在 GitHub Actions 构建，避免在低配置服务器上留下 Gradle、Xcode、CMake 和临时产物。`CI` 与 `Release` 会分别使用 Ubuntu、Windows、macOS runner。
 
 代理测试（不要提交真实凭据）：
 
@@ -136,9 +144,9 @@ Web 端采用与 Dramora 相同的浏览器直连模型：API 只发送必要的
 
 仓库已包含：
 
-- [`ci.yml`](.github/workflows/ci.yml)：PR/push 运行格式检查、analyze、test、Android APK 和 Web 构建。
+- [`ci.yml`](.github/workflows/ci.yml)：PR 运行格式检查、analyze、test、Android 和 Web；`main` 或手动运行还会构建 Windows 与 macOS 预览包。
 - [`pages.yml`](.github/workflows/pages.yml)：`main` 自动部署 Flutter Web 到 GitHub Pages。
-- [`release.yml`](.github/workflows/release.yml)：推送 `v*` tag 或手动触发，构建 Android APK、Web zip、可选 unsigned iOS IPA，并自动创建 Release；每个产物都带 SHA-256。
+- [`release.yml`](.github/workflows/release.yml)：推送 `v*` tag 或手动触发，构建 Android APK、Web zip、Windows zip、macOS zip、可选 unsigned iOS IPA，并自动创建 Release；每个产物都带 SHA-256。
 - [`dependency-review.yml`](.github/workflows/dependency-review.yml)：PR 依赖安全审查。
 - [`deploy-relay.yml`](.github/workflows/deploy-relay.yml)：可选部署 Cloudflare Web CORS 中继。
 - [Dependabot](.github/dependabot.yml)、Issue 模板、PR 模板、CODEOWNERS、SECURITY、CONTRIBUTING 和 Code of Conduct。
@@ -151,6 +159,8 @@ Web 端采用与 Dramora 相同的浏览器直连模型：API 只发送必要的
 
 - Android APK
 - Web 静态站 zip
+- Windows x64 zip
+- macOS unsigned app zip
 - 可选 unsigned iOS IPA
 - `SHA256SUMS.txt` 和构建信息文件
 
@@ -169,6 +179,7 @@ Web 端采用与 Dramora 相同的浏览器直连模型：API 只发送必要的
 - 不存在对评论、番赏、支付、购买等所有网页版功能的首版覆盖；首版聚焦阅读主链路。
 - Web 端已处理 API 预检、图床图片和线路重试；若官方线路整体返回 500/Cloudflare 挑战，可使用可选 Worker 中继。
 - iOS 构建需要 macOS/Xcode，仓库的 Actions 生成 unsigned IPA，不包含开发者签名。
+- macOS 构建由 GitHub Actions 生成 unsigned `.app.zip`，首次打开需要在系统设置中确认来源；Windows 产物为免安装 zip，尚未生成 MSIX 安装器。
 - 不提供绕过账号权限、付费内容或地区限制的能力。
 
 ## 目录
@@ -179,8 +190,10 @@ lib/
 └── jm/
     ├── api/       # API、线路、AES、图片切片网络层
     ├── auth/      # 会话、主题、阅读位置与偏好
+    ├── layout/    # 手机 / 桌面断点与响应式网格
     ├── models/    # 接口实体
     ├── pages/     # 首页、搜索、分类、详情、阅读器、书架、通知、我的
+    ├── services/  # 公告、更新、预加载与 Web 中继
     ├── theme/     # Dramora 风格主题
     ├── utils/     # 格式化、代理配置
     └── widgets/   # 封面、卡片、切图阅读器

@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../api/jm_api.dart';
+import '../layout/jm_layout.dart';
 import '../models/jm_movie_models.dart';
+import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
 import '../utils/jm_format.dart';
 import '../widgets/jm_widgets.dart';
@@ -72,6 +76,7 @@ class _JmMoviesPageState extends State<JmMoviesPage> {
         _total = page.total;
         _loading = false;
       });
+      unawaited(_warmImages());
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -79,6 +84,15 @@ class _JmMoviesPageState extends State<JmMoviesPage> {
         _error = error.toString();
       });
     }
+  }
+
+  Future<void> _warmImages() async {
+    if (!mounted) return;
+    await preloadJmImages(
+      context,
+      _items.map((movie) => movie.photo),
+      limit: 12,
+    );
   }
 
   Future<void> _loadMore() async {
@@ -198,13 +212,12 @@ class _JmMoviesPageState extends State<JmMoviesPage> {
                     child: GridView.builder(
                       controller: _scroll,
                       padding: const EdgeInsets.fromLTRB(18, 10, 18, 36),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            crossAxisSpacing: 12,
-                            mainAxisSpacing: 16,
-                            childAspectRatio: 0.72,
-                          ),
+                      gridDelegate: jmComicGridDelegate(
+                        maxCrossAxisExtent: 280,
+                        crossAxisSpacing: 16,
+                        mainAxisSpacing: 18,
+                        childAspectRatio: 0.72,
+                      ),
                       itemCount: _items.length + (_loadingMore ? 2 : 0),
                       itemBuilder: (context, index) {
                         if (index >= _items.length) {

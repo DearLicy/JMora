@@ -57,6 +57,9 @@ class JmApi {
   List<JmRoute> _routes = const [];
   JmAppSettings _settings = JmAppSettings.empty();
   JmUser? user;
+  final Map<String, ({DateTime at, JmComicDetail value})> _albumCache = {};
+  final Map<String, Future<JmComicDetail>> _albumInFlight = {};
+  final Map<String, ({DateTime at, JmReadData value})> _readCache = {};
 
   String get baseUrl => _baseUrl;
   String get imageHost => _imageHost;
@@ -532,23 +535,58 @@ class JmApi {
     return JmSearchResult.fromJson(data, page: page, imageHost: _imageHost);
   }
 
-  Future<JmComicDetail> getAlbum(String id) async {
+  Future<JmComicDetail> getAlbum(String id) {
+    final normalized = id.trim();
+    final cached = _albumCache[normalized];
+    if (cached != null &&
+        DateTime.now().difference(cached.at) < const Duration(minutes: 3)) {
+      return Future.value(cached.value);
+    }
+    final running = _albumInFlight[normalized];
+    if (running != null) return running;
+    late final Future<JmComicDetail> future;
+    future = _requestAlbum(normalized).whenComplete(() {
+      _albumInFlight.remove(normalized);
+    });
+    _albumInFlight[normalized] = future;
+    return future;
+  }
+
+  Future<JmComicDetail> _requestAlbum(String id) async {
     final data = await _request<Map<String, dynamic>>(
       '/album',
       query: {'id': id},
     );
-    return JmComicDetail.fromJson(data, imageHost: _imageHost);
+    final detail = JmComicDetail.fromJson(data, imageHost: _imageHost);
+    _albumCache[id] = (at: DateTime.now(), value: detail);
+    return detail;
+  }
+
+  Future<void> prefetchAlbum(String id) async {
+    if (id.trim().isEmpty) return;
+    try {
+      await getAlbum(id);
+    } catch (_) {
+      // 悬停预取失败时保留正常点击加载路径。
+    }
   }
 
   Future<JmReadData> getRead(String id) async {
+    final normalized = id.trim();
+    final cached = _readCache[normalized];
+    if (cached != null &&
+        DateTime.now().difference(cached.at) < const Duration(minutes: 6)) {
+      return cached.value;
+    }
     final data = await _request<Map<String, dynamic>>(
       '/comic_read',
-      query: {'id': id, 'express': 'off'},
+      query: {'id': normalized, 'express': 'off'},
     );
     final read = JmReadData.fromJson(data);
     if (read.images.isEmpty) {
       throw const JmApiException('当前线路没有返回图片，请切换线路后重试');
     }
+    _readCache[normalized] = (at: DateTime.now(), value: read);
     return read;
   }
 
@@ -623,6 +661,7 @@ class JmApi {
   }
 
   Future<JmFavoriteResult> toggleFavorite(String id) async {
+    _albumCache.remove(id);
     final data = await _request<Map<String, dynamic>>(
       '/favorite',
       form: {'aid': id},
@@ -633,6 +672,7 @@ class JmApi {
   }
 
   Future<bool> toggleLike(String id) async {
+    _albumCache.remove(id);
     final data = await _request<Map<String, dynamic>>(
       '/like',
       form: {'id': id},
@@ -654,6 +694,8 @@ class JmApi {
       throw const JmApiException('登录未返回有效凭证');
     }
     user = loggedInUser;
+    _albumCache.clear();
+    _readCache.clear();
     return loggedInUser;
   }
 
@@ -667,6 +709,8 @@ class JmApi {
       );
     } catch (_) {}
     user = null;
+    _albumCache.clear();
+    _readCache.clear();
   }
 
   Future<void> recordHistory(String albumId) async {

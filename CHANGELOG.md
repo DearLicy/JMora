@@ -2,6 +2,21 @@
 
 All notable changes to JMora are documented here.
 
+## [0.4.0] - 2026-12-05
+
+### Added
+
+- Windows and macOS platform targets, including desktop icons, window sizing, sandbox network access, and Windows `video_player` support.
+- Adaptive navigation: a Dramora-style native bottom bar on phones and a Blogstream/Xiaohongshu-style side rail on web and desktop.
+- Desktop discovery feed with horizontal editorial picks and a responsive masonry comic grid.
+- Cover, detail, and adjacent manga-page prefetching; album and chapter responses use short-lived memory caches.
+
+### Changed
+
+- Comic, search, category, library, movie, and related grids now adapt from two columns on phones to multi-column desktop layouts.
+- Page transitions, press feedback, hover states, and scroll physics are tuned for each form factor.
+- Release packaging now targets Web, Android, Windows, macOS, and iOS from GitHub Actions.
+
 ## [0.3.0] - 2026-12-04
 
 ### Changed
