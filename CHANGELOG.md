@@ -2,6 +2,28 @@
 
 All notable changes to JMora are documented here.
 
+## [0.7.1] - 2026-12-04
+
+### Added
+
+- 详情页右上角“更多”现在提供复制漫画链接、浏览器打开、官方下载信息和评论入口。
+- 番赏详情中的相关活动卡片可以直接切换当前活动并重新读取详情。
+- 登录态个人中心 Widget 回归测试，覆盖用户名、UID、等级/JCoin、签到状态、未读指标和服务入口。
+- 详情页更多菜单 Widget 回归测试。
+
+### Changed
+
+- `JmAppController` 创建时立即恢复缓存用户和本地阅读历史，不再等到网络启动阶段完成。
+- 设置、通知、线路、详情评论、影片详情、每日签到、阅读器和视频播放器统一使用 `JmPressable` 的透明度按压与语义标签。
+- 页面层已移除旧 `InkWell` 交互，保留原生手势仅用于阅读器翻页和视频点击层。
+
+### Verified
+
+- `dart format --output=none --set-exit-if-changed lib test` 通过。
+- `flutter analyze --no-pub` 通过。
+- 登录态个人中心 390×844 实图检查通过。
+- 相关 Widget 测试全部通过。
+
 ## [0.7.0] - 2026-12-04
 
 ### Changed

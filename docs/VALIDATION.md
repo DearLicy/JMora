@@ -208,3 +208,18 @@ flutter test --no-pub                                     -> 全部通过
 - 搜索：关键词/最新分段 → 排序与时间筛选 → 随机推荐、最近搜索与热门标签。
 
 临时截图只写入 `/tmp`，检查完成后删除；正式 Web/Android/iOS/Windows/macOS 结果由 GitHub Actions 重新生成。
+
+## 0.7.1 交互补全与稳定性
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 全部通过
+```
+
+- 登录态个人中心在 390×844 实图检查通过：用户名、PLUS、UID、等级/JCoin、今日已签、收藏/最近阅读/未读指标和未读角标均正常。
+- 详情页“更多”菜单可打开并显示复制链接、浏览器打开、官方下载和评论入口。
+- 番赏相关活动卡片可切换活动详情，不再存在空回调。
+- 页面层旧 `InkWell` 已替换为统一按压组件；阅读器翻页和视频点击层保留必要原生手势。
+- 缓存用户和本地阅读历史在控制器创建阶段恢复，登录态页面不再等待网络启动完成。
+- 临时截图检查后已删除，工作区保持干净。

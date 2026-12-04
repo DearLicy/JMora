@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../theme/jm_theme.dart';
 import '../services/jm_web_relay.dart';
 import '../widgets/jm_browser_image.dart';
+import '../widgets/jm_pressable.dart';
 import '../widgets/jm_video_controller.dart';
 
 class JmVideoPlayerPage extends StatefulWidget {
@@ -450,9 +451,10 @@ class _BigPlayButton extends StatelessWidget {
     return Material(
       color: Colors.black.withValues(alpha: 0.38),
       shape: const CircleBorder(),
-      child: InkWell(
+      child: JmPressable(
         onTap: onTap,
-        customBorder: const CircleBorder(),
+        borderRadius: BorderRadius.circular(999),
+        semanticLabel: playing ? '暂停' : '播放',
         child: Padding(
           padding: const EdgeInsets.all(13),
           child: Icon(

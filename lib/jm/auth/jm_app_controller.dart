@@ -9,7 +9,10 @@ import '../auth/jm_preferences_controller.dart';
 import '../models/jm_models.dart';
 
 class JmAppController extends ChangeNotifier {
-  JmAppController(this.preferences, this.api);
+  JmAppController(this.preferences, this.api) {
+    _restoreUser();
+    _restoreReadingHistory();
+  }
 
   final SharedPreferences preferences;
   final JmApi api;
@@ -45,8 +48,6 @@ class JmAppController extends ChangeNotifier {
     _bootError = null;
     notifyListeners();
     try {
-      _restoreUser();
-      _restoreReadingHistory();
       final storedHost = preferences.getString(_hostKey);
       final webStoredHost = kIsWeb && !JmApi.isWebCorsHost(storedHost)
           ? null

@@ -9,6 +9,7 @@ import 'package:jmora/jm/auth/jm_preferences_controller.dart';
 import 'package:jmora/jm/models/jm_models.dart';
 import 'package:jmora/jm/models/jm_movie_models.dart';
 import 'package:jmora/jm/pages/category_page.dart';
+import 'package:jmora/jm/pages/detail_page.dart';
 import 'package:jmora/jm/pages/home_page.dart';
 import 'package:jmora/jm/pages/movies_page.dart';
 import 'package:jmora/jm/pages/search_page.dart';
@@ -29,6 +30,30 @@ const _comic = JmComicSummary(
 );
 
 class _FakeJmApi extends JmApi {
+  @override
+  Future<JmComicDetail> getAlbum(String id) async => const JmComicDetail(
+    id: '350234',
+    name: '周日傍晚的约定',
+    description: '测试简介',
+    coverUrl: '',
+    authors: ['测试作者'],
+    tags: ['校园', '恋爱'],
+    works: [],
+    actors: [],
+    series: [],
+    related: [],
+    seriesId: '',
+    totalPhotos: 20,
+    totalViews: 1200,
+    likes: 320,
+    commentCount: 8,
+    addTime: 1764892800,
+    isFavorite: false,
+    liked: false,
+    price: '',
+    purchased: '',
+  );
+
   @override
   Future<List<JmPromoteSection>> getPromote() async => const [
     JmPromoteSection(
@@ -176,6 +201,24 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('最近上新'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('detail more menu exposes real secondary actions', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(await _app(const JmDetailPage(id: '350234')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('周日傍晚的约定'), findsWidgets);
+    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.pumpAndSettle();
+
+    expect(find.text('复制漫画链接'), findsOneWidget);
+    expect(find.text('在浏览器打开'), findsOneWidget);
+    expect(find.text('查看官方下载'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

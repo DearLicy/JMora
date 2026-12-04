@@ -348,19 +348,21 @@ class _BonusDetailSheet extends StatefulWidget {
 
 class _BonusDetailSheetState extends State<_BonusDetailSheet> {
   JmBonusDetail? _detail;
+  late JmBonus _bonus;
   bool _loading = true;
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    _bonus = widget.bonus;
     _load();
   }
 
   Future<void> _load() async {
     try {
       final detail = await context.read<JmAppController>().api.getBonus(
-        widget.bonus.id,
+        _bonus.id,
       );
       if (!mounted) return;
       setState(() {
@@ -376,6 +378,17 @@ class _BonusDetailSheetState extends State<_BonusDetailSheet> {
     }
   }
 
+  Future<void> _selectBonus(JmBonus bonus) async {
+    if (bonus.id == _bonus.id) return;
+    setState(() {
+      _bonus = bonus;
+      _detail = null;
+      _loading = true;
+      _error = null;
+    });
+    await _load();
+  }
+
   Future<void> _openOfficial() async {
     final uri = Uri.tryParse(widget.bonus.href);
     if (uri == null || uri.scheme != 'https') return;
@@ -386,7 +399,7 @@ class _BonusDetailSheetState extends State<_BonusDetailSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
-    final bonus = _detail?.item ?? widget.bonus;
+    final bonus = _detail?.item ?? _bonus;
     return FractionallySizedBox(
       heightFactor: 0.9,
       child: ListView(
@@ -489,7 +502,10 @@ class _BonusDetailSheetState extends State<_BonusDetailSheet> {
                     final item = _detail!.related[index];
                     return SizedBox(
                       width: 150,
-                      child: _BonusCard(bonus: item, onTap: () {}),
+                      child: _BonusCard(
+                        bonus: item,
+                        onTap: () => _selectBonus(item),
+                      ),
                     );
                   },
                 ),

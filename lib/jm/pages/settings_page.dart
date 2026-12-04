@@ -10,6 +10,7 @@ import '../auth/jm_preferences_controller.dart';
 import '../layout/jm_layout.dart';
 import '../services/jm_update_service.dart';
 import '../theme/jm_theme.dart';
+import '../widgets/jm_pressable.dart';
 import '../widgets/jm_ui.dart';
 import '../widgets/jm_widgets.dart';
 import 'announcements_page.dart';
@@ -638,8 +639,10 @@ class _SettingsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
+    return JmPressable(
       onTap: onTap,
+      semanticLabel: title,
+      pressedOpacity: 0.78,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
         child: Row(

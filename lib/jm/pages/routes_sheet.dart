@@ -5,6 +5,7 @@ import '../auth/jm_app_controller.dart';
 import '../models/jm_models.dart';
 import '../theme/jm_theme.dart';
 import '../utils/jm_format.dart';
+import '../widgets/jm_pressable.dart';
 import '../widgets/jm_widgets.dart';
 
 Future<void> showJmRoutesSheet(BuildContext context) {
@@ -210,9 +211,10 @@ class _RouteTile extends StatelessWidget {
           ? JmColors.accent.withValues(alpha: 0.09)
           : theme.colorScheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(17),
-      child: InkWell(
+      child: JmPressable(
         borderRadius: BorderRadius.circular(17),
         onTap: onTap,
+        semanticLabel: route.name,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
           child: Row(

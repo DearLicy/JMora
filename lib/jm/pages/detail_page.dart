@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -12,6 +13,8 @@ import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
 import '../utils/jm_format.dart';
 import '../widgets/jm_browser_image.dart';
+import '../widgets/jm_pressable.dart';
+import '../widgets/jm_ui.dart';
 import '../widgets/jm_widgets.dart';
 import 'community_pages.dart';
 import 'login_sheet.dart';
@@ -271,7 +274,11 @@ class _JmDetailPageState extends State<JmDetailPage> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: CustomScrollView(
         slivers: [
-          _HeroSliver(detail: detail, heroTag: widget.heroTag),
+          _HeroSliver(
+            detail: detail,
+            heroTag: widget.heroTag,
+            onMore: () => _showMore(detail),
+          ),
           SliverToBoxAdapter(child: _MetaBlock(detail: detail)),
           SliverToBoxAdapter(
             child: _ActionBlock(
@@ -363,12 +370,77 @@ class _JmDetailPageState extends State<JmDetailPage> {
     final url = Uri.tryParse('https://$host/album/${detail.id}/');
     if (url != null) await launchUrl(url, mode: LaunchMode.externalApplication);
   }
+
+  Future<void> _showMore(JmComicDetail detail) async {
+    final host = context.read<JmAppController>().api.mainWebHost;
+    final url = 'https://$host/album/${detail.id}/';
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: JmPanel(
+            padding: EdgeInsets.zero,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                JmListRow(
+                  icon: Icons.link_rounded,
+                  title: '复制漫画链接',
+                  subtitle: url,
+                  onTap: () async {
+                    await Clipboard.setData(ClipboardData(text: url));
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                    if (mounted) showJmMessage(context, '链接已复制');
+                  },
+                ),
+                const JmDivider(),
+                JmListRow(
+                  icon: Icons.open_in_new_rounded,
+                  title: '在浏览器打开',
+                  subtitle: '使用默认浏览器访问网页版',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    unawaited(_openWeb(detail));
+                  },
+                ),
+                const JmDivider(),
+                JmListRow(
+                  icon: Icons.download_outlined,
+                  title: '查看官方下载',
+                  subtitle: '读取作品页提供的官方下载信息',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    unawaited(_openDownload(detail));
+                  },
+                ),
+                const JmDivider(),
+                JmListRow(
+                  icon: Icons.chat_bubble_outline_rounded,
+                  title: detail.commentCount > 0
+                      ? '查看 ${detail.commentCount} 条评论'
+                      : '打开评论与讨论',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    unawaited(_openComments(detail));
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _HeroSliver extends StatelessWidget {
-  const _HeroSliver({required this.detail, this.heroTag});
+  const _HeroSliver({required this.detail, required this.onMore, this.heroTag});
 
   final JmComicDetail detail;
+  final VoidCallback onMore;
   final Object? heroTag;
 
   @override
@@ -388,7 +460,10 @@ class _HeroSliver extends StatelessWidget {
       actions: [
         Padding(
           padding: const EdgeInsets.all(7),
-          child: _RoundIconButton(icon: Icons.more_horiz_rounded, onTap: () {}),
+          child: _RoundIconButton(
+            icon: Icons.more_horiz_rounded,
+            onTap: onMore,
+          ),
         ),
       ],
       flexibleSpace: LayoutBuilder(
@@ -681,7 +756,7 @@ class _CommentsEntry extends StatelessWidget {
       child: Material(
         color: theme.colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(16),
-        child: InkWell(
+        child: JmPressable(
           onTap: onTap,
           borderRadius: BorderRadius.circular(16),
           child: Padding(
@@ -743,7 +818,7 @@ class _SquareAction extends StatelessWidget {
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(16),
-      child: InkWell(
+      child: JmPressable(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: SizedBox(

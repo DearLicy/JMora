@@ -5,6 +5,7 @@ import '../models/jm_announcement.dart';
 import '../services/jm_announcement_service.dart';
 import '../theme/jm_theme.dart';
 import 'announcement_sheet.dart';
+import '../widgets/jm_pressable.dart';
 import '../widgets/jm_refresh_indicator.dart';
 
 class JmAnnouncementsPage extends StatefulWidget {
@@ -132,9 +133,10 @@ class _AnnouncementCard extends StatelessWidget {
     return Material(
       color: color.surfaceContainerLow,
       borderRadius: BorderRadius.circular(20),
-      child: InkWell(
+      child: JmPressable(
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
+        semanticLabel: item.title,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(17, 16, 15, 15),
           child: Column(

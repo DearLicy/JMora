@@ -10,6 +10,7 @@ import '../auth/jm_preferences_controller.dart';
 import '../models/jm_models.dart';
 import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
+import '../widgets/jm_pressable.dart';
 import '../widgets/jm_scrambled_image.dart';
 
 class JmReaderPage extends StatefulWidget {
@@ -818,9 +819,10 @@ class _ReaderTool extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return JmPressable(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
+      semanticLabel: label,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         decoration: BoxDecoration(

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../auth/jm_app_controller.dart';
 import '../models/jm_models.dart';
 import '../theme/jm_theme.dart';
+import '../widgets/jm_pressable.dart';
 import '../widgets/jm_widgets.dart';
 import 'login_sheet.dart';
 
@@ -345,9 +346,10 @@ class _DailyCalendar extends StatelessWidget {
           background = theme.colorScheme.surfaceContainerLow;
           foreground = muted;
         }
-        return InkWell(
+        return JmPressable(
           borderRadius: BorderRadius.circular(13),
           onTap: canMakeup ? () => onCellTap(cell) : null,
+          semanticLabel: '${cell.day} 日${cell.signed ? '已签到' : '补签'}',
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160),
             decoration: BoxDecoration(

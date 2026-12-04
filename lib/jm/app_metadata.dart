@@ -1,16 +1,16 @@
 abstract final class JmAppMetadata {
-  static const String version = '0.7.0';
-  static const String build = '8';
+  static const String version = '0.7.1';
+  static const String build = '9';
   static const String versionLabel = 'v$version ($build)';
-  static const String releaseTitle = '前端整体重构版';
+  static const String releaseTitle = '交互补全与稳定性优化版';
   static const List<String> releaseNotes = [
-    '全站切换为 JMora 2.0 设计系统：暖灰纸面、近黑主操作、JM 红状态色和统一圆角层级。',
-    '“我的”重构为账号、我的内容、常用服务与发现三层；桌面端改为账号/服务与内容库双栏。',
-    '首页升级品牌头部、组合快捷区、继续阅读、精选横滑与最近上新网格。',
-    '分类、影片、搜索统一使用页面头、分段胶囊、中性面板和自适应网格。',
-    '手机底栏改为悬浮四入口胶囊，桌面使用图标侧栏，Tab 切换交叉淡入不闪屏。',
-    '修复底栏高度占满屏幕导致页面主体的布局问题，并新增长效回归测试。',
-    '设置与通知页统一到新页面头、分组面板和深色独立 surface 层级。',
+    '详情页“更多”菜单补全复制链接、浏览器打开、官方下载和评论入口。',
+    '番赏详情中的相关活动卡片现在可直接切换活动，不再是无响应占位。',
+    '缓存用户会在控制器创建时恢复，登录态个人中心更早进入稳定状态。',
+    '设置、通知、线路、评论、影片、阅读器和播放器统一原生按压反馈与语义标签。',
+    '新增登录态个人中心、详情更多菜单和相关页面 Widget 回归测试。',
+    '修复 Web 手机 viewport、底栏高度和按钮 CJK fallback 等稳定性问题。',
+    '版本提升到 0.7.1+9，仍由 GitHub Actions 构建五端产物。',
   ];
   static const String githubOwner = 'DearLicy';
   static const String githubRepo = 'JMora';

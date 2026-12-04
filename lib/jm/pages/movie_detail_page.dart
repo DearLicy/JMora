@@ -6,6 +6,7 @@ import '../api/jm_api.dart';
 import '../models/jm_movie_models.dart';
 import '../theme/jm_theme.dart';
 import '../utils/jm_format.dart';
+import '../widgets/jm_pressable.dart';
 import '../widgets/jm_widgets.dart';
 import 'detail_page.dart';
 import 'video_player_page.dart';
@@ -284,7 +285,7 @@ class _JmMovieDetailPageState extends State<JmMovieDetailPage> {
                                 final comic = detail.originalManga[index];
                                 return SizedBox(
                                   width: 112,
-                                  child: InkWell(
+                                  child: JmPressable(
                                     onTap: () => Navigator.of(context).push(
                                       MaterialPageRoute<void>(
                                         builder: (_) => JmDetailPage(
@@ -294,6 +295,7 @@ class _JmMovieDetailPageState extends State<JmMovieDetailPage> {
                                       ),
                                     ),
                                     borderRadius: BorderRadius.circular(13),
+                                    semanticLabel: comic.name,
                                     child: Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
@@ -352,9 +354,10 @@ class _RelatedMovieCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return JmPressable(
       onTap: onTap,
       borderRadius: BorderRadius.circular(13),
+      semanticLabel: movie.title,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
