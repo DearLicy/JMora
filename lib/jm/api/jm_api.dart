@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../models/jm_extended_models.dart';
 import '../models/jm_models.dart';
 import '../models/jm_movie_models.dart';
 import '../services/jm_web_relay.dart';
@@ -53,6 +54,7 @@ class JmApi {
   String _baseUrl = '';
   String _imageHost = '';
   String _mainWebHost = '18comic.vip';
+  String language = 'TW';
   String selectedImageSource = '1';
   List<JmRoute> _routes = const [];
   JmAppSettings _settings = JmAppSettings.empty();
@@ -330,7 +332,7 @@ class JmApi {
       if (!tried.add(host)) continue;
       for (var attempt = 0; attempt < 2; attempt++) {
         final ts = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-        final params = <String, dynamic>{'lang': 'TW', ...?query, 't': ts};
+        final params = <String, dynamic>{'lang': language, ...?query, 't': ts};
         final options = Options(
           headers: _headers(timestamp: ts),
           responseType: ResponseType.json,
@@ -796,6 +798,263 @@ class JmApi {
       throw const JmApiException('影片信息为空');
     }
     return detail;
+  }
+
+  Future<List<String>> getHotTags() async {
+    final data = await _request<Map<String, dynamic>>('/hot_tags');
+    return jmList(data['items'] ?? data['value'])
+        .map((item) => jmText(item).trim())
+        .where((item) => item.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  Future<List<JmComicSummary>> getRandomRecommend() async {
+    final data = await _request<Map<String, dynamic>>('/random_recommend');
+    return jmList(data['items'] ?? data['list'] ?? data['value'])
+        .map(
+          (item) => JmComicSummary.fromJson(jmMap(item), imageHost: _imageHost),
+        )
+        .where((item) => item.id.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  Future<JmWeeklyCatalog> getWeeklyCatalog() async {
+    final data = await _request<Map<String, dynamic>>('/week');
+    return JmWeeklyCatalog.fromJson(data);
+  }
+
+  Future<JmPagedComics> getWeeklyComics({
+    required String categoryId,
+    required String type,
+    int page = 1,
+  }) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/week/filter',
+      query: {'page': page, 'category': categoryId, 'type': type},
+    );
+    final raw = jmList(data['list'] ?? data['items'] ?? data['value']);
+    return JmPagedComics(
+      items: raw
+          .map(
+            (item) =>
+                JmComicSummary.fromJson(jmMap(item), imageHost: _imageHost),
+          )
+          .where((item) => item.id.isNotEmpty)
+          .toList(growable: false),
+      total: jmInt(data['total'], raw.length),
+      page: page,
+    );
+  }
+
+  Future<JmBlogPage> getBlogs({int page = 1}) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/blogs',
+      query: {'page': page},
+    );
+    final raw = jmList(data['list'] ?? data['items'] ?? data['value']);
+    return JmBlogPage(
+      items: raw
+          .map((item) => JmBlog.fromJson(jmMap(item), imageHost: _imageHost))
+          .where((item) => item.id.isNotEmpty)
+          .toList(growable: false),
+      total: jmInt(data['count'] ?? data['total'], raw.length),
+      page: page,
+    );
+  }
+
+  Future<JmBlog> getBlog(String id) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/blog',
+      query: {'id': id},
+    );
+    final info = jmMap(data['info']).isEmpty ? data : jmMap(data['info']);
+    final blog = JmBlog.fromJson(info, imageHost: _imageHost);
+    if (blog.id.isEmpty) throw const JmApiException('专栏内容为空');
+    return blog;
+  }
+
+  Future<JmForumPage> getForum({
+    int page = 1,
+    String mode = '',
+    String comicId = '',
+    String novelId = '',
+  }) async {
+    final query = <String, dynamic>{'page': page};
+    if (mode.isNotEmpty) query['mode'] = mode;
+    if (comicId.isNotEmpty) query['aid'] = comicId;
+    if (novelId.isNotEmpty) query['nid'] = novelId;
+    final data = await _request<Map<String, dynamic>>('/forum', query: query);
+    final raw = jmList(data['list'] ?? data['items'] ?? data['value']);
+    return JmForumPage(
+      items: raw
+          .map(
+            (item) => JmForumPost.fromJson(jmMap(item), imageHost: _imageHost),
+          )
+          .where((item) => item.id.isNotEmpty || item.plainContent.isNotEmpty)
+          .toList(growable: false),
+      total: jmInt(data['total'], raw.length),
+      page: page,
+    );
+  }
+
+  Future<JmGameCatalog> getGames({
+    int page = 1,
+    String category = '',
+    String gameType = '',
+    String query = '',
+  }) async {
+    final params = <String, dynamic>{'page': page};
+    if (category.isNotEmpty) params['category'] = category;
+    if (gameType.isNotEmpty) params['game_type'] = gameType;
+    if (query.trim().isNotEmpty) params['search'] = query.trim();
+    final data = await _request<Map<String, dynamic>>(
+      '/allgames',
+      query: params,
+    );
+    return JmGameCatalog.fromJson(data, page: page, imageHost: _imageHost);
+  }
+
+  Future<JmGame> getGame(String id) async {
+    final data = await _request<Map<String, dynamic>>('/game/$id');
+    final info = jmMap(data['info']).isEmpty ? data : jmMap(data['info']);
+    final game = JmGame.fromJson(info, imageHost: _imageHost);
+    if (game.id.isEmpty) throw const JmApiException('游戏信息为空');
+    return game;
+  }
+
+  Future<JmNovelPage> getNovels({
+    int page = 1,
+    String filter = '',
+    String query = '',
+  }) async {
+    final params = <String, dynamic>{'page': page};
+    if (filter.trim().isNotEmpty) params['filter'] = filter.trim();
+    if (query.trim().isNotEmpty) params['search_query'] = query.trim();
+    final data = await _request<Map<String, dynamic>>('/novels', query: params);
+    final raw = jmList(data['list'] ?? data['items'] ?? data['value']);
+    return JmNovelPage(
+      items: raw
+          .map(
+            (item) =>
+                JmNovelSummary.fromJson(jmMap(item), imageHost: _imageHost),
+          )
+          .where((item) => item.id.isNotEmpty)
+          .toList(growable: false),
+      total: jmInt(data['total'], raw.length),
+      page: page,
+    );
+  }
+
+  Future<JmNovelDetail> getNovel(String id) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/novel',
+      query: {'nid': id},
+    );
+    final novel = JmNovelDetail.fromJson(data, imageHost: _imageHost);
+    if (novel.id.isEmpty) throw const JmApiException('小说信息为空');
+    return novel;
+  }
+
+  Future<JmNovelPage> searchNovels(String query, {int page = 1}) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/search_novels',
+      query: {'search_query': query.trim(), 'page': page},
+    );
+    final raw = jmList(data['list'] ?? data['items'] ?? data['value']);
+    return JmNovelPage(
+      items: raw
+          .map(
+            (item) =>
+                JmNovelSummary.fromJson(jmMap(item), imageHost: _imageHost),
+          )
+          .where((item) => item.id.isNotEmpty)
+          .toList(growable: false),
+      total: jmInt(data['total'], raw.length),
+      page: page,
+    );
+  }
+
+  Future<JmNovelChapterContent> getNovelChapter({
+    required String novelId,
+    required String chapterId,
+  }) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/novelchapters',
+      query: {'nid': novelId, 'ncid': chapterId},
+    );
+    final content = JmNovelChapterContent.fromJson(data);
+    if (content.id.isEmpty && content.plainText.isEmpty) {
+      throw const JmApiException('小说章节为空');
+    }
+    return content;
+  }
+
+  Future<JmBonusPage> getBonuses({int page = 1}) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/bonus',
+      query: {'page': page},
+    );
+    final raw = jmList(data['list'] ?? data['items'] ?? data['value']);
+    return JmBonusPage(
+      items: raw
+          .map((item) => JmBonus.fromJson(jmMap(item), imageHost: _imageHost))
+          .where((item) => item.id.isNotEmpty)
+          .toList(growable: false),
+      total: jmInt(data['total'], raw.length),
+      page: jmInt(data['page'], page),
+    );
+  }
+
+  Future<JmBonusDetail> getBonus(String id) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/bonus_detail',
+      query: {'id': id},
+    );
+    return JmBonusDetail.fromJson(data, imageHost: _imageHost);
+  }
+
+  Future<List<JmFavoriteFolder>> getFavoriteFolders() async {
+    final data = await _request<Map<String, dynamic>>(
+      '/favorite',
+      query: {'page': 1, 'folder_id': '0', 'o': 'mr'},
+    );
+    return jmList(data['folder_list'] ?? data['folders'])
+        .map((item) => JmFavoriteFolder.fromJson(jmMap(item)))
+        .where((item) => item.name.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  Future<JmTaskPage> getTasks() async {
+    final data = await _request<Map<String, dynamic>>('/tasks');
+    return JmTaskPage.fromJson(data);
+  }
+
+  Future<JmDownloadInfo> getAlbumDownload(String id) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/album_download_2',
+      query: {'id': id},
+      allowRouteFallback: false,
+    );
+    return JmDownloadInfo.fromJson(data);
+  }
+
+  Future<String> postComment({
+    required String content,
+    String albumId = '',
+    String novelId = '',
+    String replyTo = '',
+  }) async {
+    final form = <String, dynamic>{'comment': content.trim()};
+    if (albumId.isNotEmpty) form['aid'] = albumId;
+    if (novelId.isNotEmpty) form['nid'] = novelId;
+    if (replyTo.isNotEmpty) form['comment_id'] = replyTo;
+    final data = await _request<Map<String, dynamic>>(
+      '/comment',
+      form: form,
+      post: true,
+      allowRouteFallback: false,
+    );
+    return jmText(data['msg'] ?? data['message'] ?? data['value'], '评论已发送');
   }
 
   String coverFor(String id) => jmCoverUrl(_imageHost, id);

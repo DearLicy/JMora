@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_metadata.dart';
+import '../auth/jm_preferences_controller.dart';
 import '../layout/jm_layout.dart';
 import '../services/jm_announcement_service.dart';
 import '../services/jm_update_service.dart';
@@ -78,17 +78,19 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
     try {
       await Future<void>.delayed(const Duration(milliseconds: 450));
       if (!mounted) return;
+      final preferences = context.read<JmPreferencesController>();
       await _refreshAnnouncements(force: true);
       if (!mounted) return;
-      await _maybeCheckUpdate();
+      if (preferences.autoCheckUpdate) await _maybeCheckUpdate();
     } finally {
       _startupChecksRunning = false;
       if (mounted) {
         final pending = _pendingAnnouncementId;
-        if (pending != null) {
+        final preferences = context.read<JmPreferencesController>();
+        if (pending != null && preferences.announcementPopup) {
           _pendingAnnouncementId = null;
           unawaited(_maybeShowAnnouncement(requestedId: pending));
-        } else {
+        } else if (preferences.announcementPopup) {
           unawaited(_maybeShowAnnouncement());
         }
       }
@@ -97,6 +99,7 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
 
   Future<void> _refreshAnnouncementsOnResume() async {
     if (!mounted) return;
+    if (!context.read<JmPreferencesController>().announcementPopup) return;
     await context.read<JmAnnouncementController>().refreshIfStale();
     if (mounted) await _maybeShowAnnouncement();
   }
@@ -115,6 +118,7 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
       if (requestedId != null) _pendingAnnouncementId = requestedId;
       return;
     }
+    if (!context.read<JmPreferencesController>().announcementPopup) return;
     final controller = context.read<JmAnnouncementController>();
     await controller.bootstrap();
     final announcement = requestedId == null
@@ -140,6 +144,7 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
   }
 
   Future<void> _maybeCheckUpdate() async {
+    if (!context.read<JmPreferencesController>().autoCheckUpdate) return;
     final prefs = await SharedPreferences.getInstance();
     final checkedAt = DateTime.tryParse(
       prefs.getString(_updateCheckedKey) ?? '',
@@ -192,7 +197,6 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
 
   void _selectTab(int value) {
     if (value == _index) return;
-    HapticFeedback.selectionClick();
     setState(() => _index = value);
   }
 }
@@ -231,67 +235,100 @@ class _AppBottomBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
+        minimum: const EdgeInsets.only(bottom: 4),
         child: SizedBox(
-          height: 62,
-          child: Row(
-            children: List.generate(items.length, (itemIndex) {
-              final selected = itemIndex == index;
-              final item = items[itemIndex];
-              return Expanded(
-                child: Semantics(
-                  selected: selected,
-                  button: true,
-                  label: item.$3,
-                  child: JmPressable(
-                    onTap: () => onSelected(itemIndex),
-                    child: Center(
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeOutCubic,
-                        padding: const EdgeInsets.fromLTRB(10, 5, 10, 6),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? JmColors.accent.withValues(
-                                  alpha: dark ? 0.16 : 0.1,
-                                )
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(17),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 170),
-                              child: Icon(
-                                selected ? item.$2 : item.$1,
-                                key: ValueKey(selected),
-                                size: 22,
-                                color: selected ? JmColors.accent : muted,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            AnimatedDefaultTextStyle(
-                              duration: const Duration(milliseconds: 180),
-                              style: TextStyle(
-                                fontSize: 10,
-                                height: 1,
-                                fontWeight: selected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
+          height: 72,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+            child: Row(
+              children: List.generate(items.length, (itemIndex) {
+                final selected = itemIndex == index;
+                final item = items[itemIndex];
+                return Expanded(
+                  child: Semantics(
+                    selected: selected,
+                    button: true,
+                    label: item.$3,
+                    child: JmPressable(
+                      onTap: () => onSelected(itemIndex),
+                      borderRadius: BorderRadius.circular(18),
+                      haptic: true,
+                      child: Center(
+                        child: AnimatedScale(
+                          scale: selected ? 1 : 0.96,
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOutCubic,
+                            height: 56,
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? JmColors.accent.withValues(
+                                      alpha: dark ? 0.17 : 0.105,
+                                    )
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
                                 color: selected
-                                    ? theme.colorScheme.onSurface
-                                    : muted,
+                                    ? JmColors.accent.withValues(alpha: 0.12)
+                                    : Colors.transparent,
                               ),
-                              child: Text(item.$3),
                             ),
-                          ],
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 180),
+                                  switchInCurve: Curves.easeOutCubic,
+                                  switchOutCurve: Curves.easeInCubic,
+                                  transitionBuilder: (child, animation) =>
+                                      FadeTransition(
+                                        opacity: animation,
+                                        child: ScaleTransition(
+                                          scale: Tween<double>(
+                                            begin: 0.9,
+                                            end: 1,
+                                          ).animate(animation),
+                                          child: child,
+                                        ),
+                                      ),
+                                  child: Icon(
+                                    selected ? item.$2 : item.$1,
+                                    key: ValueKey(selected),
+                                    size: 22,
+                                    color: selected ? JmColors.accent : muted,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                AnimatedDefaultTextStyle(
+                                  duration: const Duration(milliseconds: 180),
+                                  curve: Curves.easeOutCubic,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    height: 1,
+                                    letterSpacing: -0.1,
+                                    fontWeight: selected
+                                        ? FontWeight.w800
+                                        : FontWeight.w500,
+                                    color: selected
+                                        ? theme.colorScheme.onSurface
+                                        : muted,
+                                  ),
+                                  child: Text(item.$3),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              );
-            }),
+                );
+              }),
+            ),
           ),
         ),
       ),

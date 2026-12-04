@@ -1,0 +1,477 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../auth/jm_app_controller.dart';
+import '../layout/jm_layout.dart';
+import '../models/jm_extended_models.dart';
+import '../theme/jm_theme.dart';
+import '../widgets/jm_pressable.dart';
+import '../widgets/jm_widgets.dart';
+import 'login_sheet.dart';
+
+class JmForumPage extends StatefulWidget {
+  const JmForumPage({super.key});
+
+  @override
+  State<JmForumPage> createState() => _JmForumPageState();
+}
+
+class _JmForumPageState extends State<JmForumPage> {
+  final _scroll = ScrollController();
+  List<JmForumPost> _items = const [];
+  int _page = 0;
+  int _total = 0;
+  bool _loading = true;
+  bool _loadingMore = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+    _load(reset: true);
+  }
+
+  @override
+  void dispose() {
+    _scroll
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 520) {
+      unawaited(_load());
+    }
+  }
+
+  Future<void> _load({bool reset = false}) async {
+    if (_loadingMore) return;
+    final next = reset ? 1 : _page + 1;
+    if (!reset && _total > 0 && _items.length >= _total) return;
+    setState(() {
+      if (reset) {
+        _loading = true;
+        _error = null;
+      } else {
+        _loadingMore = true;
+      }
+    });
+    try {
+      final result = await context.read<JmAppController>().api.getForum(
+        page: next,
+      );
+      if (!mounted) return;
+      setState(() {
+        _items = reset
+            ? result.items
+            : [
+                ..._items,
+                ...result.items.where(
+                  (item) => !_items.any((old) => old.id == item.id),
+                ),
+              ];
+        _page = next;
+        _total = result.total;
+        _loading = false;
+        _loadingMore = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadingMore = false;
+        _error = error.toString();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('JM 讨论区'),
+            Text(
+              '作品讨论、情报与站内话题',
+              style: TextStyle(color: muted, fontSize: 10.5),
+            ),
+          ],
+        ),
+      ),
+      body: SafeArea(
+        top: false,
+        child: JmContentFrame(
+          maxWidth: 980,
+          child: _loading
+              ? const JmLoading(label: '正在读取讨论区')
+              : _error != null && _items.isEmpty
+              ? JmErrorState(
+                  message: _error!,
+                  onRetry: () => _load(reset: true),
+                )
+              : _items.isEmpty
+              ? const JmEmptyState(title: '讨论区暂时没有内容')
+              : RefreshIndicator(
+                  color: JmColors.accent,
+                  onRefresh: () => _load(reset: true),
+                  child: ListView.separated(
+                    controller: _scroll,
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 44),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    itemCount: _items.length + (_loadingMore ? 1 : 0),
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      if (index >= _items.length) {
+                        return const Padding(
+                          padding: EdgeInsets.all(18),
+                          child: Center(child: CircularProgressIndicator()),
+                        );
+                      }
+                      return _ForumCard(post: _items[index]);
+                    },
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ForumCard extends StatefulWidget {
+  const _ForumCard({required this.post});
+
+  final JmForumPost post;
+
+  @override
+  State<_ForumCard> createState() => _ForumCardState();
+}
+
+class _ForumCardState extends State<_ForumCard> {
+  bool _revealed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.46);
+    final post = widget.post;
+    final hidden = post.spoiler && !_revealed;
+    return Material(
+      color: theme.colorScheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(18),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: JmColors.accent.withValues(alpha: 0.12),
+                  child: const Icon(
+                    Icons.person_rounded,
+                    size: 18,
+                    color: JmColors.accent,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        post.author,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      if (post.levelName.isNotEmpty)
+                        Text(
+                          post.levelName,
+                          style: TextStyle(color: muted, fontSize: 9.5),
+                        ),
+                    ],
+                  ),
+                ),
+                if (post.spoiler)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: JmColors.gold.withValues(alpha: 0.13),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: const Text(
+                      '剧透',
+                      style: TextStyle(
+                        color: JmColors.gold,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                const SizedBox(width: 8),
+                Text(post.date, style: TextStyle(color: muted, fontSize: 9.5)),
+              ],
+            ),
+            const SizedBox(height: 11),
+            if (hidden)
+              JmPressable(
+                onTap: () => setState(() => _revealed = true),
+                borderRadius: BorderRadius.circular(13),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surfaceContainer,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.visibility_off_rounded,
+                        color: muted,
+                        size: 20,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '包含剧透，点按查看',
+                        style: TextStyle(color: muted, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              SelectableText(
+                post.plainContent,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.65,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.86),
+                ),
+              ),
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Icon(Icons.thumb_up_alt_outlined, size: 14, color: muted),
+                const SizedBox(width: 4),
+                Text(
+                  '${post.likes}',
+                  style: TextStyle(color: muted, fontSize: 10),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> showJmCommentsSheet(
+  BuildContext context, {
+  required String albumId,
+  String novelId = '',
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => FractionallySizedBox(
+      heightFactor: 0.82,
+      child: _JmCommentsSheet(albumId: albumId, novelId: novelId),
+    ),
+  );
+}
+
+class _JmCommentsSheet extends StatefulWidget {
+  const _JmCommentsSheet({required this.albumId, required this.novelId});
+
+  final String albumId;
+  final String novelId;
+
+  @override
+  State<_JmCommentsSheet> createState() => _JmCommentsSheetState();
+}
+
+class _JmCommentsSheetState extends State<_JmCommentsSheet> {
+  List<JmForumPost> _items = const [];
+  final _input = TextEditingController();
+  bool _loading = true;
+  bool _sending = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final page = await context.read<JmAppController>().api.getForum(
+        mode: widget.novelId.isNotEmpty ? 'novel' : 'comic',
+        comicId: widget.albumId,
+        novelId: widget.novelId,
+      );
+      if (!mounted) return;
+      setState(() {
+        _items = page.items;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error.toString();
+      });
+    }
+  }
+
+  Future<void> _send() async {
+    final content = _input.text.trim();
+    if (content.isEmpty || _sending) return;
+    final controller = context.read<JmAppController>();
+    if (!controller.isLoggedIn) {
+      await showJmLoginSheet(context);
+      return;
+    }
+    setState(() => _sending = true);
+    try {
+      final message = await controller.api.postComment(
+        content: content,
+        albumId: widget.albumId,
+        novelId: widget.novelId,
+      );
+      if (!mounted) return;
+      _input.clear();
+      showJmMessage(context, message);
+      await _load();
+    } catch (error) {
+      if (mounted) showJmMessage(context, error.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 14, 10),
+          child: Row(
+            children: [
+              const Text(
+                '评论与讨论',
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(width: 8),
+              if (!_loading)
+                Text(
+                  '${_items.length} 条',
+                  style: TextStyle(color: muted, fontSize: 10.5),
+                ),
+              const Spacer(),
+              IconButton(
+                onPressed: _loading ? null : _load,
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _loading
+              ? const JmLoading(label: '正在读取评论')
+              : _error != null
+              ? JmErrorState(message: _error!, onRetry: _load)
+              : _items.isEmpty
+              ? const JmEmptyState(
+                  icon: Icons.chat_bubble_outline_rounded,
+                  title: '还没有评论',
+                  message: '成为第一个留下想法的人。',
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 28),
+                  itemCount: _items.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 9),
+                  itemBuilder: (context, index) =>
+                      _ForumCard(post: _items[index]),
+                ),
+        ),
+        if (!_loading && _error == null)
+          SafeArea(
+            top: false,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface,
+                border: Border(
+                  top: BorderSide(
+                    color: theme.dividerColor.withValues(alpha: 0.55),
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _input,
+                      minLines: 1,
+                      maxLines: 3,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _send(),
+                      decoration: const InputDecoration(
+                        hintText: '写下你的评论…',
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  IconButton.filled(
+                    onPressed: _sending ? null : _send,
+                    icon: _sending
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.send_rounded, size: 19),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

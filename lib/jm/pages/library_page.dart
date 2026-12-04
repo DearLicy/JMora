@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../auth/jm_app_controller.dart';
+import '../auth/jm_preferences_controller.dart';
 import '../layout/jm_layout.dart';
+import '../models/jm_extended_models.dart';
 import '../models/jm_models.dart';
 import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
@@ -14,7 +16,14 @@ import 'detail_page.dart';
 import 'login_sheet.dart';
 
 class JmLibraryPage extends StatefulWidget {
-  const JmLibraryPage({super.key});
+  const JmLibraryPage({
+    super.key,
+    this.standalone = false,
+    this.initialTab = 0,
+  });
+
+  final bool standalone;
+  final int initialTab;
 
   @override
   State<JmLibraryPage> createState() => _JmLibraryPageState();
@@ -22,8 +31,10 @@ class JmLibraryPage extends StatefulWidget {
 
 class _JmLibraryPageState extends State<JmLibraryPage>
     with AutomaticKeepAliveClientMixin {
-  int _tab = 0;
+  late int _tab;
   List<JmComicSummary> _items = const [];
+  List<JmFavoriteFolder> _folders = const [];
+  String _folderId = '0';
   JmDailyData? _daily;
   bool _loading = true;
   String? _error;
@@ -34,6 +45,7 @@ class _JmLibraryPageState extends State<JmLibraryPage>
   @override
   void initState() {
     super.initState();
+    _tab = widget.initialTab.clamp(0, 1);
     _load();
   }
 
@@ -54,8 +66,15 @@ class _JmLibraryPageState extends State<JmLibraryPage>
     });
     try {
       final api = controller.api;
+      if (_tab == 0) {
+        try {
+          _folders = await api.getFavoriteFolders();
+        } catch (_) {
+          _folders = const [];
+        }
+      }
       final results = await Future.wait<dynamic>([
-        _tab == 0 ? api.getFavorites() : api.getWatchList(),
+        _tab == 0 ? api.getFavorites(folderId: _folderId) : api.getWatchList(),
         _daily == null ? api.getDaily(user.uid) : Future.value(_daily),
       ]);
       if (!mounted) return;
@@ -76,10 +95,12 @@ class _JmLibraryPageState extends State<JmLibraryPage>
 
   Future<void> _warmImages() async {
     if (!mounted) return;
+    final preferences = context.read<JmPreferencesController>();
+    if (!preferences.preloadCovers) return;
     await preloadJmImages(
       context,
       _items.map((comic) => comic.coverUrl),
-      limit: 12,
+      limit: preferences.preloadLimit,
     );
   }
 
@@ -87,6 +108,7 @@ class _JmLibraryPageState extends State<JmLibraryPage>
     if (_tab == tab) return;
     setState(() {
       _tab = tab;
+      _folderId = '0';
       _items = const [];
       _loading = true;
     });
@@ -142,17 +164,30 @@ class _JmLibraryPageState extends State<JmLibraryPage>
     if (user == null || !user.isLoggedIn) {
       return Scaffold(
         body: SafeArea(
-          child: JmEmptyState(
-            icon: Icons.bookmark_border_rounded,
-            title: '书架还没有登录',
-            message: '登录后可查看收藏、追漫记录，并同步每日签到。',
-            action: FilledButton(
-              onPressed: () async {
-                await showJmLoginSheet(context);
-                if (mounted) _load();
-              },
-              child: const Text('登录账号'),
-            ),
+          child: Stack(
+            children: [
+              JmEmptyState(
+                icon: Icons.bookmark_border_rounded,
+                title: '书架还没有登录',
+                message: '登录后可查看收藏、追漫记录，并同步每日签到。',
+                action: FilledButton(
+                  onPressed: () async {
+                    await showJmLoginSheet(context);
+                    if (mounted) _load();
+                  },
+                  child: const Text('登录账号'),
+                ),
+              ),
+              if (widget.standalone)
+                Positioned(
+                  left: 8,
+                  top: 4,
+                  child: IconButton(
+                    onPressed: () => Navigator.maybePop(context),
+                    icon: const Icon(Icons.arrow_back_ios_new_rounded),
+                  ),
+                ),
+            ],
           ),
         ),
       );
@@ -171,6 +206,13 @@ class _JmLibraryPageState extends State<JmLibraryPage>
                   padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
                   child: Row(
                     children: [
+                      if (widget.standalone) ...[
+                        IconButton(
+                          onPressed: () => Navigator.maybePop(context),
+                          icon: const Icon(Icons.arrow_back_ios_new_rounded),
+                        ),
+                        const SizedBox(width: 4),
+                      ],
                       Text('书架', style: theme.textTheme.headlineMedium),
                       const Spacer(),
                       Text(
@@ -218,6 +260,33 @@ class _JmLibraryPageState extends State<JmLibraryPage>
                   ),
                 ),
               ),
+              if (_tab == 0 && _folders.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                    child: SizedBox(
+                      height: 34,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _folders.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 7),
+                        itemBuilder: (context, index) {
+                          final folder = _folders[index];
+                          return JmTagChip(
+                            text: folder.count > 0
+                                ? '${folder.name} ${folder.count}'
+                                : folder.name,
+                            active: folder.id == _folderId,
+                            onTap: () {
+                              setState(() => _folderId = folder.id);
+                              _load();
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
               if (_loading)
                 const SliverToBoxAdapter(
                   child: SizedBox(

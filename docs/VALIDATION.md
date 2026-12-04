@@ -135,3 +135,25 @@ GitHub Actions 运行 `47381052772` 已全部通过：
 - Windows job 固定使用 `windows-2022` runner，避免 Flutter 3.35 在 `windows-latest` 上误选 Visual Studio 2019。
 
 正式 SHA-256、签名状态和 unsigned iOS IPA 由后续 `Release` workflow 生成并记录。
+
+## 0.5.0 功能补全与自适应 UI
+
+本版本继续遵守“正式打包只交给 GitHub Actions”。本机没有生成 release 安装包，只执行格式化、静态分析、单元/Widget 测试和 debug Web smoke。
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 0 changed
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 23 tests passed
+```
+
+Debug Web smoke 使用本地 `flutter run -d web-server` 和独立 Chromium：
+
+- 390×844 手机视口：首页功能横条、编辑精选、小说/漫画瀑布流和底部导航正常渲染；选中导航胶囊完整覆盖图标与文字。
+- 390×844 手机视口：远程公告弹层可关闭，关闭后首页和“我的”页可正常滚动。
+- 390×844 手机视口：设置页分组、开关、滑动条和底部安全区正常；Widget smoke 未发现 overflow。
+- 1440×900 桌面视口：左侧栏、顶部搜索、功能横条、横向编辑精选和多列瀑布流正常渲染。
+- 1440×900 桌面视口：漫画详情为双栏沉浸式弹层，左侧封面/媒体，右侧标题、统计、操作、评论入口、章节和相关推荐。
+- APK 静态路由与端点由 REA/Craft Anything 读取；公开 API 只在客户端运行时探测，测试没有提交 Cookie、JWT、代理凭据或账号私有数据。
+- 本机 smoke 结束后关闭了 flutter web-server 和 Chromium，没有在仓库生成 release 产物。
+
+正式 Android/Web/Windows/macOS/iOS 产物仍需由 GitHub Actions 重新构建并记录 Release SHA-256。

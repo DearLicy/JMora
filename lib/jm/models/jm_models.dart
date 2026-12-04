@@ -799,6 +799,8 @@ class JmReadingPosition {
     required this.albumId,
     required this.readId,
     required this.chapterTitle,
+    this.albumTitle = '',
+    this.coverUrl = '',
     required this.page,
     required this.updatedAt,
   });
@@ -806,6 +808,8 @@ class JmReadingPosition {
   final String albumId;
   final String readId;
   final String chapterTitle;
+  final String albumTitle;
+  final String coverUrl;
   final int page;
   final int updatedAt;
 
@@ -814,6 +818,8 @@ class JmReadingPosition {
       albumId: jmText(json['albumId']),
       readId: jmText(json['readId']),
       chapterTitle: jmText(json['chapterTitle']),
+      albumTitle: jmText(json['albumTitle']),
+      coverUrl: jmText(json['coverUrl']),
       page: jmInt(json['page'], 1),
       updatedAt: jmInt(json['updatedAt']),
     );
@@ -823,6 +829,8 @@ class JmReadingPosition {
     'albumId': albumId,
     'readId': readId,
     'chapterTitle': chapterTitle,
+    'albumTitle': albumTitle,
+    'coverUrl': coverUrl,
     'page': page,
     'updatedAt': updatedAt,
   };

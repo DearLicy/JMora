@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../auth/jm_app_controller.dart';
+import '../auth/jm_preferences_controller.dart';
 import '../layout/jm_layout.dart';
 import '../models/jm_models.dart';
 import '../services/jm_image_preload.dart';
@@ -41,6 +44,9 @@ class _JmSearchPageState extends State<JmSearchPage>
   String _query = '';
   String _order = 'mr';
   String _time = 'a';
+  List<String> _hotTags = const [];
+  List<String> _history = const [];
+  bool _discoveryLoading = true;
 
   @override
   bool get wantKeepAlive => true;
@@ -52,6 +58,7 @@ class _JmSearchPageState extends State<JmSearchPage>
     _query = widget.initialQuery.trim();
     _input = TextEditingController(text: _query);
     _scroll.addListener(_onScroll);
+    _loadDiscovery();
     if (_query.isNotEmpty) {
       _run(reset: true);
     } else if (_tab == 1) {
@@ -69,8 +76,44 @@ class _JmSearchPageState extends State<JmSearchPage>
 
   void _onScroll() {
     if (!_scroll.hasClients) return;
+    if (!context.read<JmPreferencesController>().infiniteScroll) return;
     if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 500) {
       _run();
+    }
+  }
+
+  Future<void> _loadDiscovery() async {
+    final api = context.read<JmAppController>().api;
+    final preferences = await SharedPreferences.getInstance();
+    final raw = preferences.getString(JmPreferenceKeys.searchHistory);
+    var history = <String>[];
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          history = decoded
+              .map((item) => '$item')
+              .where((item) => item.isNotEmpty)
+              .toList();
+        }
+      } catch (_) {}
+    }
+    try {
+      final hot = await api.getHotTags();
+      if (mounted) {
+        setState(() {
+          _hotTags = hot;
+          _history = history;
+          _discoveryLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _history = history;
+          _discoveryLoading = false;
+        });
+      }
     }
   }
 
@@ -125,10 +168,12 @@ class _JmSearchPageState extends State<JmSearchPage>
 
   Future<void> _warmImages() async {
     if (!mounted) return;
+    final preferences = context.read<JmPreferencesController>();
+    if (!preferences.preloadCovers) return;
     await preloadJmImages(
       context,
       _items.map((comic) => comic.coverUrl),
-      limit: 12,
+      limit: preferences.preloadLimit,
     );
   }
 
@@ -138,6 +183,7 @@ class _JmSearchPageState extends State<JmSearchPage>
       showJmMessage(context, '输入漫画名、作者或车号', error: true);
       return;
     }
+    _rememberQuery(value);
     setState(() {
       _query = value;
       _tab = 0;
@@ -146,6 +192,65 @@ class _JmSearchPageState extends State<JmSearchPage>
       _items.clear();
     });
     _run(reset: true);
+  }
+
+  Future<void> _rememberQuery(String value) async {
+    final next = <String>[
+      value,
+      ..._history.where((item) => item != value),
+    ].take(12).toList(growable: false);
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(
+      JmPreferenceKeys.searchHistory,
+      jsonEncode(next),
+    );
+    if (mounted) setState(() => _history = next);
+  }
+
+  Future<void> _applyTag(String tag) async {
+    _input.text = tag;
+    _input.selection = TextSelection.collapsed(offset: tag.length);
+    await _rememberQuery(tag);
+    if (!mounted) return;
+    setState(() {
+      _query = tag;
+      _tab = 0;
+      _page = 0;
+      _total = 0;
+      _items.clear();
+    });
+    await _run(reset: true);
+  }
+
+  Future<void> _randomRecommend() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+      _items.clear();
+      _query = '随机推荐';
+      _tab = 0;
+      _page = 1;
+      _total = 1;
+    });
+    try {
+      final items = await context
+          .read<JmAppController>()
+          .api
+          .getRandomRecommend();
+      if (!mounted) return;
+      setState(() {
+        _items.addAll(items);
+        _total = items.length;
+        _loading = false;
+      });
+      if (items.isEmpty) showJmMessage(context, '随机推荐暂时不可用', error: true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error.toString();
+      });
+    }
   }
 
   void _switchTab(int tab) {
@@ -326,6 +431,7 @@ class _JmSearchPageState extends State<JmSearchPage>
       return JmErrorState(message: _error!, onRetry: () => _run(reset: true));
     }
     if (_items.isEmpty) {
+      if (_tab == 0 && _query.isEmpty) return _buildDiscovery();
       return JmEmptyState(
         icon: _tab == 0
             ? Icons.manage_search_rounded
@@ -347,14 +453,28 @@ class _JmSearchPageState extends State<JmSearchPage>
         controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 44),
-        itemCount: _items.length + (_loadingMore ? 1 : 0),
+        itemCount:
+            _items.length +
+            (_loadingMore ||
+                    (!context.read<JmPreferencesController>().infiniteScroll &&
+                        _items.length < _total)
+                ? 1
+                : 0),
         gridDelegate: jmComicGridDelegate(),
         itemBuilder: (context, index) {
           if (index >= _items.length) {
-            return const Center(
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: JmColors.accent,
+            if (_loadingMore) {
+              return const Center(
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: JmColors.accent,
+                ),
+              );
+            }
+            return Center(
+              child: OutlinedButton(
+                onPressed: () => _run(),
+                child: const Text('加载更多'),
               ),
             );
           }
@@ -374,6 +494,141 @@ class _JmSearchPageState extends State<JmSearchPage>
           );
         },
       ),
+    );
+  }
+
+  Widget _buildDiscovery() {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
+    if (_discoveryLoading) {
+      return const JmLoading(label: '正在准备搜索建议');
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 44),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(17),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF35252A), Color(0xFF1A191E)],
+            ),
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: const Icon(
+                  Icons.casino_rounded,
+                  color: JmColors.gold,
+                  size: 23,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '不知道看什么？',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      '让 JM 随机推荐一部作品',
+                      style: TextStyle(color: Colors.white54, fontSize: 10.5),
+                    ),
+                  ],
+                ),
+              ),
+              FilledButton(
+                onPressed: _randomRecommend,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 13),
+                ),
+                child: const Text('试试'),
+              ),
+            ],
+          ),
+        ),
+        if (_history.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              const Text(
+                '最近搜索',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: () async {
+                  final prefs = await SharedPreferences.getInstance();
+                  await prefs.remove(JmPreferenceKeys.searchHistory);
+                  if (mounted) setState(() => _history = const []);
+                },
+                child: const Text('清空'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: _history
+                .map((tag) => JmTagChip(text: tag, onTap: () => _applyTag(tag)))
+                .toList(growable: false),
+          ),
+        ],
+        const SizedBox(height: 24),
+        const Text(
+          '热门标签',
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 4),
+        Text('来自 JM 搜索热词，点按直接搜索', style: TextStyle(color: muted, fontSize: 10)),
+        const SizedBox(height: 11),
+        Wrap(
+          spacing: 7,
+          runSpacing: 7,
+          children: _hotTags
+              .map((tag) => JmTagChip(text: tag, onTap: () => _applyTag(tag)))
+              .toList(growable: false),
+        ),
+        const SizedBox(height: 28),
+        Container(
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(17),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '搜索技巧',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 7),
+              Text(
+                '支持漫画名、作者、标签和 JM 号；也可以从分类页按更新时间、浏览量和评分筛选。',
+                style: TextStyle(color: muted, fontSize: 10.5, height: 1.55),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

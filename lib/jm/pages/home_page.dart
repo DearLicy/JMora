@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../auth/jm_app_controller.dart';
+import '../auth/jm_preferences_controller.dart';
 import '../layout/jm_layout.dart';
 import '../models/jm_models.dart';
 import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
 import '../widgets/jm_pressable.dart';
+import '../widgets/jm_feature_strip.dart';
 import '../widgets/jm_widgets.dart';
 import 'detail_page.dart';
 import 'movies_page.dart';
@@ -70,6 +72,8 @@ class _JmHomePageState extends State<JmHomePage>
 
   Future<void> _warmFeedImages() async {
     if (!mounted) return;
+    final preferences = context.read<JmPreferencesController>();
+    if (!preferences.preloadCovers) return;
     final urls = <String>[
       ..._latest.take(10).map((comic) => comic.coverUrl),
       ..._sections
@@ -77,7 +81,7 @@ class _JmHomePageState extends State<JmHomePage>
           .take(8)
           .map((comic) => comic.coverUrl),
     ];
-    await preloadJmImages(context, urls, limit: 14);
+    await preloadJmImages(context, urls, limit: preferences.preloadLimit);
   }
 
   void _openComic(JmComicSummary comic, String heroTag) {
@@ -183,6 +187,12 @@ class _JmHomePageState extends State<JmHomePage>
                     ),
                   ],
                 ),
+              ),
+            ),
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(28, 4, 28, 8),
+                child: JmFeatureStrip(desktop: true),
               ),
             ),
             if (promoted.isNotEmpty)
@@ -426,6 +436,12 @@ class _JmHomePageState extends State<JmHomePage>
                             ),
                           ),
                         ),
+                      ),
+                    ),
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.only(top: 4),
+                        child: JmFeatureStrip(),
                       ),
                     ),
                     if (_sections.isNotEmpty)
@@ -784,7 +800,7 @@ class _DesktopMasonry extends StatelessWidget {
           }
           buckets[shortest].add(index);
           final ratio = 0.66 + (index % 4) * 0.018;
-          heights[shortest] += 1 / ratio + 0.2;
+          heights[shortest] += 1 / ratio + 0.34;
         }
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -800,22 +816,19 @@ class _DesktopMasonry extends StatelessWidget {
                       bucketIndex++
                     ) ...[
                       if (bucketIndex > 0) SizedBox(height: gap),
-                      AspectRatio(
-                        aspectRatio:
-                            0.66 + (buckets[column][bucketIndex] % 4) * 0.018,
-                        child: Builder(
-                          builder: (context) {
-                            final index = buckets[column][bucketIndex];
-                            final comic = comics[index];
-                            final tag = 'jm-desktop-latest-${comic.id}';
-                            return JmComicCard(
-                              comic: comic,
-                              heroTag: tag,
-                              onHover: () => onHover(comic),
-                              onTap: () => onOpen(comic, tag),
-                            );
-                          },
-                        ),
+                      Builder(
+                        builder: (context) {
+                          final index = buckets[column][bucketIndex];
+                          final comic = comics[index];
+                          final tag = 'jm-desktop-latest-${comic.id}';
+                          return _DesktopComicCard(
+                            comic: comic,
+                            ratio: 0.66 + (index % 4) * 0.018,
+                            heroTag: tag,
+                            onHover: () => onHover(comic),
+                            onTap: () => onOpen(comic, tag),
+                          );
+                        },
                       ),
                     ],
                   ],
@@ -827,4 +840,170 @@ class _DesktopMasonry extends StatelessWidget {
       },
     );
   }
+}
+
+class _DesktopComicCard extends StatelessWidget {
+  const _DesktopComicCard({
+    required this.comic,
+    required this.ratio,
+    required this.heroTag,
+    required this.onTap,
+    required this.onHover,
+  });
+
+  final JmComicSummary comic;
+  final double ratio;
+  final Object heroTag;
+  final VoidCallback onTap;
+  final VoidCallback onHover;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
+    return JmPressable(
+      onTap: onTap,
+      onHover: onHover,
+      borderRadius: BorderRadius.circular(18),
+      hoverScale: 1.012,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: AspectRatio(
+              aspectRatio: ratio,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  JmCoverImage(
+                    url: comic.coverUrl,
+                    title: comic.displayTitle,
+                    radius: 18,
+                    heroTag: heroTag,
+                  ),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Color(0x88000000)],
+                        stops: [0.62, 1],
+                      ),
+                    ),
+                  ),
+                  if (comic.category.isNotEmpty)
+                    Positioned(
+                      left: 10,
+                      top: 10,
+                      child: JmGlassChip(
+                        text: comic.subCategory.isNotEmpty
+                            ? comic.subCategory
+                            : comic.category,
+                      ),
+                    ),
+                  Positioned(
+                    left: 11,
+                    right: 11,
+                    bottom: 10,
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.auto_stories_rounded,
+                          color: Colors.white70,
+                          size: 12,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'JM${comic.id}',
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const Spacer(),
+                        const Icon(
+                          Icons.favorite_border_rounded,
+                          color: Colors.white54,
+                          size: 12,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 9, 4, 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  comic.displayTitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    height: 1.38,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.15,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Container(
+                      width: 18,
+                      height: 18,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: JmColors.accent.withValues(alpha: 0.13),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        comic.author.trim().isEmpty
+                            ? 'J'
+                            : comic.author.trim().characters.first,
+                        style: const TextStyle(
+                          color: JmColors.accent,
+                          fontSize: 8,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        comic.author.isEmpty ? 'JM 作者' : comic.author,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: muted, fontSize: 10),
+                      ),
+                    ),
+                    if (comic.updateAt > 0)
+                      Text(
+                        _desktopRelativeTime(comic.updateAt),
+                        style: TextStyle(color: muted, fontSize: 9.5),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _desktopRelativeTime(int timestamp) {
+  final at = DateTime.fromMillisecondsSinceEpoch(timestamp * 1000);
+  final diff = DateTime.now().difference(at);
+  if (diff.inMinutes < 1) return '刚刚';
+  if (diff.inHours < 1) return '${diff.inMinutes} 分钟前';
+  if (diff.inDays < 1) return '${diff.inHours} 小时前';
+  if (diff.inDays < 30) return '${diff.inDays} 天前';
+  return '${at.month}/${at.day}';
 }

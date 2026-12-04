@@ -185,17 +185,43 @@ class JmScrollBehavior extends MaterialScrollBehavior {
 }
 
 class JmThemeController extends ChangeNotifier {
-  JmThemeController(this._prefs) : _dark = _prefs.getBool('jm_dark') ?? true;
+  JmThemeController(this._prefs) : _mode = _decode(_prefs);
 
   final SharedPreferences _prefs;
-  bool _dark;
+  ThemeMode _mode;
 
-  ThemeMode get mode => _dark ? ThemeMode.dark : ThemeMode.light;
-  bool get isDark => _dark;
+  ThemeMode get mode => _mode;
+  bool get isDark {
+    if (_mode == ThemeMode.dark) return true;
+    if (_mode == ThemeMode.light) return false;
+    return WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+        Brightness.dark;
+  }
 
   Future<void> toggle() async {
-    _dark = !_dark;
-    await _prefs.setBool('jm_dark', _dark);
+    await setMode(isDark ? ThemeMode.light : ThemeMode.dark);
+  }
+
+  Future<void> setMode(ThemeMode mode) async {
+    _mode = mode;
+    await _prefs.setString('jm_theme_mode', _encode(mode));
+    await _prefs.setBool('jm_dark', mode == ThemeMode.dark);
     notifyListeners();
   }
+
+  static ThemeMode _decode(SharedPreferences prefs) {
+    final stored = prefs.getString('jm_theme_mode');
+    if (stored == 'system') return ThemeMode.system;
+    if (stored == 'light') return ThemeMode.light;
+    if (stored == 'dark') return ThemeMode.dark;
+    return (prefs.getBool('jm_dark') ?? true)
+        ? ThemeMode.dark
+        : ThemeMode.light;
+  }
+
+  static String _encode(ThemeMode mode) => switch (mode) {
+    ThemeMode.system => 'system',
+    ThemeMode.light => 'light',
+    ThemeMode.dark => 'dark',
+  };
 }

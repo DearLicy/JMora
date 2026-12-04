@@ -1,17 +1,17 @@
 abstract final class JmAppMetadata {
-  static const String version = '0.4.0';
-  static const String build = '5';
+  static const String version = '0.5.0';
+  static const String build = '6';
   static const String versionLabel = 'v$version ($build)';
-  static const String releaseTitle = '五端自适应与原生体验版';
+  static const String releaseTitle = '功能补全与自适应 UI 版';
   static const List<String> releaseNotes = [
-    '新增 GitHub 远程公告中心和在线更新检查。',
-    '新增影片列表、详情与自定义视频播放器。',
-    '重做漫画阅读器的沉浸式控制栏、进度和阅读模式。',
-    'Web 端改用浏览器原生图片加载，封面和画页不再触发图床跨域。',
-    '线路测速只接受可解密的真实 JSON，失败时自动重试并切换可用线路。',
-    '新增 Windows 与 macOS 客户端，Web/电脑端采用侧栏与瀑布流布局。',
-    '手机端导航、按压反馈和滚动动效改为更贴近原生应用的交互。',
-    '新增封面、详情和漫画相邻页预加载，返回与继续阅读更顺滑。',
+    '新增周榜、专栏、讨论区、游戏库、小说、一番赏和任务入口。',
+    '搜索新增热门标签、搜索历史和随机推荐。',
+    '重做“我的”页面与手机底部导航，选中态完整包住图标和文字。',
+    '新增完整设置页：外观、语言、线路、阅读器、预加载、缓存、通知与更新。',
+    '漫画详情升级为 Web/桌面双栏沉浸式布局，阅读器改为自定义悬浮控制栏。',
+    '新增评论读取、剧透遮罩、登录后评论发送和官方下载信息入口。',
+    '新增阅读历史、章节切换、阅读偏好持久化和收藏夹筛选。',
+    '保留在线更新与远程公告，并继续使用 Actions 构建五端产物。',
   ];
   static const String githubOwner = 'DearLicy';
   static const String githubRepo = 'JMora';

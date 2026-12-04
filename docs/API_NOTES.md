@@ -1,6 +1,6 @@
 # JM APP 接口笔记
 
-本文件记录 JMora 首版实现所依据的可复现接口事实。来源是 `JMComic3v2.1.14.apk` 的 Capacitor 前端、官网页面和参考项目；没有把测试账号、代理凭据或登录 token 写入仓库。
+本文件记录 JMora 当前实现所依据的可复现接口事实。来源是 `JMComic3v2.1.14.apk` 的 Capacitor 前端、官网页面、参考项目和公开接口探测；没有把测试账号、代理凭据或登录 token 写入仓库。
 
 ## 请求头
 
@@ -55,7 +55,49 @@ cipher = AES-256-ECB/PKCS7
 
 `/chapter_view_template` 是例外，使用第二个 APP secret；首版阅读器不依赖该接口，而是直接使用 `/comic_read` 返回的画页。
 
-## 验证过的接口
+## APP 路由与端点
+
+Craft Anything 对 APK 内 `assets/public` 的静态 JS 应用图确认了 30 个路由和 83 个端点。路由包括：
+
+```text
+/
+/blogs  /blogs/detail
+/week
+/search
+/comic  /comic/detail  /comic/detail/download  /comic/detail/read
+/library  /library/list  /library/list/detail
+/categories
+/forum
+/movies  /movies/:id
+/games
+/member
+/daily
+/ichiban  /ichiban/:id
+/novels  /novels/detail  /novels/detail/read
+/contact
+/pay
+/test
+```
+
+APP 的接口常量映射位于 `main.e04c375d.js` 的 webpack 模块 `1142`，包括以下用户功能：
+
+```text
+setting, latest, latest_hanime, search, hot_tags, random_recommend,
+categories, categories/filter, promote, promote_list, serialization,
+album, chapter, comic_read, favorite, favorite_folder, watch_list,
+like, daily, daily_chk, daily_list, daily_list/filter,
+login, logout, register, confirm, forgot, useredit,
+notifications, notifications/unreadCount, album_tracking, album_sertracking,
+videos, videos/filter, video, novels, novel, novelchapters, search_novels,
+novel_favorites, novel_favorites_folder, like, comment,
+blogs, blog, forum, allgames, game, bonus, bonus_detail, bonus_draw, bonus_record,
+week, week/filter, tasks, coin, tags_favorite, tags_favorite_update, tag_block,
+creator_author, creator_work, creator_author_work,
+creator_work_info, creator_work_info_detail,
+album_download_2
+```
+
+## 已接入客户端的接口
 
 ```text
 GET  /setting
@@ -63,8 +105,12 @@ POST /login
 GET  /promote
 GET  /latest
 GET  /search
+GET  /hot_tags
+GET  /random_recommend
 GET  /categories
 GET  /categories/filter
+GET  /week
+GET  /week/filter
 GET  /album
 GET  /comic_read
 GET  /favorite
@@ -73,10 +119,30 @@ GET  /daily
 POST /daily_chk
 GET  /notifications
 GET  /notifications/unreadCount
+GET  /blogs
+GET  /blog
+GET  /forum
+GET  /allgames
+GET  /game/<id>
+GET  /novels
+GET  /search_novels
+GET  /novel?nid=<id>
+GET  /novelchapters?nid=<id>&ncid=<chapter-id>
+GET  /bonus
+GET  /bonus_detail?id=<id>
+GET  /tasks
 GET  /videos
 GET  /videos/filter
 GET  /video
+POST /comment
+GET  /album_download_2
 ```
+
+`/blogs` 返回 `{list,count}`；`/forum` 在漫画详情中使用 `mode=comic&aid=<album-id>`，在小说详情中使用 `mode=novel&nid=<novel-id>`；`/week` 返回 `{categories,type}`，`/week/filter` 使用 `page/category/type`；`/allgames` 返回 `{games,hot_games,categories,games_total}`；`/novels` 返回 `{list,total}`；`/bonus` 返回 `{list,total,page,limit}`。
+
+`/comment` 的表单字段为 `comment`、`aid`（漫画）或 `nid`（小说），回复时可附加 `comment_id`。实际发送仍受官方登录态、验证码和站点规则约束。
+
+`/album_download_2?id=<album-id>` 在未登录时返回 `{status:"0",msg:"請先登入"}`；客户端只展示官方返回的下载信息，不绕过账号或付费权限。
 
 `/comic_read` 请求参数为 `id=<read-id>&express=off`。返回的 `images[]` 每项包含 `page` 和 `image`，`scramble_id` 用于画页切片还原。
 
@@ -164,5 +230,8 @@ else:
 - APK SHA-256：`07303788fae2d027e3c8a4a1d766aacd5f4668f022bbc84a1fdb652ffaab66d3`
 - 解析到的 APP 版本：`2.1.14`
 - 入口页是 Capacitor WebView，实际业务代码位于 `assets/public/static/js`。
+- Craft Anything 静态 JS 应用图证据：`ev_c372e619c4f2de0aa2c8f854df752a0e99960c7dd0e4fc0a09e50d35aad3512b`，覆盖 72 个源文件、30 个路由、83 个端点；该证据是静态图，不证明每个端点都成功或无需登录。
+- 公开接口探测在多个 APP 线路间存在 500/502/401 差异；客户端仅把能解密且结构有效的响应当作成功，并回退到其他线路。
 - 官网在测试网络返回 Cloudflare challenge；APP 的 `setting` 与业务接口可用，因此首版以 APP 接口为主，不依赖网页 DOM。
 - 接口域名、图床域名和活动字段可能继续变化；实现保留了内置兜底线路和手动线路/图源切换。
+- `/tasks`、`/favorite_folder`、`/tag_block`、`/album_download_2` 等账号相关端点在未登录时返回 401 或业务错误，不能据此断言目标不存在。

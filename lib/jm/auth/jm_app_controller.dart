@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/jm_api.dart';
+import '../auth/jm_preferences_controller.dart';
 import '../models/jm_models.dart';
 
 class JmAppController extends ChangeNotifier {
@@ -18,6 +19,7 @@ class JmAppController extends ChangeNotifier {
   static const _hostKey = 'jm_host';
   static const _imageSourceKey = 'jm_image_source';
   static const _readingPrefix = 'jm_reading_';
+  static const _readingHistoryKey = 'jm_reading_history_v1';
 
   bool _booting = true;
   String? _bootError;
@@ -25,6 +27,7 @@ class JmAppController extends ChangeNotifier {
   JmUser? _user;
   JmRoute? _selectedRoute;
   List<JmRoute> _routes = const [];
+  List<JmReadingPosition> _readingHistory = const [];
 
   bool get booting => _booting;
   String? get bootError => _bootError;
@@ -33,6 +36,8 @@ class JmAppController extends ChangeNotifier {
   bool get isLoggedIn => _user?.isLoggedIn ?? false;
   JmRoute? get selectedRoute => _selectedRoute;
   List<JmRoute> get routes => List.unmodifiable(_routes);
+  List<JmReadingPosition> get readingHistory =>
+      List.unmodifiable(_readingHistory);
   JmAppSettings get settings => api.settings;
 
   Future<void> bootstrap() async {
@@ -41,11 +46,13 @@ class JmAppController extends ChangeNotifier {
     notifyListeners();
     try {
       _restoreUser();
+      _restoreReadingHistory();
       final storedHost = preferences.getString(_hostKey);
       final webStoredHost = kIsWeb && !JmApi.isWebCorsHost(storedHost)
           ? null
           : storedHost;
       api.selectedImageSource = preferences.getString(_imageSourceKey) ?? '1';
+      api.language = preferences.getString(JmPreferenceKeys.language) ?? 'TW';
       if (webStoredHost != null && webStoredHost.isNotEmpty) {
         api.setRouteHost(webStoredHost);
       }
@@ -182,6 +189,12 @@ class JmAppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setLanguage(String language) async {
+    api.language = language == 'CN' ? 'CN' : 'TW';
+    await preferences.setString(JmPreferenceKeys.language, api.language);
+    notifyListeners();
+  }
+
   Future<void> login(String username, String password) async {
     final user = await api.login(username, password);
     _user = user;
@@ -220,6 +233,8 @@ class JmAppController extends ChangeNotifier {
     required String albumId,
     required String readId,
     required String chapterTitle,
+    String albumTitle = '',
+    String coverUrl = '',
     int page = 1,
   }) async {
     if (albumId.isEmpty || readId.isEmpty) return;
@@ -227,6 +242,8 @@ class JmAppController extends ChangeNotifier {
       albumId: albumId,
       readId: readId,
       chapterTitle: chapterTitle,
+      albumTitle: albumTitle,
+      coverUrl: coverUrl,
       page: page,
       updatedAt: DateTime.now().millisecondsSinceEpoch,
     );
@@ -234,10 +251,60 @@ class JmAppController extends ChangeNotifier {
       '$_readingPrefix$albumId',
       jsonEncode(position.toJson()),
     );
+    final next = <JmReadingPosition>[
+      position,
+      ..._readingHistory.where((item) => item.albumId != albumId),
+    ];
+    _readingHistory = next.take(50).toList(growable: false);
+    await _persistReadingHistory();
+    notifyListeners();
   }
 
   Future<void> clearReadingPosition(String albumId) async {
     await preferences.remove('$_readingPrefix$albumId');
+  }
+
+  Future<void> removeReadingHistory(String albumId) async {
+    _readingHistory = _readingHistory
+        .where((item) => item.albumId != albumId)
+        .toList(growable: false);
+    await preferences.remove('$_readingPrefix$albumId');
+    await _persistReadingHistory();
+    notifyListeners();
+  }
+
+  Future<void> clearReadingHistory() async {
+    final ids = _readingHistory.map((item) => item.albumId).toSet();
+    for (final id in ids) {
+      await preferences.remove('$_readingPrefix$id');
+    }
+    _readingHistory = const [];
+    await preferences.remove(_readingHistoryKey);
+    notifyListeners();
+  }
+
+  void _restoreReadingHistory() {
+    final raw = preferences.getString(_readingHistoryKey);
+    if (raw == null || raw.isEmpty) {
+      _readingHistory = const [];
+      return;
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      _readingHistory = (decoded is List ? decoded : const [])
+          .map((item) => JmReadingPosition.fromJson(jmMap(item)))
+          .where((item) => item.albumId.isNotEmpty)
+          .toList(growable: false);
+    } catch (_) {
+      _readingHistory = const [];
+    }
+  }
+
+  Future<void> _persistReadingHistory() async {
+    await preferences.setString(
+      _readingHistoryKey,
+      jsonEncode(_readingHistory.map((item) => item.toJson()).toList()),
+    );
   }
 
   void clearBootError() {

@@ -5,12 +5,15 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../auth/jm_app_controller.dart';
+import '../auth/jm_preferences_controller.dart';
 import '../layout/jm_layout.dart';
 import '../models/jm_models.dart';
 import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
 import '../utils/jm_format.dart';
+import '../widgets/jm_browser_image.dart';
 import '../widgets/jm_widgets.dart';
+import 'community_pages.dart';
 import 'login_sheet.dart';
 import 'reader_page.dart';
 
@@ -53,12 +56,7 @@ class _JmDetailPageState extends State<JmDetailPage> {
         _detail = detail;
         _loading = false;
       });
-      unawaited(
-        preloadJmImages(context, [
-          detail.coverUrl,
-          ...detail.related.map((comic) => comic.coverUrl),
-        ], limit: 8),
-      );
+      unawaited(_warmDetail(detail));
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -66,6 +64,15 @@ class _JmDetailPageState extends State<JmDetailPage> {
         _error = error.toString();
       });
     }
+  }
+
+  Future<void> _warmDetail(JmComicDetail detail) async {
+    final preferences = context.read<JmPreferencesController>();
+    if (!preferences.preloadCovers) return;
+    await preloadJmImages(context, [
+      detail.coverUrl,
+      ...detail.related.map((comic) => comic.coverUrl),
+    ], limit: preferences.preloadLimit);
   }
 
   Future<void> _read(JmComicDetail detail, [JmChapter? chapter]) async {
@@ -85,6 +92,9 @@ class _JmDetailPageState extends State<JmDetailPage> {
           readId: readId,
           albumId: detail.id,
           title: title.isEmpty ? detail.displayTitle : title,
+          albumTitle: detail.displayTitle,
+          coverUrl: detail.coverUrl,
+          chapters: detail.series,
           initialPage: saved != null && saved.readId == readId ? saved.page : 1,
         ),
       ),
@@ -147,6 +157,87 @@ class _JmDetailPageState extends State<JmDetailPage> {
     }
   }
 
+  Future<void> _openComments(JmComicDetail detail) async {
+    await showJmCommentsSheet(context, albumId: detail.id);
+  }
+
+  Future<void> _openDownload(JmComicDetail detail) async {
+    final controller = context.read<JmAppController>();
+    if (!controller.isLoggedIn) {
+      await showJmLoginSheet(context);
+      if (!mounted) return;
+    }
+    try {
+      final info = await controller.api.getAlbumDownload(detail.id);
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (context) => SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '官方下载',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  info.message.isEmpty
+                      ? '下载资格、章节范围和文件地址由 JM 官方账号决定。'
+                      : info.message,
+                  style: TextStyle(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.56),
+                    fontSize: 11.5,
+                    height: 1.55,
+                  ),
+                ),
+                if (info.urls.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  for (final url in info.urls)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(
+                        Icons.download_rounded,
+                        color: JmColors.accent,
+                      ),
+                      title: Text(
+                        url,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      trailing: const Icon(Icons.open_in_new_rounded, size: 17),
+                      onTap: () => launchUrl(
+                        Uri.parse(url),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                    ),
+                ],
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('知道了'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) showJmMessage(context, error.toString(), error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -161,6 +252,21 @@ class _JmDetailPageState extends State<JmDetailPage> {
       );
     }
     final detail = _detail!;
+    if (MediaQuery.sizeOf(context).width >= JmBreakpoints.expanded) {
+      return _DesktopDetailView(
+        detail: detail,
+        position: _position,
+        busy: _actionBusy,
+        heroTag: widget.heroTag,
+        onRead: () => _read(detail),
+        onFavorite: _toggleFavorite,
+        onLike: _like,
+        onDownload: () => _openDownload(detail),
+        onOpenWeb: () => _openWeb(detail),
+        onComments: () => _openComments(detail),
+        onReadChapter: (chapter) => _read(detail, chapter),
+      );
+    }
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: CustomScrollView(
@@ -179,7 +285,14 @@ class _JmDetailPageState extends State<JmDetailPage> {
               onRead: () => _read(detail),
               onFavorite: _toggleFavorite,
               onLike: _like,
+              onDownload: () => _openDownload(detail),
               onOpenWeb: () => _openWeb(detail),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: _CommentsEntry(
+              count: detail.commentCount,
+              onTap: () => _openComments(detail),
             ),
           ),
           if (detail.series.isNotEmpty)
@@ -497,6 +610,7 @@ class _ActionBlock extends StatelessWidget {
     required this.onRead,
     required this.onFavorite,
     required this.onLike,
+    required this.onDownload,
     required this.onOpenWeb,
   });
 
@@ -506,6 +620,7 @@ class _ActionBlock extends StatelessWidget {
   final VoidCallback onRead;
   final VoidCallback onFavorite;
   final VoidCallback onLike;
+  final VoidCallback onDownload;
   final VoidCallback onOpenWeb;
 
   @override
@@ -542,8 +657,75 @@ class _ActionBlock extends StatelessWidget {
             onTap: onLike,
           ),
           const SizedBox(width: 9),
+          _SquareAction(icon: Icons.download_rounded, onTap: onDownload),
+          const SizedBox(width: 9),
           _SquareAction(icon: Icons.open_in_new_rounded, onTap: onOpenWeb),
         ],
+      ),
+    );
+  }
+}
+
+class _CommentsEntry extends StatelessWidget {
+  const _CommentsEntry({required this.count, required this.onTap});
+
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      child: Material(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: JmColors.accent.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.chat_bubble_outline_rounded,
+                    color: JmColors.accent,
+                    size: 19,
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        count > 0 ? '查看 $count 条评论' : '还没有评论，去看看讨论区',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '评论内容来自 JM 站内用户',
+                        style: TextStyle(color: muted, fontSize: 9.5),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right_rounded, size: 19),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -652,6 +834,350 @@ class _ChapterBlock extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _DesktopDetailView extends StatelessWidget {
+  const _DesktopDetailView({
+    required this.detail,
+    required this.position,
+    required this.busy,
+    required this.heroTag,
+    required this.onRead,
+    required this.onFavorite,
+    required this.onLike,
+    required this.onDownload,
+    required this.onOpenWeb,
+    required this.onComments,
+    required this.onReadChapter,
+  });
+
+  final JmComicDetail detail;
+  final JmReadingPosition? position;
+  final bool busy;
+  final Object? heroTag;
+  final VoidCallback onRead;
+  final VoidCallback onFavorite;
+  final VoidCallback onLike;
+  final VoidCallback onDownload;
+  final VoidCallback onOpenWeb;
+  final VoidCallback onComments;
+  final ValueChanged<JmChapter> onReadChapter;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final height = MediaQuery.sizeOf(context).height;
+    return Scaffold(
+      backgroundColor: dark ? const Color(0xFF050506) : const Color(0xFFE9E9EC),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: ColoredBox(
+              color: dark ? const Color(0xFF050506) : const Color(0xFFE9E9EC),
+            ),
+          ),
+          SafeArea(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: 1180,
+                    maxHeight: height - 36,
+                  ),
+                  child: Material(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(24),
+                    clipBehavior: Clip.antiAlias,
+                    elevation: 0,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 6,
+                          child: _DesktopMedia(
+                            detail: detail,
+                            heroTag: heroTag,
+                          ),
+                        ),
+                        SizedBox(
+                          width: 430,
+                          child: ListView(
+                            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                            children: [
+                              Row(
+                                children: [
+                                  IconButton(
+                                    onPressed: () =>
+                                        Navigator.maybePop(context),
+                                    icon: const Icon(Icons.close_rounded),
+                                  ),
+                                  const Spacer(),
+                                  IconButton(
+                                    onPressed: onOpenWeb,
+                                    icon: const Icon(
+                                      Icons.open_in_new_rounded,
+                                      size: 20,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              _DesktopTitle(detail: detail),
+                              const SizedBox(height: 16),
+                              _ActionBlock(
+                                detail: detail,
+                                busy: busy,
+                                readLabel: position?.readId.isNotEmpty == true
+                                    ? (position!.chapterTitle.isEmpty
+                                          ? '继续阅读'
+                                          : '继续 · ${position!.chapterTitle}')
+                                    : (detail.isSeries ? '开始阅读' : '继续阅读'),
+                                onRead: onRead,
+                                onFavorite: onFavorite,
+                                onLike: onLike,
+                                onDownload: onDownload,
+                                onOpenWeb: onOpenWeb,
+                              ),
+                              _CommentsEntry(
+                                count: detail.commentCount,
+                                onTap: onComments,
+                              ),
+                              if (detail.series.isNotEmpty)
+                                _ChapterBlock(
+                                  detail: detail,
+                                  activeReadId: position?.readId,
+                                  onRead: onReadChapter,
+                                ),
+                              if (detail.related.isNotEmpty) ...[
+                                const SizedBox(height: 26),
+                                const JmSectionHeader(
+                                  title: '更多相关',
+                                  subtitle: '看完这本，还可以继续探索',
+                                ),
+                                const SizedBox(height: 12),
+                                SizedBox(
+                                  height: 190,
+                                  child: ListView.separated(
+                                    scrollDirection: Axis.horizontal,
+                                    itemCount: detail.related.length > 8
+                                        ? 8
+                                        : detail.related.length,
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(width: 10),
+                                    itemBuilder: (context, index) {
+                                      final comic = detail.related[index];
+                                      return SizedBox(
+                                        width: 124,
+                                        child: JmComicCard(
+                                          comic: comic,
+                                          compact: true,
+                                          heroTag:
+                                              'jm-desktop-related-${comic.id}',
+                                          onHover: () => context
+                                              .read<JmAppController>()
+                                              .api
+                                              .prefetchAlbum(comic.id),
+                                          onTap: () => Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) => JmDetailPage(
+                                                id: comic.id,
+                                                summary: comic,
+                                                heroTag:
+                                                    'jm-desktop-related-${comic.id}',
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DesktopMedia extends StatelessWidget {
+  const _DesktopMedia({required this.detail, required this.heroTag});
+
+  final JmComicDetail detail;
+  final Object? heroTag;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        JmBrowserImage(
+          url: detail.coverUrl,
+          fit: BoxFit.cover,
+          placeholder: const ColoredBox(color: JmColors.ink),
+        ),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0x44000000), Color(0xCC0B0A0C), Color(0xF20A090C)],
+            ),
+          ),
+        ),
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(36, 28, 36, 72),
+            child: AspectRatio(
+              aspectRatio: 0.69,
+              child: JmCoverImage(
+                url: detail.coverUrl,
+                title: detail.displayTitle,
+                radius: 22,
+                heroTag: heroTag,
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 28,
+          right: 28,
+          bottom: 25,
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: Colors.white12),
+                ),
+                child: const Text(
+                  'JMORIGINAL',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 8,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              Text(
+                'JM${detail.id}',
+                style: const TextStyle(color: Colors.white54, fontSize: 10),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DesktopTitle extends StatelessWidget {
+  const _DesktopTitle({required this.detail});
+
+  final JmComicDetail detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          detail.displayTitle,
+          style: const TextStyle(
+            fontSize: 25,
+            height: 1.2,
+            fontWeight: FontWeight.w900,
+            letterSpacing: -0.5,
+          ),
+        ),
+        const SizedBox(height: 9),
+        Text(
+          detail.authors.isEmpty ? '未知作者' : detail.authors.join(' / '),
+          style: TextStyle(color: muted, fontSize: 11.5),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            _DesktopStat(
+              icon: Icons.visibility_outlined,
+              value: detail.totalViews,
+            ),
+            const SizedBox(width: 12),
+            _DesktopStat(
+              icon: Icons.favorite_border_rounded,
+              value: detail.likes,
+            ),
+            const SizedBox(width: 12),
+            _DesktopStat(
+              icon: Icons.chat_bubble_outline_rounded,
+              value: detail.commentCount,
+            ),
+          ],
+        ),
+        if (detail.tags.isNotEmpty) ...[
+          const SizedBox(height: 13),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: detail.tags
+                .take(10)
+                .map((tag) => JmTagChip(text: tag))
+                .toList(growable: false),
+          ),
+        ],
+        if (detail.description.trim().isNotEmpty) ...[
+          const SizedBox(height: 15),
+          Text(
+            detail.description.replaceAll(RegExp(r'<[^>]+>'), ' ').trim(),
+            maxLines: 5,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: muted, fontSize: 11.5, height: 1.65),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _DesktopStat extends StatelessWidget {
+  const _DesktopStat({required this.icon, required this.value});
+
+  final IconData icon;
+  final int value;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(
+      context,
+    ).colorScheme.onSurface.withValues(alpha: 0.48);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: muted),
+        const SizedBox(width: 4),
+        Text('$value', style: TextStyle(color: muted, fontSize: 10.5)),
+      ],
     );
   }
 }

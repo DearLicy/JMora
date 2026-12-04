@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'api/jm_api.dart';
 import 'auth/jm_app_controller.dart';
+import 'auth/jm_preferences_controller.dart';
 import 'pages/root_shell.dart';
 import 'services/jm_announcement_service.dart';
 import 'theme/jm_theme.dart';
@@ -27,6 +28,9 @@ class _JmAppBootstrapState extends State<JmAppBootstrap> {
     _api,
   );
   late final JmThemeController _theme = JmThemeController(widget.preferences);
+  late final JmPreferencesController _preferences = JmPreferencesController(
+    widget.preferences,
+  );
 
   @override
   void initState() {
@@ -41,6 +45,9 @@ class _JmAppBootstrapState extends State<JmAppBootstrap> {
         Provider<JmApi>.value(value: _api),
         ChangeNotifierProvider<JmAppController>.value(value: _controller),
         ChangeNotifierProvider<JmThemeController>.value(value: _theme),
+        ChangeNotifierProvider<JmPreferencesController>.value(
+          value: _preferences,
+        ),
         ChangeNotifierProvider<JmAnnouncementController>(
           create: (_) =>
               JmAnnouncementController(widget.preferences)..bootstrap(),
@@ -58,6 +65,7 @@ class _JmMaterialApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = context.watch<JmAppController>();
     final theme = context.watch<JmThemeController>();
+    final preferences = context.watch<JmPreferencesController>();
     return MaterialApp(
       title: 'JMora',
       debugShowCheckedModeBanner: false,
@@ -65,8 +73,12 @@ class _JmMaterialApp extends StatelessWidget {
       darkTheme: buildJmTheme(Brightness.dark),
       themeMode: theme.mode,
       scrollBehavior: const JmScrollBehavior(),
-      locale: const Locale('zh', 'CN'),
-      supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
+      locale: Locale('zh', preferences.language == 'CN' ? 'CN' : 'TW'),
+      supportedLocales: const [
+        Locale('zh', 'CN'),
+        Locale('zh', 'TW'),
+        Locale('en'),
+      ],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,

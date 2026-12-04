@@ -84,6 +84,8 @@ void main() {
       albumId: '123',
       readId: '124',
       chapterTitle: '第1话',
+      albumTitle: '测试漫画',
+      coverUrl: 'https://img.example/123.jpg',
       page: 7,
       updatedAt: 1700000000,
     );
@@ -91,6 +93,8 @@ void main() {
 
     expect(restored.albumId, '123');
     expect(restored.readId, '124');
+    expect(restored.albumTitle, '测试漫画');
+    expect(restored.coverUrl, 'https://img.example/123.jpg');
     expect(restored.page, 7);
   });
 
