@@ -307,3 +307,18 @@ flutter test --no-pub                                     -> 46 tests passed
 - Widget 回归覆盖收藏夹切换、接口失败降级、单文件夹读取失败、390px 手机和 1440px 桌面布局。
 
 正式五端产物由 `main` CI 和 `v0.7.5` Release workflow 生成。
+
+## 0.7.6 个人中心内容库分页完善
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，74 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 49 tests passed
+```
+
+- 个人中心收藏和追漫在接近底部时加载下一页，按漫画 ID 去重。
+- 分页失败后暂停滚动自动重试，只允许用户点击“加载失败，点此重试”再次请求，避免底部循环请求。
+- 收藏、追漫和收藏夹各自维护页码和到底状态；切换标签或收藏夹不会复用错误页。
+- 回归测试覆盖收藏分页去重、追漫独立分页、加载失败重试和切页隔离。
+
+正式五端产物由 `main` CI 和 `v0.7.6` Release workflow 生成。

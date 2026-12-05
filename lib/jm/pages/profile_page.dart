@@ -43,17 +43,45 @@ class JmProfilePage extends StatefulWidget {
 class _JmProfilePageState extends State<JmProfilePage>
     with AutomaticKeepAliveClientMixin {
   final Map<int, List<JmComicSummary>> _cache = {};
+  final Map<int, int> _libraryPage = {};
+  final Map<int, bool> _libraryHasMore = {};
+  final _profileScroll = ScrollController();
   int _tab = 0;
   List<JmFavoriteFolder> _favoriteFolders = const [];
   String _favoriteFolderId = '0';
+  int _libraryEpoch = 0;
   int _unread = 0;
   JmDailyData? _daily;
   bool _loadingLibrary = true;
+  bool _loadingMoreLibrary = false;
+  String? _loadMoreLibraryError;
   String? _libraryError;
   bool? _lastLoggedIn;
 
   @override
   bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    _profileScroll.addListener(_handleProfileScroll);
+  }
+
+  @override
+  void dispose() {
+    _profileScroll
+      ..removeListener(_handleProfileScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _handleProfileScroll() {
+    if (!_profileScroll.hasClients ||
+        _profileScroll.position.extentAfter > 520) {
+      return;
+    }
+    unawaited(_loadMoreLibrary());
+  }
 
   Future<void> _loadAll() async {
     await Future.wait<void>([
@@ -126,6 +154,7 @@ class _JmProfilePageState extends State<JmProfilePage>
 
   Future<void> _loadLibrary({bool force = false}) async {
     if (!mounted) return;
+    final epoch = ++_libraryEpoch;
     final controller = context.read<JmAppController>();
     final user = controller.user;
     if (_tab == 2) {
@@ -134,6 +163,9 @@ class _JmProfilePageState extends State<JmProfilePage>
       setState(() {
         _cache[2] = items;
         _loadingLibrary = false;
+        _loadingMoreLibrary = false;
+        _loadMoreLibraryError = null;
+        _libraryHasMore[2] = false;
         _libraryError = null;
       });
       return;
@@ -143,6 +175,9 @@ class _JmProfilePageState extends State<JmProfilePage>
       setState(() {
         _cache[_tab] = const [];
         _loadingLibrary = false;
+        _loadingMoreLibrary = false;
+        _loadMoreLibraryError = null;
+        _libraryHasMore[_tab] = false;
         _libraryError = null;
       });
       return;
@@ -151,29 +186,92 @@ class _JmProfilePageState extends State<JmProfilePage>
       if (!mounted) return;
       setState(() {
         _loadingLibrary = false;
+        _loadingMoreLibrary = false;
+        _loadMoreLibraryError = null;
         _libraryError = null;
       });
       return;
     }
     setState(() {
       _loadingLibrary = true;
+      _loadingMoreLibrary = false;
+      _loadMoreLibraryError = null;
       _libraryError = null;
     });
     try {
       final result = _tab == 0
           ? await controller.api.getFavorites(folderId: _favoriteFolderId)
           : await controller.api.getWatchList();
-      if (!mounted) return;
+      if (!mounted || epoch != _libraryEpoch) return;
       setState(() {
         _cache[_tab] = result.items;
+        _libraryPage[_tab] = result.page > 0 ? result.page : 1;
+        _libraryHasMore[_tab] =
+            result.items.isNotEmpty &&
+            (result.total <= 0 || result.items.length < result.total);
         _loadingLibrary = false;
       });
       unawaited(_warmCovers(result.items));
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || epoch != _libraryEpoch) return;
       setState(() {
         _loadingLibrary = false;
         _libraryError = error.toString();
+      });
+    }
+  }
+
+  Future<void> _loadMoreLibrary({bool manual = false}) async {
+    final tab = _tab;
+    if (!mounted ||
+        tab == 2 ||
+        _loadingLibrary ||
+        _loadingMoreLibrary ||
+        (!manual && _loadMoreLibraryError != null) ||
+        _libraryHasMore[tab] != true) {
+      return;
+    }
+    final controller = context.read<JmAppController>();
+    if (!controller.isLoggedIn) return;
+    final folderId = _favoriteFolderId;
+    final epoch = _libraryEpoch;
+    final page = (_libraryPage[tab] ?? 1) + 1;
+    final current = _cache[tab] ?? const <JmComicSummary>[];
+    setState(() {
+      _loadingMoreLibrary = true;
+      _loadMoreLibraryError = null;
+    });
+    try {
+      final result = tab == 0
+          ? await controller.api.getFavorites(page: page, folderId: folderId)
+          : await controller.api.getWatchList(page: page);
+      if (!mounted ||
+          epoch != _libraryEpoch ||
+          tab != _tab ||
+          (tab == 0 && folderId != _favoriteFolderId)) {
+        return;
+      }
+      final seen = current.map((item) => item.id).toSet();
+      final appended = result.items
+          .where((item) => item.id.isNotEmpty && seen.add(item.id))
+          .toList(growable: false);
+      final combined = [...current, ...appended];
+      final hasMore =
+          result.items.isNotEmpty &&
+          appended.isNotEmpty &&
+          (result.total <= 0 || combined.length < result.total);
+      setState(() {
+        _cache[tab] = combined;
+        _libraryPage[tab] = result.page > 0 ? result.page : page;
+        _libraryHasMore[tab] = hasMore;
+        _loadingMoreLibrary = false;
+      });
+      unawaited(_warmCovers(appended));
+    } catch (error) {
+      if (!mounted || epoch != _libraryEpoch || tab != _tab) return;
+      setState(() {
+        _loadingMoreLibrary = false;
+        _loadMoreLibraryError = error.toString();
       });
     }
   }
@@ -216,6 +314,8 @@ class _JmProfilePageState extends State<JmProfilePage>
     setState(() {
       _tab = tab;
       _loadingLibrary = true;
+      _loadingMoreLibrary = false;
+      _loadMoreLibraryError = null;
       _libraryError = null;
     });
     await _loadLibrary();
@@ -226,7 +326,11 @@ class _JmProfilePageState extends State<JmProfilePage>
     setState(() {
       _favoriteFolderId = folderId;
       _cache.remove(0);
+      _libraryPage.remove(0);
+      _libraryHasMore.remove(0);
       _loadingLibrary = true;
+      _loadingMoreLibrary = false;
+      _loadMoreLibraryError = null;
       _libraryError = null;
     });
     await _loadLibrary(force: true);
@@ -301,8 +405,13 @@ class _JmProfilePageState extends State<JmProfilePage>
     if (_lastLoggedIn != loggedIn) {
       _lastLoggedIn = loggedIn;
       _cache.clear();
+      _libraryPage.clear();
+      _libraryHasMore.clear();
+      _libraryEpoch++;
       _favoriteFolders = const [];
       _favoriteFolderId = '0';
+      _loadingMoreLibrary = false;
+      _loadMoreLibraryError = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_loadAll());
       });
@@ -332,10 +441,14 @@ class _JmProfilePageState extends State<JmProfilePage>
       selectedFolderId: _favoriteFolderId,
       items: items,
       loading: _loadingLibrary,
+      loadingMore: _loadingMoreLibrary,
+      loadMoreError: _loadMoreLibraryError,
+      hasMore: _libraryHasMore[_tab] ?? false,
       error: _libraryError,
       readingHistory: controller.readingHistory,
       onSelectTab: _selectTab,
       onSelectFolder: _selectFavoriteFolder,
+      onLoadMore: () => unawaited(_loadMoreLibrary(manual: true)),
       onRetry: () => _loadLibrary(force: true),
       onOpen: _openItem,
     );
@@ -364,7 +477,8 @@ class _JmProfilePageState extends State<JmProfilePage>
         child: JmRefreshIndicator(
           onRefresh: _loadAll,
           child: ListView(
-            key: PageStorageKey<String>('jm-profile-v2-$loggedIn'),
+            controller: _profileScroll,
+            key: PageStorageKey<String>('jm-profile-scroll-v2-$loggedIn'),
             physics: const BouncingScrollPhysics(
               parent: AlwaysScrollableScrollPhysics(),
             ),
@@ -776,10 +890,14 @@ class _LibrarySection extends StatelessWidget {
     required this.selectedFolderId,
     required this.items,
     required this.loading,
+    required this.loadingMore,
+    required this.loadMoreError,
+    required this.hasMore,
     required this.error,
     required this.readingHistory,
     required this.onSelectTab,
     required this.onSelectFolder,
+    required this.onLoadMore,
     required this.onRetry,
     required this.onOpen,
   });
@@ -790,10 +908,14 @@ class _LibrarySection extends StatelessWidget {
   final String selectedFolderId;
   final List<JmComicSummary> items;
   final bool loading;
+  final bool loadingMore;
+  final String? loadMoreError;
+  final bool hasMore;
   final String? error;
   final List<JmReadingPosition> readingHistory;
   final ValueChanged<int> onSelectTab;
   final ValueChanged<String> onSelectFolder;
+  final VoidCallback onLoadMore;
   final VoidCallback onRetry;
   final ValueChanged<JmComicSummary> onOpen;
 
@@ -943,7 +1065,73 @@ class _LibrarySection extends StatelessWidget {
               );
             },
           ),
+        if (loggedIn && selectedTab != 2 && items.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          _LibraryPaginationFooter(
+            loading: loadingMore,
+            error: loadMoreError,
+            hasMore: hasMore,
+            onLoadMore: onLoadMore,
+          ),
+        ],
       ],
+    );
+  }
+}
+
+class _LibraryPaginationFooter extends StatelessWidget {
+  const _LibraryPaginationFooter({
+    required this.loading,
+    required this.error,
+    required this.hasMore,
+    required this.onLoadMore,
+  });
+
+  final bool loading;
+  final String? error;
+  final bool hasMore;
+  final VoidCallback onLoadMore;
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            SizedBox(width: 8),
+            Text('正在加载更多', style: TextStyle(fontSize: 10.5)),
+          ],
+        ),
+      );
+    }
+    if (error != null) {
+      return Center(
+        child: TextButton.icon(
+          onPressed: onLoadMore,
+          icon: const Icon(Icons.refresh_rounded, size: 17),
+          label: const Text('加载失败，点此重试'),
+        ),
+      );
+    }
+    if (hasMore) {
+      return Center(
+        child: TextButton(onPressed: onLoadMore, child: const Text('加载更多')),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Text(
+        '已经到底了',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: context.jmSubtle, fontSize: 10),
+      ),
     );
   }
 }

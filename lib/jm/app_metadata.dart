@@ -1,14 +1,14 @@
 abstract final class JmAppMetadata {
-  static const String version = '0.7.5';
-  static const String build = '13';
+  static const String version = '0.7.6';
+  static const String build = '14';
   static const String versionLabel = 'v$version ($build)';
-  static const String releaseTitle = '收藏夹筛选与个人中心完善版';
+  static const String releaseTitle = '个人中心内容库分页完善版';
   static const List<String> releaseNotes = [
-    '个人中心“收藏”新增全部收藏与自定义收藏夹横向切换，并显示文件夹数量。',
-    '切换收藏夹会重新加载对应内容，使用独立空状态、错误提示和重试入口。',
-    '收藏夹列表读取失败时自动回退默认收藏，不影响其他个人中心功能。',
-    '新增收藏夹切换、接口失败降级、单文件夹读取失败和桌面自适应回归测试。',
-    '版本提升到 0.7.5+13，五端产物继续由 GitHub Actions 构建。',
+    '个人中心收藏和追漫新增滚动分页，自动加载下一页并按漫画 ID 去重。',
+    '增加“正在加载更多 / 加载失败，点此重试 / 已经到底了”状态，失败后不会自动无限重试。',
+    '收藏、追漫和收藏夹分页状态彼此隔离，切换标签或收藏夹不会串页。',
+    '新增收藏分页去重、追漫独立分页、加载失败重试和切页隔离测试。',
+    '版本提升到 0.7.6+14，五端产物继续由 GitHub Actions 构建。',
   ];
   static const String githubOwner = 'DearLicy';
   static const String githubRepo = 'JMora';

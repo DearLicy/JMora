@@ -113,6 +113,73 @@ class _FolderSwitchErrorProfileApi extends _LoggedProfileApi {
   }
 }
 
+const _pagedComicOne = JmComicSummary(
+  id: 'paged-1',
+  name: '分页漫画一',
+  author: '作者一',
+  description: '',
+  coverUrl: '',
+  category: '',
+  subCategory: '',
+  updateAt: 0,
+  addDate: '',
+  isFavorite: true,
+  liked: false,
+);
+
+const _pagedComicTwo = JmComicSummary(
+  id: 'paged-2',
+  name: '分页漫画二',
+  author: '作者二',
+  description: '',
+  coverUrl: '',
+  category: '',
+  subCategory: '',
+  updateAt: 0,
+  addDate: '',
+  isFavorite: true,
+  liked: false,
+);
+
+class _PagedProfileApi extends _LoggedProfileApi {
+  _PagedProfileApi({this.failPageTwo = false});
+
+  bool failPageTwo;
+  final List<int> requestedPages = [];
+  final List<int> requestedWatchPages = [];
+
+  @override
+  Future<List<JmFavoriteFolder>> getFavoriteFolders() async => const [];
+
+  @override
+  Future<JmPagedComics> getFavorites({
+    int page = 1,
+    String folderId = '0',
+  }) async {
+    requestedPages.add(page);
+    if (page == 2 && failPageTwo) {
+      throw const JmApiException('第二页读取失败');
+    }
+    final items = switch (page) {
+      1 => const [_pagedComicOne],
+      2 => const [_pagedComicOne, _pagedComicTwo],
+      _ => const <JmComicSummary>[],
+    };
+    return JmPagedComics(items: items, total: 2, page: page);
+  }
+
+  @override
+  Future<JmPagedComics> getWatchList({int page = 1}) async {
+    requestedWatchPages.add(page);
+    final items = switch (page) {
+      1 => const [_pagedComicOne],
+      2 => const [_pagedComicTwo],
+      _ => const <JmComicSummary>[],
+    };
+    return JmPagedComics(items: items, total: 2, page: page);
+  }
+}
+
 Future<void> _sendControlShortcut(
   WidgetTester tester,
   LogicalKeyboardKey key,
@@ -483,6 +550,162 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('内容没有加载出来'), findsOneWidget);
     expect(find.text('重新加载'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'profile favorite library loads the next page without duplicates',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final api = _PagedProfileApi();
+      const user = JmUser(
+        uid: '9010',
+        username: '分页测试',
+        email: '',
+        photo: '',
+        coin: 100,
+        level: 3,
+        levelName: 'Lv.3',
+        exp: 20,
+        nextLevelExp: 100,
+        expPercent: 20,
+        favorites: 2,
+        favoriteLimit: 100,
+        adFree: false,
+        badges: [],
+        session: 'session-test',
+        token: 'token-test',
+      );
+      await tester.pumpWidget(
+        await _buildTestApp(
+          const JmProfilePage(),
+          apiOverride: api,
+          initialValues: {
+            'jm_user': jsonEncode(user.toJson()),
+            'jm_token': 'token-test',
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('分页漫画一'), findsOneWidget);
+      expect(find.text('分页漫画二'), findsNothing);
+      final scroll = find.byKey(
+        const PageStorageKey<String>('jm-profile-scroll-v2-true'),
+      );
+      await tester.fling(scroll, const Offset(0, -1200), 1800);
+      await tester.pumpAndSettle();
+
+      expect(api.requestedPages, [1, 2]);
+      expect(find.text('分页漫画一'), findsOneWidget);
+      expect(find.text('分页漫画二'), findsOneWidget);
+      expect(find.text('已经到底了'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('profile load-more failure can retry the same page', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedProfileApi(failPageTwo: true);
+    const user = JmUser(
+      uid: '9011',
+      username: '分页失败',
+      email: '',
+      photo: '',
+      coin: 100,
+      level: 3,
+      levelName: 'Lv.3',
+      exp: 20,
+      nextLevelExp: 100,
+      expPercent: 20,
+      favorites: 2,
+      favoriteLimit: 100,
+      adFree: false,
+      badges: [],
+      session: 'session-test',
+      token: 'token-test',
+    );
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmProfilePage(),
+        apiOverride: api,
+        initialValues: {
+          'jm_user': jsonEncode(user.toJson()),
+          'jm_token': 'token-test',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final scroll = find.byKey(
+      const PageStorageKey<String>('jm-profile-scroll-v2-true'),
+    );
+    await tester.fling(scroll, const Offset(0, -1200), 1800);
+    await tester.pumpAndSettle();
+    expect(find.text('加载失败，点此重试'), findsOneWidget);
+
+    api.failPageTwo = false;
+    await tester.tap(find.text('加载失败，点此重试'));
+    await tester.pumpAndSettle();
+    expect(api.requestedPages, [1, 2, 2]);
+    expect(find.text('分页漫画二'), findsOneWidget);
+    expect(find.text('已经到底了'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('profile watch list paginates independently from favorites', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedProfileApi();
+    const user = JmUser(
+      uid: '9012',
+      username: '追漫分页',
+      email: '',
+      photo: '',
+      coin: 100,
+      level: 3,
+      levelName: 'Lv.3',
+      exp: 20,
+      nextLevelExp: 100,
+      expPercent: 20,
+      favorites: 2,
+      favoriteLimit: 100,
+      adFree: false,
+      badges: [],
+      session: 'session-test',
+      token: 'token-test',
+    );
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmProfilePage(),
+        apiOverride: api,
+        initialValues: {
+          'jm_user': jsonEncode(user.toJson()),
+          'jm_token': 'token-test',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('追漫'));
+    await tester.pumpAndSettle();
+    expect(find.text('分页漫画一'), findsOneWidget);
+    final scroll = find.byKey(
+      const PageStorageKey<String>('jm-profile-scroll-v2-true'),
+    );
+    await tester.fling(scroll, const Offset(0, -1200), 1800);
+    await tester.pumpAndSettle();
+
+    expect(api.requestedPages, [1]);
+    expect(api.requestedWatchPages, [1, 2]);
+    expect(find.text('分页漫画二'), findsOneWidget);
+    expect(find.text('已经到底了'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
