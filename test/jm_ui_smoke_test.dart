@@ -298,7 +298,9 @@ void _useDesktopTestView(WidgetTester tester) {
 bool _tabVisible(WidgetTester tester, int index) {
   final finder = find.byKey(const ValueKey('jm-root-pages'));
   if (finder.evaluate().isEmpty) return false;
-  return tester.widget<IndexedStack>(finder).index == index;
+  final controller = tester.widget<PageView>(finder).controller;
+  final page = controller?.page;
+  return page != null && (page - index).abs() < 0.01;
 }
 
 void main() {
@@ -1059,7 +1061,8 @@ void main() {
       await tester.pump();
       expect(_tabVisible(tester, 3), isFalse);
       expect(_tabVisible(tester, 1), isTrue);
-      expect(find.text('我的内容'), findsNothing);
+      expect(find.text('我的内容').hitTestable(), findsNothing);
+      expect(find.text('正在整理分类').hitTestable(), findsOneWidget);
 
       await tester.pumpAndSettle();
       expect(_tabVisible(tester, 3), isFalse);

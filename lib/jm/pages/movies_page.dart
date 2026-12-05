@@ -22,7 +22,8 @@ class JmMoviesPage extends StatefulWidget {
   State<JmMoviesPage> createState() => _JmMoviesPageState();
 }
 
-class _JmMoviesPageState extends State<JmMoviesPage> {
+class _JmMoviesPageState extends State<JmMoviesPage>
+    with AutomaticKeepAliveClientMixin {
   static const _types = <(String, String, IconData)>[
     ('movie', '电影', Icons.movie_outlined),
     ('video', '视频', Icons.video_library_outlined),
@@ -39,6 +40,9 @@ class _JmMoviesPageState extends State<JmMoviesPage> {
   bool _loading = true;
   bool _loadingMore = false;
   String? _error;
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
@@ -136,6 +140,7 @@ class _JmMoviesPageState extends State<JmMoviesPage> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(

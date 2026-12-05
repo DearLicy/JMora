@@ -1,14 +1,14 @@
 abstract final class JmAppMetadata {
-  static const String version = '0.8.8';
-  static const String build = '26';
+  static const String version = '0.8.9';
+  static const String build = '27';
   static const String versionLabel = 'v$version ($build)';
-  static const String releaseTitle = '任务奖励领取与确认版';
+  static const String releaseTitle = '主页面切换与 Web 图片稳定版';
   static const List<String> releaseNotes = [
-    '可领取任务卡片新增“领取奖励”，提交官方 `coin` 接口的 UID 与 task_id。',
-    '领取前显示奖励确认弹窗，提交中禁用重复操作，成功后自动刷新任务状态。',
-    '失败、登录失效或网络异常时保留可领取状态并显示错误，不伪造奖励。',
-    '任务模型兼容官方 `done` 完成字段，新增请求字段、成功领取和失败恢复测试。',
-    '版本提升到 0.8.8+26，五端产物继续由 GitHub Actions 构建。',
+    '主标签改为懒加载 PageView，只布局当前页面，避免旧页面画面盖在新页面命中区域上。',
+    '首页、分类、影片、我的继续保留滚动位置、分页和已加载状态，四项底部导航与系统返回同步。',
+    'Web 封面改用 Flutter 管理的 HTML 图片回退策略，消除每个封面单独注册平台视图造成的残留合成层。',
+    'Web 端暂停封面 Hero 飞行动画，避免路由返回后 HTML 图片层停留在新页面之上。',
+    '版本提升到 0.8.9+27，五端产物继续由 GitHub Actions 构建。',
   ];
   static const String githubOwner = 'DearLicy';
   static const String githubRepo = 'JMora';

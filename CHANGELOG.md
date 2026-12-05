@@ -2,6 +2,23 @@
 
 All notable changes to JMora are documented here.
 
+## [0.8.9] - 2026-12-05
+
+### Fixed
+
+- 主标签容器从 `IndexedStack` 改为禁用滑动的懒加载 `PageView`，只让当前页面参与布局、绘制和命中测试，切换后不再残留“我的”旧画面。
+- 四个主页面继续使用 `AutomaticKeepAliveClientMixin` 保留滚动位置、分页游标和已加载数据；影片页也补齐状态保活。
+- Web 封面改用 `WebHtmlElementStrategy.prefer`，由 Flutter 引擎统一管理无 CORS 的 HTML `<img>` 平台视图，移除每个封面独立注册 `HtmlElementView` 的旧实现。
+- Web 端禁用封面 `Hero` 飞行动画，避免从详情页返回或在主标签间切换时，HTML 图片层停留在新页面之上。
+- 主标签快速连续切换、系统返回和桌面数字快捷键继续只落到最终选中页面。
+
+### Verified
+
+- Widget 回归覆盖切换首帧旧页面不可点击、新页面立即可命中、快速连续切换、四个主标签快捷键和“我的”滚动位置恢复。
+- `dart format --output=none --set-exit-if-changed lib test` 通过。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 全部通过。
+
 ## [0.8.8] - 2026-12-05
 
 ### Added

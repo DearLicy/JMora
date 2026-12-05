@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/jm_models.dart';
@@ -45,7 +46,10 @@ class JmCoverImage extends StatelessWidget {
       child: image,
     );
     final tag = heroTag;
-    if (tag == null) return clipped;
+    // Hero flights cannot snapshot Web platform views reliably. Keeping the
+    // cover inside a Hero can leave its HTML layer above the destination route
+    // after back navigation, so Web routes transition without cover flights.
+    if (tag == null || kIsWeb) return clipped;
     return Hero(tag: tag, child: clipped);
   }
 }

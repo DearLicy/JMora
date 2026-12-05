@@ -142,7 +142,7 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
   ];
 
   late int _index;
-  late final Set<int> _visited;
+  late final PageController _tabController;
   final List<int> _tabHistory = [];
   bool _startupChecksRunning = false;
   bool _announcementSheetOpen = false;
@@ -160,7 +160,7 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _index = widget.initialIndex.clamp(0, _pages.length - 1);
-    _visited = {_index};
+    _tabController = PageController(initialPage: _index, keepPage: false);
     WidgetsBinding.instance.addObserver(this);
     if (widget.enableStartupChecks) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -172,6 +172,7 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _tabController.dispose();
     super.dispose();
   }
 
@@ -286,18 +287,18 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
     final extendedRail = width >= JmBreakpoints.wide;
     final pages = ColoredBox(
       color: Theme.of(context).scaffoldBackgroundColor,
-      // IndexedStack only paints and hit-tests its selected child.  Using a
-      // manual Stack with opacity/slide transitions can leave a composited old
-      // layer visible on low-end web/mobile renderers even after the selected
-      // index changes.  Keep the pages mounted for state preservation, but let
-      // the framework own the visibility boundary.
-      child: IndexedStack(
+      // A one-page PageView keeps only the active primary page in the layout
+      // pipeline.  IndexedStack laid out every visited page and could leave an
+      // old composited layer visible on low-end Web/mobile GPUs while hit
+      // testing had already moved to the new page.  KeepAlive on each primary
+      // page preserves its state without keeping hidden pages in layout.
+      child: PageView(
         key: const ValueKey('jm-root-pages'),
-        index: _index,
-        sizing: StackFit.expand,
-        clipBehavior: Clip.none,
+        controller: _tabController,
+        physics: const NeverScrollableScrollPhysics(),
+        allowImplicitScrolling: false,
+        clipBehavior: Clip.hardEdge,
         children: List.generate(_pages.length, (index) {
-          if (!_visited.contains(index)) return const SizedBox.shrink();
           final selected = index == _index;
           return TickerMode(
             key: ValueKey('jm-tab-page-$index'),
@@ -461,8 +462,10 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
         if (_tabHistory.length > 16) _tabHistory.removeAt(0);
       }
       _index = value;
-      _visited.add(value);
     });
+    if (_tabController.hasClients) {
+      _tabController.jumpToPage(value);
+    }
   }
 
   void _goBackInTabs() {

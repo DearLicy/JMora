@@ -511,3 +511,18 @@ flutter test --no-pub                                     -> 100 tests passed
 - 任务称号/徽章选择仍保持只读边界，未伪造兑换结果。
 
 正式五端产物由 `main` CI 和 `v0.8.8` Release workflow 生成。
+
+## 0.8.9 主页面切换与 Web 图片平台视图
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，80 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 100 tests passed
+```
+
+- 主标签从会同时布局所有已访问页面的 `IndexedStack` 改为禁用滑动的懒加载 `PageView`；切换时只让当前页参与布局、绘制和命中测试。
+- 首页、分类、影片和我的均声明 KeepAlive，返回原标签后继续保留滚动位置、分页游标、筛选条件和已加载内容。
+- Widget 回归覆盖旧页首帧不可点击、新页立即可命中、快速连续切换、系统返回历史、桌面数字快捷键和我的滚动位置恢复。
+- Web 封面改用 `WebHtmlElementStrategy.prefer`，由 Flutter 引擎管理无 CORS 的 HTML `<img>`；业务代码不再为每张封面注册独立 `HtmlElementView`。
+- Web 端暂停封面 Hero 飞行，避免 HTML 图片平台视图在详情页返回后停留到新的主页面或路由之上。
+- 未在本机生成 APK/IPA；最终五端构建和 Pages 部署交给 GitHub Actions。
