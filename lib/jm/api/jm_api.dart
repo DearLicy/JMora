@@ -1007,6 +1007,26 @@ class JmApi {
     return JmFavoriteResult.fromJson(data);
   }
 
+  Future<JmFavoriteResult> editNovelFavoriteFolder({
+    required String type,
+    required String folderName,
+    String folderId = '',
+    String novelId = '',
+  }) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/novel_favorites_folder',
+      form: {
+        'type': type,
+        'folder_id': folderId,
+        'folder_name': folderName.trim(),
+        'nid': novelId,
+      },
+      post: true,
+      allowRouteFallback: false,
+    );
+    return JmFavoriteResult.fromJson(data);
+  }
+
   Future<JmNovelChapterContent> getNovelChapter({
     required String novelId,
     required String chapterId,

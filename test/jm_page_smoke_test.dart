@@ -238,12 +238,14 @@ class _PagedNovelApi extends _FakeJmApi {
     this.failInitialFavorites = false,
     this.emptyAllFavorites = false,
     this.failCommentPageTwo = false,
+    this.failFolderMutation = false,
   });
 
   bool failFavoritePageTwo;
   bool failInitialFavorites;
   bool emptyAllFavorites;
   bool failCommentPageTwo;
+  bool failFolderMutation;
   final List<int> requestedFavoritePages = [];
   final List<String> requestedFolderIds = [];
   final List<String> requestedNovelFavoriteIds = [];
@@ -251,6 +253,13 @@ class _PagedNovelApi extends _FakeJmApi {
   final List<int> requestedForumPages = [];
   final List<String> requestedForumNovelIds = [];
   final List<String> postedComments = [];
+  final List<({String type, String folderId, String folderName})>
+  requestedFolderEdits = [];
+  final List<JmFavoriteFolder> _folders = [
+    const JmFavoriteFolder(id: 'folder-1', name: '剧情小说', count: 8),
+    const JmFavoriteFolder(id: 'folder-2', name: '短篇小说', count: 0),
+  ];
+  int _nextFolderId = 3;
   int _favoriteToggleCount = 0;
 
   @override
@@ -277,23 +286,17 @@ class _PagedNovelApi extends _FakeJmApi {
       throw const JmApiException('小说收藏读取失败');
     }
     if (emptyAllFavorites) {
-      return const JmNovelFavoritesPage(
+      return JmNovelFavoritesPage(
         items: [],
-        folders: [
-          JmFavoriteFolder(id: 'folder-1', name: '剧情小说', count: 0),
-          JmFavoriteFolder(id: 'folder-2', name: '短篇小说', count: 0),
-        ],
+        folders: _folders,
         total: 0,
         page: 1,
       );
     }
     if (folderId == 'folder-2') {
-      return const JmNovelFavoritesPage(
+      return JmNovelFavoritesPage(
         items: [],
-        folders: [
-          JmFavoriteFolder(id: 'folder-1', name: '剧情小说', count: 8),
-          JmFavoriteFolder(id: 'folder-2', name: '短篇小说', count: 0),
-        ],
+        folders: _folders,
         total: 0,
         page: 1,
       );
@@ -301,10 +304,7 @@ class _PagedNovelApi extends _FakeJmApi {
     if (folderId != '0') {
       return JmNovelFavoritesPage(
         items: [_novelSummary('folder-1-novel', '收藏夹小说')],
-        folders: const [
-          JmFavoriteFolder(id: 'folder-1', name: '剧情小说', count: 1),
-          JmFavoriteFolder(id: 'folder-2', name: '短篇小说', count: 0),
-        ],
+        folders: _folders,
         total: 1,
         page: page,
       );
@@ -326,10 +326,7 @@ class _PagedNovelApi extends _FakeJmApi {
     };
     return JmNovelFavoritesPage(
       items: items,
-      folders: const [
-        JmFavoriteFolder(id: 'folder-1', name: '剧情小说', count: 8),
-        JmFavoriteFolder(id: 'folder-2', name: '短篇小说', count: 0),
-      ],
+      folders: _folders,
       total: 8,
       page: page,
     );
@@ -435,6 +432,47 @@ class _PagedNovelApi extends _FakeJmApi {
   }) async {
     postedComments.add(content);
     return '评论已发送';
+  }
+
+  @override
+  Future<JmFavoriteResult> editNovelFavoriteFolder({
+    required String type,
+    required String folderName,
+    String folderId = '',
+    String novelId = '',
+  }) async {
+    requestedFolderEdits.add((
+      type: type,
+      folderId: folderId,
+      folderName: folderName,
+    ));
+    if (failFolderMutation) {
+      throw const JmApiException('收藏夹操作失败');
+    }
+    if (type == 'add') {
+      final id = 'folder-${_nextFolderId++}';
+      _folders.add(JmFavoriteFolder(id: id, name: folderName, count: 0));
+    } else if (type == 'edit') {
+      final index = _folders.indexWhere((folder) => folder.id == folderId);
+      if (index >= 0) {
+        _folders[index] = JmFavoriteFolder(
+          id: folderId,
+          name: folderName,
+          count: _folders[index].count,
+        );
+      }
+    } else if (type == 'del') {
+      _folders.removeWhere((folder) => folder.id == folderId);
+    }
+    return JmFavoriteResult(
+      status: 'ok',
+      type: JmFavoriteType.unknown,
+      message: type == 'add'
+          ? '收藏夹已创建'
+          : type == 'edit'
+          ? '收藏夹已重命名'
+          : '收藏夹已删除',
+    );
   }
 }
 
@@ -765,6 +803,142 @@ void main() {
     await tester.tap(find.text('重新加载'));
     await tester.pumpAndSettle();
     expect(find.text('收藏小说1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('novel folder manager creates, renames and deletes folders', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedNovelApi();
+    await tester.pumpWidget(
+      await _app(
+        const JmNovelsPage(),
+        apiOverride: api,
+        initialValues: _novelLoggedInPreferences,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('小说收藏'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('管理'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('jm-novel-folder-manager')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('jm-novel-folder-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jm-folder-name-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('请输入收藏夹名称'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('jm-folder-name-input')),
+      '新收藏夹',
+    );
+    await tester.tap(find.byKey(const ValueKey('jm-folder-name-confirm')));
+    await tester.pumpAndSettle();
+    expect(api.requestedFolderEdits.last.type, 'add');
+    expect(
+      find.byKey(const ValueKey('jm-novel-folder-row-folder-3')),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('jm-novel-folder-rename-folder-1')),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('jm-folder-name-input')),
+      '剧情精选',
+    );
+    await tester.tap(find.byKey(const ValueKey('jm-folder-name-confirm')));
+    await tester.pumpAndSettle();
+    expect(api.requestedFolderEdits.last.type, 'edit');
+    expect(api.requestedFolderEdits.last.folderId, 'folder-1');
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('jm-novel-folder-row-folder-1')),
+        matching: find.text('剧情精选'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('jm-novel-folder-delete-folder-3')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jm-folder-delete-confirm')));
+    await tester.pumpAndSettle();
+    expect(api.requestedFolderEdits.last.type, 'del');
+    expect(
+      find.byKey(const ValueKey('jm-novel-folder-row-folder-3')),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('novel folder mutation failure keeps the manager usable', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedNovelApi(failFolderMutation: true);
+    await tester.pumpWidget(
+      await _app(
+        const JmNovelsPage(),
+        apiOverride: api,
+        initialValues: _novelLoggedInPreferences,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('小说收藏'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('管理'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jm-novel-folder-add')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('jm-folder-name-input')),
+      '失败收藏夹',
+    );
+    await tester.tap(find.byKey(const ValueKey('jm-folder-name-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(api.requestedFolderEdits.single.type, 'add');
+    expect(find.text('收藏夹操作失败'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('jm-novel-folder-manager')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('novel folder manager adapts to desktop width', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedNovelApi();
+    await tester.pumpWidget(
+      await _app(
+        const JmNovelsPage(),
+        apiOverride: api,
+        initialValues: _novelLoggedInPreferences,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('小说收藏'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('管理'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('jm-novel-folder-manager')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('jm-novel-folder-add')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

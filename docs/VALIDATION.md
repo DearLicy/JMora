@@ -386,3 +386,19 @@ flutter test --no-pub                                     -> 65 tests passed
 - Widget 回归覆盖点赞/取消点赞、评论分页、加载更多失败重试、登录发送、游客登录提示和 320px 紧凑手机布局。
 
 正式五端产物由 `main` CI 和 `v0.8.0` Release workflow 生成。
+
+## 0.8.1 小说收藏夹管理完善
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，74 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 68 tests passed
+```
+
+- APK 静态代码确认 `/novel_favorites_folder` 使用 POST 表单 `{type,folder_id,folder_name,nid}`，操作类型为 `add/edit/del`。
+- 收藏管理面板支持创建、重命名和删除；空名称被前置拦截，删除前要求确认。
+- 写接口失败时面板保持可用并展示官方/网络错误；成功后重新读取 `/novel_favorites` 的 `folder_list`。
+- 删除当前筛选收藏夹后会回退到“全部收藏”，避免继续请求不存在的 folder_id。
+- Widget 回归覆盖新建、重命名、删除、空名称校验、写失败、桌面布局和管理面板保持。
+
+正式五端产物由 `main` CI 和 `v0.8.1` Release workflow 生成。
