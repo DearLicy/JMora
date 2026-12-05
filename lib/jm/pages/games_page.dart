@@ -21,44 +21,114 @@ class JmGamesPage extends StatefulWidget {
 }
 
 class _JmGamesPageState extends State<JmGamesPage> {
+  final _scroll = ScrollController();
   JmGameCatalog? _catalog;
   String _category = '';
+  int _page = 0;
+  int _epoch = 0;
   bool _loading = true;
+  bool _loadingMore = false;
+  bool _hasMore = false;
   String? _error;
+  String? _loadMoreError;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _scroll.addListener(_onScroll);
+    _load(reset: true);
   }
 
-  Future<void> _load() async {
+  @override
+  void dispose() {
+    _scroll
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scroll.hasClients || _scroll.position.extentAfter > 520) return;
+    unawaited(_load());
+  }
+
+  Future<void> _load({bool reset = false, bool manual = false}) async {
+    if (_loadingMore && !reset) return;
+    if (!reset && (!manual && _loadMoreError != null || !_hasMore)) return;
+    final next = reset ? 1 : _page + 1;
+    final epoch = reset ? ++_epoch : _epoch;
     setState(() {
-      _loading = true;
-      _error = null;
+      if (reset) {
+        _loading = true;
+        _loadingMore = false;
+        _loadMoreError = null;
+        _error = null;
+      } else {
+        _loadingMore = true;
+        _loadMoreError = null;
+      }
     });
     try {
       final catalog = await context.read<JmAppController>().api.getGames(
+        page: next,
         category: _category,
       );
-      if (!mounted) return;
+      if (!mounted || epoch != _epoch) return;
+      final current = _catalog;
+      final items = reset
+          ? catalog.items
+          : [
+              ...?current?.items,
+              ...catalog.items.where(
+                (item) => !(current?.items ?? const []).any(
+                  (old) => old.id == item.id,
+                ),
+              ),
+            ];
       setState(() {
-        _catalog = catalog;
+        _catalog = JmGameCatalog(
+          items: items,
+          hot: reset ? catalog.hot : current?.hot ?? const [],
+          categories: reset
+              ? catalog.categories
+              : current?.categories ?? const [],
+          total: catalog.total,
+          page: catalog.page,
+        );
+        _page = catalog.page > 0 ? catalog.page : next;
+        _hasMore =
+            catalog.items.isNotEmpty &&
+            (catalog.total <= 0 || items.length < catalog.total);
         _loading = false;
+        _loadingMore = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || epoch != _epoch) return;
       setState(() {
         _loading = false;
-        _error = error.toString();
+        _loadingMore = false;
+        if (reset) {
+          _error = error.toString();
+        } else {
+          _loadMoreError = error.toString();
+        }
       });
     }
   }
 
   Future<void> _selectCategory(String slug) async {
     if (slug == _category) return;
-    setState(() => _category = slug);
-    await _load();
+    _epoch++;
+    setState(() {
+      _category = slug;
+      _catalog = null;
+      _page = 0;
+      _hasMore = false;
+      _loadingMore = false;
+      _loadMoreError = null;
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    await _load(reset: true);
   }
 
   Future<void> _open(JmGame game) async {
@@ -95,13 +165,18 @@ class _JmGamesPageState extends State<JmGamesPage> {
           child: _loading
               ? const JmLoading(label: '正在整理游戏库')
               : _error != null
-              ? JmErrorState(message: _error!, onRetry: _load)
+              ? JmErrorState(
+                  message: _error!,
+                  onRetry: () => _load(reset: true),
+                )
               : catalog == null || catalog.items.isEmpty
               ? const JmEmptyState(title: '游戏库暂时没有内容')
               : JmRefreshIndicator(
                   color: JmColors.accent,
-                  onRefresh: _load,
+                  onRefresh: () => _load(reset: true),
                   child: CustomScrollView(
+                    key: const ValueKey('jm-games-scroll'),
+                    controller: _scroll,
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
                       SliverToBoxAdapter(
@@ -117,6 +192,9 @@ class _JmGamesPageState extends State<JmGamesPage> {
                               itemBuilder: (context, index) {
                                 final category = catalog.categories[index];
                                 return JmTagChip(
+                                  key: ValueKey(
+                                    'jm-game-category-${category.slug}',
+                                  ),
                                   text: category.name,
                                   active: category.slug == _category,
                                   onTap: () => _selectCategory(category.slug),
@@ -148,6 +226,9 @@ class _JmGamesPageState extends State<JmGamesPage> {
                                     itemBuilder: (context, index) => SizedBox(
                                       width: 300,
                                       child: _GameCard(
+                                        key: ValueKey(
+                                          'jm-game-hot-${catalog.hot[index].id}',
+                                        ),
                                         game: catalog.hot[index],
                                         compact: true,
                                         onTap: () => _open(catalog.hot[index]),
@@ -184,10 +265,22 @@ class _JmGamesPageState extends State<JmGamesPage> {
                           ) {
                             final game = catalog.items[index];
                             return _GameCard(
+                              key: ValueKey('jm-game-item-${game.id}'),
                               game: game,
                               onTap: () => _open(game),
                             );
                           }, childCount: catalog.items.length),
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 0, 18, 34),
+                          child: _GamesPaginationFooter(
+                            loading: _loadingMore,
+                            error: _loadMoreError,
+                            hasMore: _hasMore,
+                            onLoadMore: () => unawaited(_load(manual: true)),
+                          ),
                         ),
                       ),
                     ],
@@ -199,8 +292,66 @@ class _JmGamesPageState extends State<JmGamesPage> {
   }
 }
 
+class _GamesPaginationFooter extends StatelessWidget {
+  const _GamesPaginationFooter({
+    required this.loading,
+    required this.error,
+    required this.hasMore,
+    required this.onLoadMore,
+  });
+
+  final bool loading;
+  final String? error;
+  final bool hasMore;
+  final VoidCallback onLoadMore;
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            SizedBox(width: 8),
+            Text('正在加载更多', style: TextStyle(fontSize: 10.5)),
+          ],
+        ),
+      );
+    }
+    if (error != null) {
+      return Center(
+        child: TextButton.icon(
+          onPressed: onLoadMore,
+          icon: const Icon(Icons.refresh_rounded, size: 17),
+          label: const Text('加载失败，点此重试'),
+        ),
+      );
+    }
+    if (hasMore) {
+      return Center(
+        child: TextButton(onPressed: onLoadMore, child: const Text('加载更多')),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Text(
+        '已经到底了',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: context.jmSubtle, fontSize: 10),
+      ),
+    );
+  }
+}
+
 class _GameCard extends StatelessWidget {
   const _GameCard({
+    super.key,
     required this.game,
     required this.onTap,
     this.compact = false,

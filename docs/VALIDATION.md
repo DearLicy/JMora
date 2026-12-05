@@ -322,3 +322,19 @@ flutter test --no-pub                                     -> 49 tests passed
 - 回归测试覆盖收藏分页去重、追漫独立分页、加载失败重试和切页隔离。
 
 正式五端产物由 `main` CI 和 `v0.7.6` Release workflow 生成。
+
+## 0.7.7 游戏库分页与内容浏览完善
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，74 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 51 tests passed
+```
+
+- 游戏库按 `/allgames` 的 `page` 参数追加数据，按游戏 ID 去重。
+- 第一页内容不足一屏时显示“加载更多”按钮；内容足够时接近底部自动加载。
+- 分类切换会重置页码、回到顶部并使旧请求失效，避免旧分类覆盖新列表。
+- 加载失败后暂停自动请求，只通过用户点击“加载失败，点此重试”重新请求。
+- 回归覆盖游戏分页、分类重置、重复项、失败重试和到底状态。
+
+正式五端产物由 `main` CI 和 `v0.7.7` Release workflow 生成。

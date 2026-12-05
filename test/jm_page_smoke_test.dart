@@ -6,10 +6,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:jmora/jm/api/jm_api.dart';
 import 'package:jmora/jm/auth/jm_app_controller.dart';
 import 'package:jmora/jm/auth/jm_preferences_controller.dart';
+import 'package:jmora/jm/models/jm_extended_models.dart';
 import 'package:jmora/jm/models/jm_models.dart';
 import 'package:jmora/jm/models/jm_movie_models.dart';
 import 'package:jmora/jm/pages/category_page.dart';
 import 'package:jmora/jm/pages/detail_page.dart';
+import 'package:jmora/jm/pages/games_page.dart';
 import 'package:jmora/jm/pages/home_page.dart';
 import 'package:jmora/jm/pages/movies_page.dart';
 import 'package:jmora/jm/pages/search_page.dart';
@@ -157,6 +159,56 @@ class _FakeJmApi extends JmApi {
   Future<List<String>> getHotTags() async => const ['校园', '恋爱', '剧情'];
 }
 
+class _PagedGamesApi extends _FakeJmApi {
+  _PagedGamesApi({this.failPageTwo = false});
+
+  bool failPageTwo;
+  final List<int> requestedPages = [];
+
+  JmGame gameFor(int index) {
+    return JmGame(
+      id: 'game-$index',
+      title: '测试游戏$index',
+      description: '游戏简介$index',
+      cover: '',
+      link: '',
+      linkTitle: '立即游玩',
+      platforms: const ['Android'],
+      category: '动作',
+      categoryType: '手游',
+      clicks: index * 10,
+      updateAt: 0,
+    );
+  }
+
+  @override
+  Future<JmGameCatalog> getGames({
+    int page = 1,
+    String category = '',
+    String gameType = '',
+    String query = '',
+  }) async {
+    requestedPages.add(page);
+    if (page == 2 && failPageTwo) {
+      throw const JmApiException('游戏第二页读取失败');
+    }
+    final items = switch (page) {
+      1 => List<JmGame>.generate(6, (index) => gameFor(index + 1)),
+      2 => [gameFor(5), gameFor(7), gameFor(8)],
+      _ => const <JmGame>[],
+    };
+    return JmGameCatalog(
+      items: items,
+      hot: page == 1 ? [gameFor(1)] : const [],
+      categories: page == 1
+          ? const [JmGameCategory(name: '动作', slug: 'action')]
+          : const [],
+      total: 8,
+      page: page,
+    );
+  }
+}
+
 Future<Widget> _app(Widget page, {JmApi? apiOverride}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
@@ -229,6 +281,76 @@ void main() {
     await tester.tap(find.text('雨夜电影'));
     await tester.pumpAndSettle();
     expect(api.requestedDetailTypes, ['video', 'cos']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('games page paginates without duplicates and resets filters', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedGamesApi();
+    await tester.pumpWidget(await _app(const JmGamesPage(), apiOverride: api));
+    await tester.pumpAndSettle();
+
+    expect(find.text('测试游戏1'), findsNWidgets(2));
+    expect(find.text('测试游戏8'), findsNothing);
+    await tester.drag(
+      find.byKey(const ValueKey('jm-games-scroll')),
+      const Offset(0, -2400),
+    );
+    await tester.pumpAndSettle();
+
+    expect(api.requestedPages, [1, 2]);
+    expect(find.text('测试游戏5'), findsOneWidget);
+    await tester.drag(
+      find.byKey(const ValueKey('jm-games-scroll')),
+      const Offset(0, -1600),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('已经到底了'), findsOneWidget);
+
+    await tester.drag(
+      find.byKey(const ValueKey('jm-games-scroll')),
+      const Offset(0, 4000),
+    );
+    await tester.pumpAndSettle();
+    final requestsBeforeCategory = api.requestedPages.length;
+    await tester.tap(find.byKey(const ValueKey('jm-game-category-action')));
+    await tester.pumpAndSettle();
+    expect(api.requestedPages.sublist(requestsBeforeCategory), [1]);
+    expect(find.text('测试游戏1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('games load-more failure pauses and retries manually', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedGamesApi(failPageTwo: true);
+    await tester.pumpWidget(await _app(const JmGamesPage(), apiOverride: api));
+    await tester.pumpAndSettle();
+
+    await tester.drag(
+      find.byKey(const ValueKey('jm-games-scroll')),
+      const Offset(0, -2400),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('加载失败，点此重试'), findsOneWidget);
+    expect(api.requestedPages, [1, 2]);
+
+    api.failPageTwo = false;
+    await tester.tap(find.text('加载失败，点此重试'));
+    await tester.pumpAndSettle();
+    expect(api.requestedPages, [1, 2, 2]);
+    expect(find.text('测试游戏5'), findsOneWidget);
+    await tester.drag(
+      find.byKey(const ValueKey('jm-games-scroll')),
+      const Offset(0, -1600),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('已经到底了'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -2,6 +2,26 @@
 
 All notable changes to JMora are documented here.
 
+## [0.7.7] - 2026-12-05
+
+### Added
+
+- 游戏库支持滚动分页，并在第一页不足一屏时提供“加载更多”按钮回退。
+- 分类切换会重置页码并回到顶部，游戏条目不重复追加。
+- 新增“正在加载更多 / 加载失败，点此重试 / 已经到底了”分页状态。
+
+### Fixed
+
+- 游戏分页失败后暂停自动加载，避免列表停在底部时反复请求同一页。
+- 游戏分类切换会失效旧请求，避免旧分类结果覆盖新分类列表。
+
+### Verified
+
+- 新增游戏分页、分类重置、重复项、失败重试和到底状态测试。
+- `dart format --output=none --set-exit-if-changed lib test` 通过。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 51 项全部通过。
+
 ## [0.7.6] - 2026-12-05
 
 ### Added
