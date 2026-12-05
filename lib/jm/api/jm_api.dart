@@ -414,9 +414,9 @@ class JmApi {
             );
           }
           lastError = '线路暂时不可用，请稍后重试';
-          if (kIsWeb && error.type == DioExceptionType.connectionError) {
-            break;
-          }
+          // A browser connection/CORS failure on one host must not prevent the
+          // remaining Web-safe hosts from being tried. This is especially
+          // important for larger /tasks responses that some routes reject.
           await _retryDelay(attempt);
         } catch (error) {
           lastError = error.toString();

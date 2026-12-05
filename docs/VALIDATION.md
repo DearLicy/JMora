@@ -540,4 +540,5 @@ flutter test --no-pub                                     -> 104 tests passed
 - 实际只读接口样本确认字段：`name`、`content`、`coin`、`rule_data.unique/value`、`percent`、`done`；称号当前值来自账号的 `level_name`，不是任务列表的 `selected` 字段。
 - JCoin/EXP 任务只展示官方进度，不发送领取请求；测试账号未执行任何 JCoin 消耗或徽章购买写操作。
 - Widget 回归覆盖四分区、称号切换确认、徽章购买成功/失败、进度归一化和写失败保留状态。
+- Web 端线路连接失败现在会继续尝试后续安全线路，不再因首个 host 失败直接终止任务列表请求。
 - 未在本机生成 APK/IPA；最终五端构建和 Pages 部署交给 GitHub Actions。
