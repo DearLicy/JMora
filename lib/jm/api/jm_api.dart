@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../models/jm_creator_models.dart';
 import '../models/jm_extended_models.dart';
 import '../models/jm_models.dart';
 import '../models/jm_movie_models.dart';
@@ -525,6 +526,64 @@ class JmApi {
   Future<JmCategoryCatalog> getCategories() async {
     final data = await _request<Map<String, dynamic>>('/categories');
     return JmCategoryCatalog.fromJson(data);
+  }
+
+  Future<JmCreatorAuthorPage> getCreatorAuthors({int page = 1}) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/creator_author',
+      query: {'page': page},
+    );
+    return JmCreatorAuthorPage.fromJson(
+      data,
+      page: page,
+      imageHost: _imageHost,
+    );
+  }
+
+  Future<JmCreatorWorkListPage> getCreatorWorks({
+    int page = 1,
+    String language = '',
+    String source = '',
+  }) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/creator_work',
+      query: {'page': page, 'language': language, 'source': source},
+    );
+    return JmCreatorWorkListPage.fromJson(
+      data,
+      page: page,
+      imageHost: _imageHost,
+    );
+  }
+
+  Future<JmCreatorProfile> getCreatorProfile({
+    required String creatorId,
+    String language = '',
+    String source = '',
+  }) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/creator_author_work',
+      query: {'id': creatorId, 'lang': language, 'source': source},
+    );
+    return JmCreatorProfile.fromJson(data, imageHost: _imageHost);
+  }
+
+  Future<JmCreatorWorkInfo> getCreatorWorkInfo({required String workId}) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/creator_work_info',
+      query: {'id': workId},
+    );
+    return JmCreatorWorkInfo.fromJson(data, imageHost: _imageHost);
+  }
+
+  Future<JmCreatorWorkDetail> getCreatorWorkDetail({
+    required String workId,
+  }) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/creator_work_info_detail',
+      query: {'id': workId},
+    );
+    return JmCreatorWorkDetail.fromJson(data, imageHost: _imageHost);
   }
 
   Future<JmSearchResult> filterCategory({

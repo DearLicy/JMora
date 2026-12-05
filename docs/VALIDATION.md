@@ -433,3 +433,18 @@ flutter test --no-pub                                     -> 70 tests passed
 - 320px、390px 与 1440px 布局测试通过；未在本机生成 APK/IPA，五端产物交给 GitHub Actions。
 
 正式五端产物由 `main` CI 和 `v0.8.3` Release workflow 生成。
+
+## 0.8.4 创作库与沉浸浏览
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，79 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 89 tests passed
+```
+
+- APK 静态分析和只读接口确认创作库五个端点：`creator_author`、`creator_work`、`creator_author_work`、`creator_work_info`、`creator_work_info_detail`。
+- 模型兼容直接 `data`、嵌套 `data.data`、字符串/数字 `total`、空 filters、相对/绝对图片地址和缺失相关作品。
+- Widget 回归覆盖作者分页失败暂停与同页重试、创作来源快速切换失效旧请求、作者/作品空状态、作者详情筛选、作品正文、图片顺序、图片浏览器、相关作品可选失败和我的页/命令面板入口。
+- 320px、390px、1440px 下作者列表、作者主页、作品详情和图片浏览器均通过布局检查；未在本机生成 APK/IPA，五端产物交给 GitHub Actions。
+
+正式五端产物由 `main` CI 和 `v0.8.4` Release workflow 生成。

@@ -16,6 +16,7 @@ import '../widgets/jm_pressable.dart';
 import 'announcements_page.dart';
 import 'announcement_sheet.dart';
 import 'category_page.dart';
+import 'creator_pages.dart';
 import 'home_page.dart';
 import 'movies_page.dart';
 import 'notifications_page.dart';
@@ -113,6 +114,14 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
       group: '服务',
       icon: Icons.campaign_rounded,
       keywords: ['远程公告', '活动'],
+    ),
+    JmCommand(
+      id: 'creators',
+      label: '创作库',
+      subtitle: '浏览作者、公开作品和创作动态',
+      group: '服务',
+      icon: Icons.brush_rounded,
+      keywords: ['作者', '作品', 'creator'],
     ),
     JmCommand(
       id: 'routes',
@@ -421,6 +430,9 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
         return;
       case 'announcements':
         await _pushPage(const JmAnnouncementsPage());
+        return;
+      case 'creators':
+        await _pushPage(const JmCreatorsPage());
         return;
       case 'routes':
         if (mounted) await showJmRoutesSheet(context);

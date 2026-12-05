@@ -1,14 +1,14 @@
 abstract final class JmAppMetadata {
-  static const String version = '0.8.3';
-  static const String build = '21';
+  static const String version = '0.8.4';
+  static const String build = '22';
   static const String versionLabel = 'v$version ($build)';
-  static const String releaseTitle = '主页面切换稳定版';
+  static const String releaseTitle = '创作者创作库与沉浸浏览版';
   static const List<String> releaseNotes = [
-    '主页面改用 IndexedStack 管理选中页，彻底移除旧页面残留的合成动画层。',
-    '从“我的”切换到首页、分类或影片时，画面、语义和命中测试在首帧同步切换。',
-    '页面状态、滚动位置和已加载内容继续保留，不因修复切换问题重新加载。',
-    '更新 320/390 手机与 1440 桌面回归测试，覆盖快速连续切换和返回历史。',
-    '版本提升到 0.8.3+21，五端产物继续由 GitHub Actions 构建。',
+    '新增官方创作库：作者列表、创作作品、来源筛选和分页加载。',
+    '作者主页支持头像背景、语言/来源筛选、赞助平台和相关作品。',
+    '作品详情展示正文与按顺序排列的图片，并提供支持缩放和翻页的自写沉浸式浏览器。',
+    '我的页“发现更多”和桌面命令面板新增创作库入口，320/390/1440 布局均已覆盖。',
+    '版本提升到 0.8.4+22，五端产物继续由 GitHub Actions 构建。',
   ];
   static const String githubOwner = 'DearLicy';
   static const String githubRepo = 'JMora';

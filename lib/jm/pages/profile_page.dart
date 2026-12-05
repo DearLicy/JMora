@@ -21,6 +21,7 @@ import 'announcements_page.dart';
 import 'blog_pages.dart';
 import 'bonus_page.dart';
 import 'community_pages.dart';
+import 'creator_pages.dart';
 import 'daily_sheet.dart';
 import 'detail_page.dart';
 import 'games_page.dart';
@@ -467,6 +468,7 @@ class _JmProfilePageState extends State<JmProfilePage>
       onCommunity: () => _open(const JmForumPage()),
       onGames: () => _open(const JmGamesPage()),
       onNovels: () => _open(const JmNovelsPage()),
+      onCreators: () => _open(const JmCreatorsPage()),
       onBonus: () => _open(const JmBonusPage()),
       onRoutes: () => showJmRoutesSheet(context),
     );
@@ -1428,6 +1430,7 @@ class _ExploreSection extends StatelessWidget {
     required this.onCommunity,
     required this.onGames,
     required this.onNovels,
+    required this.onCreators,
     required this.onBonus,
     required this.onRoutes,
   });
@@ -1437,6 +1440,7 @@ class _ExploreSection extends StatelessWidget {
   final VoidCallback onCommunity;
   final VoidCallback onGames;
   final VoidCallback onNovels;
+  final VoidCallback onCreators;
   final VoidCallback onBonus;
   final VoidCallback onRoutes;
 
@@ -1448,6 +1452,7 @@ class _ExploreSection extends StatelessWidget {
       ('讨论', Icons.forum_outlined, onCommunity),
       ('游戏', Icons.sports_esports_outlined, onGames),
       ('小说', Icons.menu_book_outlined, onNovels),
+      ('创作', Icons.brush_outlined, onCreators),
       ('番赏', Icons.card_giftcard_outlined, onBonus),
       ('线路', Icons.alt_route_rounded, onRoutes),
     ];

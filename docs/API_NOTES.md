@@ -132,6 +132,11 @@ POST /novel_favorites
 POST /novel_favorites_folder
 GET  /novel?nid=<id>
 GET  /novelchapters?nid=<id>&ncid=<chapter-id>
+GET  /creator_author
+GET  /creator_work
+GET  /creator_author_work
+GET  /creator_work_info
+GET  /creator_work_info_detail
 GET  /bonus
 GET  /bonus_detail?id=<id>
 GET  /tasks
@@ -147,6 +152,18 @@ GET  /album_download_2
 `/novels` 的排序参数 `o` 支持 `mr/mv/mp/tf`，时间参数 `t` 支持 `t/w/m`；客户端使用独立 `_` 参数做请求时间戳，避免覆盖筛选参数 `t`。
 
 小说点赞与漫画共用 `/like` POST 表单 `{id}`；小说评论读取使用 `/forum?mode=novel&nid=<novel-id>&page=<page>`，发送评论使用 `/comment` 表单 `{comment,nid}`。
+
+创作库接口全部为 GET 只读接口：
+
+```text
+/creator_author?page=<page>
+/creator_work?page=<page>&language=<language>&source=<service>
+/creator_author_work?id=<creator-id>&lang=<language>&source=<service>
+/creator_work_info?id=<work-id>
+/creator_work_info_detail?id=<work-id>
+```
+
+`/creator_author` 和 `/creator_work` 的列表主体在 `data.data.content`（网页/APP 包装不同，客户端同时兼容直接 `data.content`）；作者页作品列表在 `related_works`；作品详情正文、`images[]` 和 `total_page` 直接位于 `data`。作者头像、背景和作品图片均通过 `imageHost + path` 还原，正文按纯文本展示，图片按 `page` 排序。
 
 `/blogs` 返回 `{list,count}`；`/forum` 在漫画详情中使用 `mode=comic&aid=<album-id>`，在小说详情中使用 `mode=novel&nid=<novel-id>`；`/week` 返回 `{categories,type}`，`/week/filter` 使用 `page/category/type`；`/allgames` 返回 `{games,hot_games,categories,games_total}`；`/novels` 返回 `{list,total}`；`/bonus` 返回 `{list,total,page,limit}`。
 

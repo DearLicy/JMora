@@ -885,6 +885,28 @@ void main() {
     },
   );
 
+  testWidgets('desktop command palette exposes the creator library', (
+    tester,
+  ) async {
+    _useDesktopTestView(tester);
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmRootShell(initialIndex: 3, enableStartupChecks: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await _sendControlShortcut(tester, LogicalKeyboardKey.keyK);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('jm-command-search')),
+      '创作',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('jm-command-creators')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('control number shortcuts switch all four primary tabs', (
     tester,
   ) async {
