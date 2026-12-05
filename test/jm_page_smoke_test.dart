@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -14,6 +16,7 @@ import 'package:jmora/jm/pages/detail_page.dart';
 import 'package:jmora/jm/pages/games_page.dart';
 import 'package:jmora/jm/pages/home_page.dart';
 import 'package:jmora/jm/pages/movies_page.dart';
+import 'package:jmora/jm/pages/novel_pages.dart';
 import 'package:jmora/jm/pages/search_page.dart';
 import 'package:jmora/jm/theme/jm_theme.dart';
 
@@ -209,8 +212,196 @@ class _PagedGamesApi extends _FakeJmApi {
   }
 }
 
-Future<Widget> _app(Widget page, {JmApi? apiOverride}) async {
-  SharedPreferences.setMockInitialValues({});
+JmNovelSummary _novelSummary(
+  String id,
+  String title, {
+  String author = '小说作者',
+  String lastChapter = '第一章',
+}) {
+  return JmNovelSummary(
+    id: id,
+    title: title,
+    author: author,
+    cover: '',
+    description: '小说简介',
+    tags: const ['校园'],
+    likes: 12,
+    views: 120,
+    lastChapterTitle: lastChapter,
+    updateAt: 0,
+  );
+}
+
+class _PagedNovelApi extends _FakeJmApi {
+  _PagedNovelApi({
+    this.failFavoritePageTwo = false,
+    this.failInitialFavorites = false,
+    this.emptyAllFavorites = false,
+  });
+
+  bool failFavoritePageTwo;
+  bool failInitialFavorites;
+  bool emptyAllFavorites;
+  final List<int> requestedFavoritePages = [];
+  final List<String> requestedFolderIds = [];
+  final List<String> requestedNovelFavoriteIds = [];
+  int _favoriteToggleCount = 0;
+
+  @override
+  Future<JmNovelPage> getNovels({
+    int page = 1,
+    String filter = '',
+    String query = '',
+  }) async {
+    return JmNovelPage(
+      items: [_novelSummary('discover-1', '发现小说')],
+      total: 1,
+      page: page,
+    );
+  }
+
+  @override
+  Future<JmNovelFavoritesPage> getNovelFavorites({
+    int page = 1,
+    String folderId = '0',
+  }) async {
+    requestedFavoritePages.add(page);
+    requestedFolderIds.add(folderId);
+    if (page == 1 && failInitialFavorites) {
+      throw const JmApiException('小说收藏读取失败');
+    }
+    if (emptyAllFavorites) {
+      return const JmNovelFavoritesPage(
+        items: [],
+        folders: [
+          JmFavoriteFolder(id: 'folder-1', name: '剧情小说', count: 0),
+          JmFavoriteFolder(id: 'folder-2', name: '短篇小说', count: 0),
+        ],
+        total: 0,
+        page: 1,
+      );
+    }
+    if (folderId == 'folder-2') {
+      return const JmNovelFavoritesPage(
+        items: [],
+        folders: [
+          JmFavoriteFolder(id: 'folder-1', name: '剧情小说', count: 8),
+          JmFavoriteFolder(id: 'folder-2', name: '短篇小说', count: 0),
+        ],
+        total: 0,
+        page: 1,
+      );
+    }
+    if (folderId != '0') {
+      return JmNovelFavoritesPage(
+        items: [_novelSummary('folder-1-novel', '收藏夹小说')],
+        folders: const [
+          JmFavoriteFolder(id: 'folder-1', name: '剧情小说', count: 1),
+          JmFavoriteFolder(id: 'folder-2', name: '短篇小说', count: 0),
+        ],
+        total: 1,
+        page: page,
+      );
+    }
+    if (page == 2 && failFavoritePageTwo) {
+      throw const JmApiException('小说收藏第二页读取失败');
+    }
+    final items = switch (page) {
+      1 => List<JmNovelSummary>.generate(
+        6,
+        (index) => _novelSummary('novel-${index + 1}', '收藏小说${index + 1}'),
+      ),
+      2 => [
+        _novelSummary('novel-5', '收藏小说5'),
+        _novelSummary('novel-7', '收藏小说7'),
+        _novelSummary('novel-8', '收藏小说8'),
+      ],
+      _ => const <JmNovelSummary>[],
+    };
+    return JmNovelFavoritesPage(
+      items: items,
+      folders: const [
+        JmFavoriteFolder(id: 'folder-1', name: '剧情小说', count: 8),
+        JmFavoriteFolder(id: 'folder-2', name: '短篇小说', count: 0),
+      ],
+      total: 8,
+      page: page,
+    );
+  }
+
+  @override
+  Future<JmNovelDetail> getNovel(String id) async {
+    return JmNovelDetail(
+      id: id,
+      title: '收藏小说1',
+      author: '小说作者',
+      cover: '',
+      description: '小说简介',
+      tags: const ['校园'],
+      chapters: const [
+        JmNovelChapter(
+          id: 'chapter-1',
+          title: '第一章',
+          sort: 0,
+          purchased: true,
+          needBuy: false,
+          needLogin: false,
+          isNew: false,
+        ),
+      ],
+      related: const [],
+      views: 120,
+      likes: 12,
+      isFavorite: _favoriteToggleCount.isOdd,
+      liked: false,
+      status: 'Ongoing',
+      updateAt: 0,
+    );
+  }
+
+  @override
+  Future<JmFavoriteResult> toggleNovelFavorite(String id) async {
+    requestedNovelFavoriteIds.add(id);
+    _favoriteToggleCount++;
+    final favorite = _favoriteToggleCount.isOdd;
+    return JmFavoriteResult(
+      status: 'ok',
+      type: favorite ? JmFavoriteType.add : JmFavoriteType.remove,
+      message: favorite ? '已加入收藏' : '已取消收藏',
+    );
+  }
+}
+
+const _novelTestUser = JmUser(
+  uid: 'novel-user',
+  username: '小说收藏用户',
+  email: '',
+  photo: '',
+  coin: 100,
+  level: 2,
+  levelName: 'Lv.2',
+  exp: 10,
+  nextLevelExp: 100,
+  expPercent: 10,
+  favorites: 8,
+  favoriteLimit: 100,
+  adFree: false,
+  badges: [],
+  session: 'session-test',
+  token: 'token-test',
+);
+
+Map<String, Object> get _novelLoggedInPreferences => {
+  'jm_user': jsonEncode(_novelTestUser.toJson()),
+  'jm_token': _novelTestUser.token,
+};
+
+Future<Widget> _app(
+  Widget page, {
+  JmApi? apiOverride,
+  Map<String, Object> initialValues = const {},
+}) async {
+  SharedPreferences.setMockInitialValues(initialValues);
   final prefs = await SharedPreferences.getInstance();
   final api = apiOverride ?? _FakeJmApi();
   final app = JmAppController(prefs, api);
@@ -351,6 +542,230 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('已经到底了'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('novel favorites require login without changing discovery', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedNovelApi();
+    await tester.pumpWidget(await _app(const JmNovelsPage(), apiOverride: api));
+    await tester.pumpAndSettle();
+
+    expect(find.text('发现小说'), findsOneWidget);
+    await tester.tap(find.text('小说收藏'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('登录后查看小说收藏'), findsOneWidget);
+    expect(find.byKey(const ValueKey('jm-novel-login')), findsOneWidget);
+    expect(api.requestedFavoritePages, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('jm-novel-login')));
+    await tester.pumpAndSettle();
+    expect(find.text('登录禁漫账号'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('novel favorites paginate, dedupe and switch folders', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedNovelApi();
+    await tester.pumpWidget(
+      await _app(
+        const JmNovelsPage(),
+        apiOverride: api,
+        initialValues: _novelLoggedInPreferences,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('小说收藏'));
+    await tester.pumpAndSettle();
+    expect(find.text('剧情小说'), findsOneWidget);
+    expect(find.text('短篇小说'), findsOneWidget);
+    expect(api.requestedFavoritePages, [1]);
+
+    await tester.drag(
+      find.byKey(const ValueKey('jm-novel-favorites-scroll')),
+      const Offset(0, -2200),
+    );
+    await tester.pumpAndSettle();
+    expect(api.requestedFavoritePages, [1, 2]);
+    expect(find.text('收藏小说5'), findsOneWidget);
+    expect(find.text('收藏小说8'), findsOneWidget);
+
+    await tester.drag(
+      find.byKey(const ValueKey('jm-novel-favorites-scroll')),
+      const Offset(0, 3000),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jm-novel-folder-folder-1')));
+    await tester.pumpAndSettle();
+    expect(api.requestedFolderIds.last, 'folder-1');
+    expect(find.text('收藏夹小说'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('novel favorites load-more failure retries the same page', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedNovelApi(failFavoritePageTwo: true);
+    await tester.pumpWidget(
+      await _app(
+        const JmNovelsPage(),
+        apiOverride: api,
+        initialValues: _novelLoggedInPreferences,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('小说收藏'));
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const ValueKey('jm-novel-favorites-scroll')),
+      const Offset(0, -2200),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('加载失败，点此重试'), findsOneWidget);
+    expect(api.requestedFavoritePages, [1, 2]);
+
+    api.failFavoritePageTwo = false;
+    await tester.tap(find.text('加载失败，点此重试'));
+    await tester.pumpAndSettle();
+    expect(api.requestedFavoritePages, [1, 2, 2]);
+    expect(find.text('收藏小说7'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('novel favorites adapt to desktop width', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedNovelApi();
+    await tester.pumpWidget(
+      await _app(
+        const JmNovelsPage(),
+        apiOverride: api,
+        initialValues: _novelLoggedInPreferences,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('小说收藏'));
+    await tester.pumpAndSettle();
+    expect(find.text('我的小说收藏'), findsOneWidget);
+    expect(find.text('剧情小说'), findsOneWidget);
+    expect(find.text('短篇小说'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('novel favorites show empty and recoverable error states', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final emptyApi = _PagedNovelApi(emptyAllFavorites: true);
+    await tester.pumpWidget(
+      await _app(
+        const JmNovelsPage(key: ValueKey('novel-empty-test')),
+        apiOverride: emptyApi,
+        initialValues: _novelLoggedInPreferences,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('小说收藏'));
+    await tester.pumpAndSettle();
+    expect(find.text('还没有收藏小说'), findsOneWidget);
+
+    final errorApi = _PagedNovelApi(failInitialFavorites: true);
+    await tester.pumpWidget(
+      await _app(
+        const JmNovelsPage(key: ValueKey('novel-error-test')),
+        apiOverride: errorApi,
+        initialValues: _novelLoggedInPreferences,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('小说收藏'));
+    await tester.pumpAndSettle();
+    expect(find.text('小说收藏读取失败'), findsOneWidget);
+
+    errorApi.failInitialFavorites = false;
+    await tester.tap(find.text('重新加载'));
+    await tester.pumpAndSettle();
+    expect(find.text('收藏小说1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('novel detail toggles favorite for a logged-in user', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedNovelApi();
+    await tester.pumpWidget(
+      await _app(
+        JmNovelDetailPage(novel: _novelSummary('novel-1', '收藏小说1')),
+        apiOverride: api,
+        initialValues: _novelLoggedInPreferences,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('收藏'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('jm-novel-favorite')));
+    await tester.pumpAndSettle();
+
+    expect(api.requestedNovelFavoriteIds, ['novel-1']);
+    expect(find.text('已收藏'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('jm-novel-favorite')));
+    await tester.pumpAndSettle();
+    expect(api.requestedNovelFavoriteIds, ['novel-1', 'novel-1']);
+    expect(find.text('收藏'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('novel favorite prompts login for a guest', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedNovelApi();
+    await tester.pumpWidget(
+      await _app(
+        JmNovelDetailPage(novel: _novelSummary('novel-guest', '游客小说')),
+        apiOverride: api,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('jm-novel-favorite')));
+    await tester.pumpAndSettle();
+    expect(find.text('登录禁漫账号'), findsOneWidget);
+    expect(api.requestedNovelFavoriteIds, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('novel detail favorite controls fit compact phones', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedNovelApi();
+    await tester.pumpWidget(
+      await _app(
+        JmNovelDetailPage(novel: _novelSummary('novel-compact', '紧凑屏小说')),
+        apiOverride: api,
+        initialValues: _novelLoggedInPreferences,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('jm-novel-favorite')), findsOneWidget);
+    expect(find.text('开始阅读'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

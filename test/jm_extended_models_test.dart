@@ -105,6 +105,8 @@ void main() {
       'tags': ['校园'],
       'total_views': '16649',
       'likes': '143',
+      'is_favorite': true,
+      'liked': '1',
       'serial_status': 'Ongoing',
       'series': [
         {'NCID': '2153', 'title': '序章', 'sort': '0', 'purchased': true},
@@ -113,6 +115,8 @@ void main() {
     expect(detail.id, '102');
     expect(detail.chapters.single.id, '2153');
     expect(detail.plainDescription, '简介');
+    expect(detail.isFavorite, isTrue);
+    expect(detail.liked, isTrue);
 
     final chapter = JmNovelChapterContent.fromJson({
       'ncid': 2153,
@@ -121,6 +125,40 @@ void main() {
       'content': '<p>第一段</p><p>第二段</p>',
     });
     expect(chapter.plainText, '第一段\n第二段');
+  });
+
+  test('novel favorites parse items, folders and total', () {
+    final page = JmNovelFavoritesPage.fromJson(
+      {
+        'total': '1',
+        'count': '2',
+        'folder_list': [
+          {'folder_id': '12', 'name': '剧情小说', 'count': '2'},
+        ],
+        'list': [
+          {
+            'id': '102',
+            'name': '收藏小说',
+            'author': '作者',
+            'image': '/media/novels/102_tmb.jpg',
+            'tags': ['校园'],
+          },
+          {'NID': '103', 'name': '第二本小说'},
+        ],
+      },
+      page: 1,
+      imageHost: 'https://img.example',
+    );
+
+    expect(page.total, 2);
+    expect(page.items.map((item) => item.id), ['102', '103']);
+    expect(
+      page.items.first.cover,
+      'https://img.example/media/novels/102_tmb.jpg',
+    );
+    expect(page.folders.single.id, '12');
+    expect(page.folders.single.name, '剧情小说');
+    expect(page.folders.single.count, 2);
   });
 
   test('bonus and task parse progress fields', () {

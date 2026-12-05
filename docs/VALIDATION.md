@@ -354,3 +354,19 @@ flutter test --no-pub                                     -> 53 tests passed
 - Widget 回归覆盖：切换首帧旧页不可见、快速连续切换只保留最终页面、个人中心滚动位置跨标签保持、四项底部导航与系统返回历史。
 
 正式五端产物由 `main` CI 和 `v0.7.8` Release workflow 生成。
+
+## 0.7.9 小说收藏与阅读闭环
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，74 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 62 tests passed
+```
+
+- 只读探测 `/novel_favorites?page=1&folder_id=0&o=mr` 返回 200，数据键为 `list/folder_list/total/count`；测试账号当前小说收藏为空，没有执行收藏写入。
+- APK 静态代码确认 `novel_favorites_folder` 是收藏夹编辑 POST 接口，不是列表接口；收藏夹清单来自 `/novel_favorites` 的 `folder_list`。
+- `/novel?nid=102` 返回 `is_favorite` 与 `liked` 字段，客户端已纳入小说详情模型。
+- Widget 回归覆盖游客提示、收藏夹切换、分页去重、加载失败暂停与手动重试、空收藏、初始错误恢复、390px 手机与 1440px 桌面布局。
+- 详情页测试覆盖登录后收藏、再次点击取消收藏，以及游客点击收藏只打开登录面板。
+
+正式五端产物由 `main` CI 和 `v0.7.9` Release workflow 生成。

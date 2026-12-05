@@ -982,6 +982,31 @@ class JmApi {
     );
   }
 
+  Future<JmNovelFavoritesPage> getNovelFavorites({
+    int page = 1,
+    String folderId = '0',
+  }) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/novel_favorites',
+      query: {'page': page, 'folder_id': folderId, 'o': 'mr'},
+    );
+    return JmNovelFavoritesPage.fromJson(
+      data,
+      page: page,
+      imageHost: _imageHost,
+    );
+  }
+
+  Future<JmFavoriteResult> toggleNovelFavorite(String id) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/novel_favorites',
+      form: {'nid': id},
+      post: true,
+      allowRouteFallback: false,
+    );
+    return JmFavoriteResult.fromJson(data);
+  }
+
   Future<JmNovelChapterContent> getNovelChapter({
     required String novelId,
     required String chapterId,

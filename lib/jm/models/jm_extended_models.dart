@@ -381,6 +381,43 @@ class JmNovelPage {
   final int page;
 }
 
+class JmNovelFavoritesPage {
+  const JmNovelFavoritesPage({
+    required this.items,
+    required this.folders,
+    required this.total,
+    required this.page,
+  });
+
+  final List<JmNovelSummary> items;
+  final List<JmFavoriteFolder> folders;
+  final int total;
+  final int page;
+
+  factory JmNovelFavoritesPage.fromJson(
+    Map<String, dynamic> json, {
+    required int page,
+    String imageHost = '',
+  }) {
+    final raw = jmList(json['list'] ?? json['items'] ?? json['value']);
+    return JmNovelFavoritesPage(
+      items: raw
+          .map(
+            (item) =>
+                JmNovelSummary.fromJson(jmMap(item), imageHost: imageHost),
+          )
+          .where((item) => item.id.isNotEmpty)
+          .toList(growable: false),
+      folders: jmList(json['folder_list'] ?? json['folders'])
+          .map((item) => JmFavoriteFolder.fromJson(jmMap(item)))
+          .where((folder) => folder.id.isNotEmpty && folder.name.isNotEmpty)
+          .toList(growable: false),
+      total: jmInt(json['count'] ?? json['total'], raw.length),
+      page: jmInt(json['page'], page),
+    );
+  }
+}
+
 class JmNovelChapter {
   const JmNovelChapter({
     required this.id,
@@ -427,6 +464,8 @@ class JmNovelDetail {
     required this.related,
     required this.views,
     required this.likes,
+    required this.isFavorite,
+    required this.liked,
     required this.status,
     required this.updateAt,
   });
@@ -441,6 +480,8 @@ class JmNovelDetail {
   final List<JmNovelSummary> related;
   final int views;
   final int likes;
+  final bool isFavorite;
+  final bool liked;
   final String status;
   final int updateAt;
 
@@ -473,6 +514,8 @@ class JmNovelDetail {
           .toList(growable: false),
       views: jmInt(json['total_views']),
       likes: jmInt(json['likes']),
+      isFavorite: jmBool(json['is_favorite']),
+      liked: jmBool(json['liked']),
       status: jmText(json['serial_status']),
       updateAt: jmInt(json['update_time'] ?? json['addtime']),
     );

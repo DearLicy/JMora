@@ -6,11 +6,14 @@ import 'package:provider/provider.dart';
 import '../auth/jm_app_controller.dart';
 import '../layout/jm_layout.dart';
 import '../models/jm_extended_models.dart';
+import '../utils/jm_format.dart';
+import '../widgets/jm_ui.dart';
 import '../theme/jm_theme.dart';
 import '../widgets/jm_browser_image.dart';
 import '../widgets/jm_pressable.dart';
 import '../widgets/jm_widgets.dart';
 import '../widgets/jm_refresh_indicator.dart';
+import 'login_sheet.dart';
 
 class JmNovelsPage extends StatefulWidget {
   const JmNovelsPage({super.key, this.filter = ''});
@@ -21,48 +24,94 @@ class JmNovelsPage extends StatefulWidget {
   State<JmNovelsPage> createState() => _JmNovelsPageState();
 }
 
+enum _NovelSection { discover, favorites }
+
 class _JmNovelsPageState extends State<JmNovelsPage> {
-  final _scroll = ScrollController();
+  final _discoverScroll = ScrollController();
+  final _favoriteScroll = ScrollController();
   final _search = TextEditingController();
+
+  _NovelSection _section = _NovelSection.discover;
   List<JmNovelSummary> _items = const [];
   String _query = '';
   int _page = 0;
   int _total = 0;
+  int _discoverEpoch = 0;
   bool _loading = true;
   bool _loadingMore = false;
+  bool _hasMore = false;
   String? _error;
+  String? _loadMoreError;
+
+  List<JmNovelSummary> _favoriteItems = const [];
+  List<JmFavoriteFolder> _favoriteFolders = const [];
+  String _favoriteFolderId = '0';
+  int _favoritePage = 0;
+  int _favoriteTotal = 0;
+  int _favoriteEpoch = 0;
+  bool _favoritesLoading = false;
+  bool _favoritesLoadingMore = false;
+  bool _favoritesHasMore = false;
+  bool _favoritesLoaded = false;
+  String? _favoritesError;
+  String? _favoritesLoadMoreError;
 
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(_onScroll);
-    _load(reset: true);
+    _discoverScroll.addListener(_onDiscoverScroll);
+    _favoriteScroll.addListener(_onFavoriteScroll);
+    _loadDiscover(reset: true);
   }
 
   @override
   void dispose() {
-    _scroll
-      ..removeListener(_onScroll)
+    _discoverScroll
+      ..removeListener(_onDiscoverScroll)
+      ..dispose();
+    _favoriteScroll
+      ..removeListener(_onFavoriteScroll)
       ..dispose();
     _search.dispose();
     super.dispose();
   }
 
-  void _onScroll() {
-    if (!_scroll.hasClients) return;
-    if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 520) {
-      unawaited(_load());
+  void _onDiscoverScroll() {
+    if (!_discoverScroll.hasClients ||
+        _discoverScroll.position.extentAfter > 520) {
+      return;
     }
+    unawaited(_loadDiscover());
   }
 
-  Future<void> _load({bool reset = false}) async {
-    if (_loadingMore) return;
+  void _onFavoriteScroll() {
+    if (!_favoriteScroll.hasClients ||
+        _favoriteScroll.position.extentAfter > 520) {
+      return;
+    }
+    unawaited(_loadFavorites());
+  }
+
+  Future<void> _loadDiscover({bool reset = false, bool manual = false}) async {
+    if (!reset &&
+        (_loading ||
+            _loadingMore ||
+            !_hasMore ||
+            (!manual && _loadMoreError != null))) {
+      return;
+    }
+    if (reset) {
+      _discoverEpoch++;
+    }
+    final epoch = _discoverEpoch;
     final next = reset ? 1 : _page + 1;
     if (!reset && _total > 0 && _items.length >= _total) return;
     setState(() {
       if (reset) {
         _loading = true;
+        _loadingMore = false;
         _error = null;
+        _loadMoreError = null;
       } else {
         _loadingMore = true;
       }
@@ -72,60 +121,235 @@ class _JmNovelsPageState extends State<JmNovelsPage> {
       final result = _query.isEmpty
           ? await api.getNovels(page: next, filter: widget.filter)
           : await api.searchNovels(_query, page: next);
-      if (!mounted) return;
+      if (!mounted || epoch != _discoverEpoch) return;
+      final incoming = result.items.where(
+        (item) => reset || !_items.any((old) => old.id == item.id),
+      );
+      final merged = reset
+          ? incoming.toList(growable: false)
+          : [..._items, ...incoming];
       setState(() {
-        _items = reset
-            ? result.items
-            : [
-                ..._items,
-                ...result.items.where(
-                  (item) => !_items.any((old) => old.id == item.id),
-                ),
-              ];
+        _items = merged;
         _page = next;
         _total = result.total;
+        _hasMore =
+            result.items.isNotEmpty &&
+            (result.total <= 0 || merged.length < result.total);
         _loading = false;
         _loadingMore = false;
+        _loadMoreError = null;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || epoch != _discoverEpoch) return;
       setState(() {
         _loading = false;
         _loadingMore = false;
-        _error = error.toString();
+        if (reset) {
+          _error = error.toString();
+        } else {
+          _loadMoreError = error.toString();
+        }
       });
     }
   }
 
-  void _open(JmNovelSummary novel) {
-    Navigator.of(context).push(
+  Future<void> _loadFavorites({bool reset = false, bool manual = false}) async {
+    final controller = context.read<JmAppController>();
+    if (!controller.isLoggedIn) {
+      if (!mounted) return;
+      setState(() {
+        _favoriteItems = const [];
+        _favoriteFolders = const [];
+        _favoriteFolderId = '0';
+        _favoritePage = 0;
+        _favoriteTotal = 0;
+        _favoritesLoading = false;
+        _favoritesLoadingMore = false;
+        _favoritesHasMore = false;
+        _favoritesLoaded = false;
+        _favoritesError = null;
+        _favoritesLoadMoreError = null;
+      });
+      return;
+    }
+    if (!reset &&
+        (_favoritesLoading ||
+            _favoritesLoadingMore ||
+            !_favoritesHasMore ||
+            (!manual && _favoritesLoadMoreError != null))) {
+      return;
+    }
+    if (reset) {
+      _favoriteEpoch++;
+    }
+    final epoch = _favoriteEpoch;
+    final folderId = _favoriteFolderId;
+    final next = reset ? 1 : _favoritePage + 1;
+    if (!reset &&
+        _favoriteTotal > 0 &&
+        _favoriteItems.length >= _favoriteTotal) {
+      return;
+    }
+    setState(() {
+      if (reset) {
+        _favoritesLoading = true;
+        _favoritesLoadingMore = false;
+        _favoritesError = null;
+        _favoritesLoadMoreError = null;
+      } else {
+        _favoritesLoadingMore = true;
+      }
+    });
+    try {
+      final result = await controller.api.getNovelFavorites(
+        page: next,
+        folderId: folderId,
+      );
+      if (!mounted || epoch != _favoriteEpoch) return;
+      if (folderId != '0' &&
+          !result.folders.any((folder) => folder.id == folderId)) {
+        setState(() {
+          _favoriteFolderId = '0';
+          _favoriteItems = const [];
+          _favoritePage = 0;
+          _favoriteTotal = 0;
+          _favoritesHasMore = false;
+          _favoritesLoaded = false;
+          _favoritesLoading = false;
+          _favoritesLoadingMore = false;
+        });
+        unawaited(_loadFavorites(reset: true));
+        return;
+      }
+      final incoming = result.items.where(
+        (item) => reset || !_favoriteItems.any((old) => old.id == item.id),
+      );
+      final merged = reset
+          ? incoming.toList(growable: false)
+          : [..._favoriteItems, ...incoming];
+      setState(() {
+        _favoriteItems = merged;
+        _favoriteFolders = result.folders;
+        _favoritePage = next;
+        _favoriteTotal = result.total;
+        _favoritesHasMore =
+            result.items.isNotEmpty &&
+            (result.total <= 0 || merged.length < result.total);
+        _favoritesLoaded = true;
+        _favoritesLoading = false;
+        _favoritesLoadingMore = false;
+        _favoritesLoadMoreError = null;
+      });
+    } catch (error) {
+      if (!mounted || epoch != _favoriteEpoch) return;
+      setState(() {
+        _favoritesLoading = false;
+        _favoritesLoadingMore = false;
+        if (reset) {
+          _favoritesError = error.toString();
+        } else {
+          _favoritesLoadMoreError = error.toString();
+        }
+      });
+    }
+  }
+
+  void _switchSection(_NovelSection value) {
+    if (_section == value) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _section = value);
+    if (value == _NovelSection.favorites &&
+        context.read<JmAppController>().isLoggedIn &&
+        !_favoritesLoaded &&
+        !_favoritesLoading) {
+      unawaited(_loadFavorites(reset: true));
+    }
+  }
+
+  Future<void> _selectFavoriteFolder(String folderId) async {
+    if (_favoriteFolderId == folderId) return;
+    _favoriteEpoch++;
+    setState(() {
+      _favoriteFolderId = folderId;
+      _favoriteItems = const [];
+      _favoritePage = 0;
+      _favoriteTotal = 0;
+      _favoritesHasMore = false;
+      _favoritesLoaded = false;
+      _favoritesError = null;
+      _favoritesLoadMoreError = null;
+    });
+    if (_favoriteScroll.hasClients) _favoriteScroll.jumpTo(0);
+    await _loadFavorites(reset: true);
+  }
+
+  Future<void> _loginForFavorites() async {
+    final loggedIn = await showJmLoginSheet(context);
+    if (!mounted || !loggedIn) return;
+    _favoriteEpoch++;
+    setState(() {
+      _favoriteItems = const [];
+      _favoriteFolders = const [];
+      _favoriteFolderId = '0';
+      _favoritePage = 0;
+      _favoriteTotal = 0;
+      _favoritesHasMore = false;
+      _favoritesLoaded = false;
+      _favoritesError = null;
+      _favoritesLoadMoreError = null;
+    });
+    await _loadFavorites(reset: true);
+  }
+
+  Future<void> _open(JmNovelSummary novel) async {
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => JmNovelDetailPage(novel: novel)),
     );
+    if (mounted && _favoritesLoaded) {
+      await _loadFavorites(reset: true);
+    }
   }
 
   Future<void> _submitSearch() async {
     final query = _search.text.trim();
     if (query == _query) return;
+    _discoverEpoch++;
     setState(() {
       _query = query;
       _items = const [];
       _page = 0;
       _total = 0;
+      _hasMore = false;
+      _error = null;
+      _loadMoreError = null;
     });
-    await _load(reset: true);
+    if (_discoverScroll.hasClients) _discoverScroll.jumpTo(0);
+    await _loadDiscover(reset: true);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
+    final controller = context.watch<JmAppController>();
+    final showSections = widget.filter.isEmpty;
+    final favoritesMode = showSections && _section == _NovelSection.favorites;
     return Scaffold(
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.filter.isEmpty ? 'JM 小说' : '作者：${widget.filter}'),
-            Text('漫画之外的另一条阅读线', style: TextStyle(color: muted, fontSize: 10.5)),
+            Text(
+              widget.filter.isNotEmpty
+                  ? '作者：${widget.filter}'
+                  : favoritesMode
+                  ? '小说收藏'
+                  : 'JM 小说',
+            ),
+            Text(
+              favoritesMode ? '收藏夹、追更与跨设备阅读' : '漫画之外的另一条阅读线',
+              style: TextStyle(color: muted, fontSize: 10.5),
+            ),
           ],
         ),
       ),
@@ -133,84 +357,387 @@ class _JmNovelsPageState extends State<JmNovelsPage> {
         top: false,
         child: JmContentFrame(
           maxWidth: 1360,
-          child: _loading
-              ? const JmLoading(label: '正在整理小说书架')
-              : _error != null && _items.isEmpty
-              ? JmErrorState(
-                  message: _error!,
-                  onRetry: () => _load(reset: true),
-                )
-              : _items.isEmpty
-              ? const JmEmptyState(title: '小说区暂时没有内容')
-              : JmRefreshIndicator(
-                  color: JmColors.accent,
-                  onRefresh: () => _load(reset: true),
-                  child: CustomScrollView(
-                    controller: _scroll,
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                          child: TextField(
-                            controller: _search,
-                            textInputAction: TextInputAction.search,
-                            onSubmitted: (_) => _submitSearch(),
-                            decoration: InputDecoration(
-                              hintText: widget.filter.isEmpty
-                                  ? '搜索小说名或作者'
-                                  : '在 ${widget.filter} 的作品中搜索',
-                              prefixIcon: const Icon(Icons.search_rounded),
-                              suffixIcon: IconButton(
-                                onPressed: _submitSearch,
-                                icon: const Icon(Icons.arrow_forward_rounded),
-                              ),
-                            ),
-                          ),
-                        ),
+          child: Column(
+            children: [
+              if (showSections)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                  child: JmSegmentedControl<_NovelSection>(
+                    compact: true,
+                    selected: _section,
+                    segments: const [
+                      JmSegment(
+                        value: _NovelSection.discover,
+                        label: '发现',
+                        icon: Icons.explore_outlined,
                       ),
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 2),
-                          child: JmSectionHeader(
-                            title: _query.isEmpty ? '连载与短篇' : '搜索结果',
-                            subtitle: '共 $_total 部 · 章节权限由官方账号决定',
-                          ),
-                        ),
+                      JmSegment(
+                        value: _NovelSection.favorites,
+                        label: '小说收藏',
+                        icon: Icons.bookmarks_outlined,
                       ),
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 36),
-                        sliver: SliverGrid(
-                          gridDelegate:
-                              const SliverGridDelegateWithMaxCrossAxisExtent(
-                                maxCrossAxisExtent: 190,
-                                mainAxisSpacing: 15,
-                                crossAxisSpacing: 15,
-                                childAspectRatio: 0.58,
-                              ),
-                          delegate: SliverChildBuilderDelegate((
-                            context,
-                            index,
-                          ) {
-                            final novel = _items[index];
-                            return _NovelCard(
-                              novel: novel,
-                              onTap: () => _open(novel),
-                            );
-                          }, childCount: _items.length),
-                        ),
-                      ),
-                      if (_loadingMore)
-                        const SliverToBoxAdapter(
-                          child: Padding(
-                            padding: EdgeInsets.only(bottom: 30),
-                            child: Center(child: CircularProgressIndicator()),
-                          ),
-                        ),
                     ],
+                    onChanged: _switchSection,
                   ),
                 ),
+              Expanded(
+                child: IndexedStack(
+                  index: _section.index,
+                  children: [
+                    _buildDiscover(),
+                    _buildFavorites(controller.isLoggedIn),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildDiscover() {
+    return JmRefreshIndicator(
+      color: JmColors.accent,
+      onRefresh: () => _loadDiscover(reset: true),
+      child: CustomScrollView(
+        key: const ValueKey('jm-novel-discover-scroll'),
+        controller: _discoverScroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+              child: TextField(
+                key: const ValueKey('jm-novel-search'),
+                controller: _search,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _submitSearch(),
+                decoration: InputDecoration(
+                  hintText: widget.filter.isEmpty
+                      ? '搜索小说名或作者'
+                      : '在 ${widget.filter} 的作品中搜索',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: IconButton(
+                    onPressed: _submitSearch,
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (_loading && _items.isEmpty)
+            const SliverFillRemaining(
+              hasScrollBody: true,
+              child: JmLoading(label: '正在整理小说书架'),
+            )
+          else if (_error != null && _items.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: true,
+              child: JmErrorState(
+                message: _error!,
+                onRetry: () => _loadDiscover(reset: true),
+              ),
+            )
+          else if (_items.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: true,
+              child: JmEmptyState(
+                title: _query.isEmpty ? '小说区暂时没有内容' : '没有找到相关小说',
+                message: _query.isEmpty ? null : '试试更短的关键词或作者名',
+              ),
+            )
+          else ...[
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 2),
+                child: JmSectionHeader(
+                  title: _query.isEmpty ? '连载与短篇' : '搜索结果',
+                  subtitle: '共 $_total 部 · 章节权限由官方账号决定',
+                ),
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+              sliver: SliverGrid(
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 190,
+                  mainAxisSpacing: 15,
+                  crossAxisSpacing: 15,
+                  childAspectRatio: 0.58,
+                ),
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  final novel = _items[index];
+                  return _NovelCard(
+                    novel: novel,
+                    onTap: () => unawaited(_open(novel)),
+                  );
+                }, childCount: _items.length),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: _NovelListFooter(
+                loading: _loadingMore,
+                error: _loadMoreError,
+                hasMore: _hasMore,
+                onLoadMore: () => unawaited(_loadDiscover(manual: true)),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFavorites(bool loggedIn) {
+    if (!loggedIn) {
+      return CustomScrollView(
+        key: const ValueKey('jm-novel-favorites-scroll'),
+        controller: _favoriteScroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverFillRemaining(
+            hasScrollBody: true,
+            child: JmEmptyState(
+              icon: Icons.lock_outline_rounded,
+              title: '登录后查看小说收藏',
+              message: '收藏夹、最近阅读与跨设备进度会在这里同步。',
+              action: FilledButton.icon(
+                key: const ValueKey('jm-novel-login'),
+                onPressed: _loginForFavorites,
+                icon: const Icon(Icons.login_rounded),
+                label: const Text('登录 JM 账号'),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    if (_favoritesLoading && _favoriteItems.isEmpty) {
+      return const JmLoading(label: '正在整理小说收藏');
+    }
+    return JmRefreshIndicator(
+      color: JmColors.accent,
+      onRefresh: () => _loadFavorites(reset: true),
+      child: CustomScrollView(
+        key: const ValueKey('jm-novel-favorites-scroll'),
+        controller: _favoriteScroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+              child: JmSectionHeader(
+                title: '我的小说收藏',
+                subtitle: '共 $_favoriteTotal 部 · 按收藏时间排序',
+              ),
+            ),
+          ),
+          if (_favoriteFolders.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                child: _NovelFolderStrip(
+                  folders: _favoriteFolders,
+                  selectedFolderId: _favoriteFolderId,
+                  onSelected: (id) => unawaited(_selectFavoriteFolder(id)),
+                ),
+              ),
+            ),
+          if (_favoritesError != null && _favoriteItems.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: true,
+              child: JmErrorState(
+                message: _favoritesError!,
+                onRetry: () => _loadFavorites(reset: true),
+              ),
+            )
+          else if (_favoriteItems.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: true,
+              child: JmEmptyState(
+                title: _favoriteFolderId == '0' ? '还没有收藏小说' : '这个收藏夹还没有小说',
+                message: '在小说详情页收藏后，会出现在这里。',
+              ),
+            )
+          else ...[
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+              sliver: SliverGrid(
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 190,
+                  mainAxisSpacing: 15,
+                  crossAxisSpacing: 15,
+                  childAspectRatio: 0.58,
+                ),
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  final novel = _favoriteItems[index];
+                  return _NovelCard(
+                    novel: novel,
+                    onTap: () => unawaited(_open(novel)),
+                  );
+                }, childCount: _favoriteItems.length),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: _NovelListFooter(
+                loading: _favoritesLoadingMore,
+                error: _favoritesLoadMoreError,
+                hasMore: _favoritesHasMore,
+                onLoadMore: () => unawaited(_loadFavorites(manual: true)),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _NovelListFooter extends StatelessWidget {
+  const _NovelListFooter({
+    required this.loading,
+    required this.error,
+    required this.hasMore,
+    required this.onLoadMore,
+  });
+
+  final bool loading;
+  final String? error;
+  final bool hasMore;
+  final VoidCallback onLoadMore;
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 22),
+        child: Center(
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.2),
+          ),
+        ),
+      );
+    }
+    if (error != null) {
+      return Center(
+        child: TextButton(
+          onPressed: onLoadMore,
+          child: const Text('加载失败，点此重试'),
+        ),
+      );
+    }
+    if (hasMore) {
+      return Center(
+        child: TextButton(onPressed: onLoadMore, child: const Text('加载更多')),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 28),
+      child: Text(
+        '已经到底了',
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
+          fontSize: 10,
+        ),
+      ),
+    );
+  }
+}
+
+class _NovelFolderStrip extends StatelessWidget {
+  const _NovelFolderStrip({
+    required this.folders,
+    required this.selectedFolderId,
+    required this.onSelected,
+  });
+
+  final List<JmFavoriteFolder> folders;
+  final String selectedFolderId;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = <({String id, String name, int count})>[
+      (id: '0', name: '全部收藏', count: 0),
+      for (final folder in folders)
+        (id: folder.id, name: folder.name, count: folder.count),
+    ];
+    return SizedBox(
+      height: 38,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        padding: EdgeInsets.zero,
+        itemCount: entries.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final entry = entries[index];
+          final selected = entry.id == selectedFolderId;
+          return JmPressable(
+            key: ValueKey('jm-novel-folder-${entry.id}'),
+            onTap: () => onSelected(entry.id),
+            borderRadius: BorderRadius.circular(12),
+            semanticLabel: entry.name,
+            pressedOpacity: 0.76,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+              decoration: BoxDecoration(
+                color: selected
+                    ? Theme.of(context).colorScheme.onSurface
+                    : Theme.of(context).colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    selected ? Icons.folder_rounded : Icons.folder_outlined,
+                    size: 15,
+                    color: selected
+                        ? Theme.of(context).colorScheme.surface
+                        : Theme.of(
+                            context,
+                          ).colorScheme.onSurface.withValues(alpha: 0.48),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    entry.name,
+                    style: TextStyle(
+                      color: selected
+                          ? Theme.of(context).colorScheme.surface
+                          : Theme.of(context).colorScheme.onSurface,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (entry.count > 0) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      jmCount(entry.count),
+                      style: TextStyle(
+                        color: selected
+                            ? Theme.of(
+                                context,
+                              ).colorScheme.surface.withValues(alpha: 0.72)
+                            : Theme.of(
+                                context,
+                              ).colorScheme.onSurface.withValues(alpha: 0.4),
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -227,6 +754,7 @@ class _NovelCard extends StatelessWidget {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurface.withValues(alpha: 0.46);
     return JmPressable(
+      key: ValueKey('jm-novel-card-${novel.id}'),
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
       child: Column(
@@ -311,6 +839,8 @@ class JmNovelDetailPage extends StatefulWidget {
 class _JmNovelDetailPageState extends State<JmNovelDetailPage> {
   JmNovelDetail? _detail;
   bool _loading = true;
+  bool _favorite = false;
+  bool _favoriteBusy = false;
   String? _error;
 
   @override
@@ -331,6 +861,7 @@ class _JmNovelDetailPageState extends State<JmNovelDetailPage> {
       if (!mounted) return;
       setState(() {
         _detail = detail;
+        _favorite = detail.isFavorite;
         _loading = false;
       });
     } catch (error) {
@@ -339,6 +870,41 @@ class _JmNovelDetailPageState extends State<JmNovelDetailPage> {
         _loading = false;
         _error = error.toString();
       });
+    }
+  }
+
+  Future<void> _toggleFavorite() async {
+    if (_favoriteBusy) return;
+    final controller = context.read<JmAppController>();
+    if (!controller.isLoggedIn) {
+      final loggedIn = await showJmLoginSheet(context);
+      if (!mounted || !loggedIn) return;
+      try {
+        final refreshed = await controller.api.getNovel(widget.novel.id);
+        if (!mounted) return;
+        setState(() {
+          _detail = refreshed;
+          _favorite = refreshed.isFavorite;
+        });
+        if (_favorite) {
+          showJmMessage(context, '这本小说已在收藏夹');
+          return;
+        }
+      } catch (error) {
+        if (mounted) showJmMessage(context, error.toString(), error: true);
+        return;
+      }
+    }
+    setState(() => _favoriteBusy = true);
+    try {
+      final result = await controller.api.toggleNovelFavorite(widget.novel.id);
+      if (!mounted) return;
+      setState(() => _favorite = result.isFavorite);
+      showJmMessage(context, result.message, error: !result.success);
+    } catch (error) {
+      if (mounted) showJmMessage(context, error.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _favoriteBusy = false);
     }
   }
 
@@ -447,10 +1013,35 @@ class _JmNovelDetailPageState extends State<JmNovelDetailPage> {
                 ],
               ),
               const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: firstChapter < 0 ? null : () => _read(firstChapter),
-                icon: const Icon(Icons.auto_stories_rounded),
-                label: const Text('开始阅读'),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: firstChapter < 0
+                          ? null
+                          : () => _read(firstChapter),
+                      icon: const Icon(Icons.auto_stories_rounded),
+                      label: const Text('开始阅读'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  OutlinedButton.icon(
+                    key: const ValueKey('jm-novel-favorite'),
+                    onPressed: _favoriteBusy ? null : _toggleFavorite,
+                    icon: _favoriteBusy
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(
+                            _favorite
+                                ? Icons.bookmark_rounded
+                                : Icons.bookmark_border_rounded,
+                          ),
+                    label: Text(_favorite ? '已收藏' : '收藏'),
+                  ),
+                ],
               ),
               if (detail.plainDescription.isNotEmpty) ...[
                 const SizedBox(height: 26),
