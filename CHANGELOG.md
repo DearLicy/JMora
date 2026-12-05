@@ -2,6 +2,26 @@
 
 All notable changes to JMora are documented here.
 
+## [0.8.3] - 2026-12-05
+
+### Fixed
+
+- 主页面容器从手工 `Stack + Offstage` 切换改为框架原生 `IndexedStack`，由渲染层只绘制当前选中的主标签。
+- 彻底移除主标签页的 `SlideTransition` 和页面级 `RepaintBoundary` 合成层，避免低端 Web/移动设备在切换后继续显示“我的”旧画面而点击已落到新页面。
+- 主标签切换时画面、语义、命中测试和底部导航选中态在首帧同步更新；快速连续切换只保留最终页面。
+
+### Changed
+
+- 隐藏页面仍保持挂载并暂停内部动画，返回时保留已加载数据、分页状态和滚动位置。
+- 320px、390px 手机布局与 1440px 桌面侧栏继续使用同一套页面状态和返回历史。
+
+### Verified
+
+- Widget 回归覆盖切换首帧旧页不可见、快速连续切换、个人中心滚动位置跨标签保持和四项主页面快捷键。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，75 个文件无改动。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 70 项全部通过。
+
 ## [0.8.2] - 2026-12-05
 
 ### Added

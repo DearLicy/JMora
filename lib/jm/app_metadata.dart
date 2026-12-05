@@ -1,14 +1,14 @@
 abstract final class JmAppMetadata {
-  static const String version = '0.8.2';
-  static const String build = '20';
+  static const String version = '0.8.3';
+  static const String build = '21';
   static const String versionLabel = 'v$version ($build)';
-  static const String releaseTitle = '小说发现筛选完善版';
+  static const String releaseTitle = '主页面切换稳定版';
   static const List<String> releaseNotes = [
-    '小说发现页新增最新、全部、今日、本周、本月、最多浏览、章节和爱心筛选。',
-    '切换筛选会重置页码、清除旧结果并回到顶部，避免不同排序的数据串页。',
-    '时间筛选无结果时显示明确空状态，并引导回到“全部”或“最新”。',
-    '修复请求时间戳覆盖 `t` 时间筛选的问题，漫画搜索时间筛选也同步恢复。',
-    '版本提升到 0.8.2+20，五端产物继续由 GitHub Actions 构建。',
+    '主页面改用 IndexedStack 管理选中页，彻底移除旧页面残留的合成动画层。',
+    '从“我的”切换到首页、分类或影片时，画面、语义和命中测试在首帧同步切换。',
+    '页面状态、滚动位置和已加载内容继续保留，不因修复切换问题重新加载。',
+    '更新 320/390 手机与 1440 桌面回归测试，覆盖快速连续切换和返回历史。',
+    '版本提升到 0.8.3+21，五端产物继续由 GitHub Actions 构建。',
   ];
   static const String githubOwner = 'DearLicy';
   static const String githubRepo = 'JMora';

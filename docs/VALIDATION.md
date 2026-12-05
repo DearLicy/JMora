@@ -417,3 +417,19 @@ flutter test --no-pub                                     -> 70 tests passed
 - Widget 回归覆盖 320px 横向筛选条、时间筛选空状态和筛选切换后的第一页重置。
 
 正式五端产物由 `main` CI 和 `v0.8.2` Release workflow 生成。
+
+## 0.8.3 主页面切换稳定修复
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，75 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 70 tests passed
+```
+
+- 复现条件：从“我的”切换首页、分类或影片后，旧页面仍被合成层保留在屏幕上，而底部导航和新的命中测试已经指向目标页面。
+- 修复结构：主容器改用 `IndexedStack`，由 `RenderIndexedStack` 只绘制 `index` 对应子页；不再使用手工 `Stack + Offstage`、整页 `SlideTransition` 或页面级 `RepaintBoundary`。
+- 隐藏页仍保持挂载，`TickerMode` 暂停内部动画，`IgnorePointer` 和 `ExcludeSemantics` 同步退出交互与语义；返回后保留已加载数据、分页和滚动位置。
+- Widget 回归覆盖切换首帧、快速连续切换、个人中心滚动位置、桌面快捷键和四项导航。
+- 320px、390px 与 1440px 布局测试通过；未在本机生成 APK/IPA，五端产物交给 GitHub Actions。
+
+正式五端产物由 `main` CI 和 `v0.8.3` Release workflow 生成。

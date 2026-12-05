@@ -199,12 +199,9 @@ void _useDesktopTestView(WidgetTester tester) {
 }
 
 bool _tabVisible(WidgetTester tester, int index) {
-  final finder = find.byKey(
-    ValueKey<String>('jm-tab-page-$index'),
-    skipOffstage: false,
-  );
+  final finder = find.byKey(const ValueKey('jm-root-pages'));
   if (finder.evaluate().isEmpty) return false;
-  return !tester.widget<Offstage>(finder).offstage;
+  return tester.widget<IndexedStack>(finder).index == index;
 }
 
 void main() {
