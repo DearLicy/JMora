@@ -243,5 +243,21 @@ void main() {
     expect(task.progress, closeTo(0.33, 0.0001));
     expect(task.completed, isFalse);
     expect(task.rewardLabel, '+5 JCoin');
+
+    final draw = JmBonusDrawResult.fromJson({
+      'serials': [
+        {'code': 'JM-ABC-123'},
+        'JM-DEF-456',
+      ],
+      'coin': 800,
+      'sold': 12,
+      'remain': 88,
+      'record_id': 'record-9',
+      'draw_time': '2026-12-05 17:00:00',
+    });
+    expect(draw.serials, ['JM-ABC-123', 'JM-DEF-456']);
+    expect(draw.coin, 800);
+    expect(draw.remain, 88);
+    expect(draw.recordId, 'record-9');
   });
 }

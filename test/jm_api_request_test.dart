@@ -330,4 +330,75 @@ void main() {
     expect(result.success, isTrue);
     expect(result.message, '称号已更新');
   });
+
+  test('bonus draw uses GET with id and times', () async {
+    final requests = <RequestOptions>[];
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          requests.add(options);
+          handler.resolve(
+            Response<Map<String, dynamic>>(
+              requestOptions: options,
+              statusCode: 200,
+              data: {
+                'code': 200,
+                'data': {
+                  'status': 'ok',
+                  'serials': [
+                    {'code': 'JM-ABC-123'},
+                    {'code': 'JM-DEF-456'},
+                  ],
+                  'coin': 800,
+                  'sold': 12,
+                  'remain': 88,
+                  'record_id': 'record-9',
+                  'draw_time': '2026-12-05 17:00:00',
+                },
+              },
+            ),
+          );
+        },
+      ),
+    );
+    final api = JmApi(dio: dio, publicDio: dio);
+    api.setRouteHost('api.example.test');
+
+    final result = await api.drawBonus(id: 'bonus-7', times: 10);
+    expect(requests.last.method, 'GET');
+    expect(requests.last.uri.path, endsWith('/bonus_draw'));
+    expect(requests.last.uri.queryParameters['id'], 'bonus-7');
+    expect(requests.last.uri.queryParameters['times'], '10');
+    expect(result.serials, ['JM-ABC-123', 'JM-DEF-456']);
+    expect(result.coin, 800);
+    expect(result.remain, 88);
+  });
+
+  test('bonus draw is not retried after a failed request', () async {
+    var requests = 0;
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          requests++;
+          handler.reject(
+            DioException(
+              requestOptions: options,
+              type: DioExceptionType.connectionError,
+              error: 'offline',
+            ),
+          );
+        },
+      ),
+    );
+    final api = JmApi(dio: dio, publicDio: dio);
+    api.setRouteHost('api.example.test');
+
+    await expectLater(
+      api.drawBonus(id: 'bonus-7', times: 1),
+      throwsA(isA<JmApiException>()),
+    );
+    expect(requests, 1);
+  });
 }

@@ -542,3 +542,19 @@ flutter test --no-pub                                     -> 104 tests passed
 - Widget 回归覆盖四分区、称号切换确认、徽章购买成功/失败、进度归一化和写失败保留状态。
 - Web 端线路连接失败现在会继续尝试后续安全线路，不再因首个 host 失败直接终止任务列表请求。
 - 未在本机生成 APK/IPA；最终五端构建和 Pages 部署交给 GitHub Actions。
+
+## 0.8.11 一番赏抽取
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，80 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 108 tests passed
+```
+
+- APK 静态分析确认 `bonus_draw` 是 GET 请求，查询参数为 `{id,times}`，`times` 只使用 1 或 10。
+- 抽取结果读取官方 `serials[].code`，并兼容字符串序号；余额、库存字段为 `coin/sold/remain`。
+- 抽取按钮先检查登录态、JCoin 余额和剩余库存，确认后才发请求；请求期间锁定操作。
+- `_request` 的写操作重试次数改为可配置，`bonus_draw`、任务称号切换和徽章购买固定只尝试一次，避免重复扣币。
+- Widget 回归覆盖单抽确认、结果序号、余额展示、结果关闭和失败后按钮恢复。
+- 未在测试账号执行真实付费抽取；真实 JCoin 消耗仍由用户点击确认后的官方服务器决定。
+- 未在本机生成 APK/IPA；最终五端构建和 Pages 部署交给 GitHub Actions。

@@ -315,6 +315,7 @@ class JmApi {
     Map<String, dynamic>? form,
     bool post = false,
     bool allowRouteFallback = true,
+    int maxAttempts = 2,
   }) async {
     if (_baseUrl.isEmpty) {
       throw const JmApiException('尚未选择或初始化线路');
@@ -331,7 +332,7 @@ class JmApi {
     for (final base in candidates.take(allowRouteFallback ? 8 : 1)) {
       final host = Uri.tryParse(base)?.host ?? base;
       if (!tried.add(host)) continue;
-      for (var attempt = 0; attempt < 2; attempt++) {
+      for (var attempt = 0; attempt < maxAttempts; attempt++) {
         final ts = DateTime.now().millisecondsSinceEpoch ~/ 1000;
         final params = <String, dynamic>{
           'lang': language,
@@ -1154,6 +1155,19 @@ class JmApi {
     return JmBonusDetail.fromJson(data, imageHost: _imageHost);
   }
 
+  Future<JmBonusDrawResult> drawBonus({
+    required String id,
+    required int times,
+  }) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/bonus_draw',
+      query: {'id': id, 'times': times},
+      allowRouteFallback: false,
+      maxAttempts: 1,
+    );
+    return JmBonusDrawResult.fromJson(data);
+  }
+
   Future<List<JmFavoriteFolder>> getFavoriteFolders() async {
     final data = await _request<Map<String, dynamic>>(
       '/favorite',
@@ -1182,6 +1196,7 @@ class JmApi {
       form: {'uid': user?.uid ?? '', 'task_id': taskId},
       post: true,
       allowRouteFallback: false,
+      maxAttempts: 1,
     );
     return JmFavoriteResult.fromJson(data);
   }
@@ -1195,6 +1210,7 @@ class JmApi {
       form: {'type': type, 'uid': user?.uid ?? '', 'task_id': taskId},
       post: true,
       allowRouteFallback: false,
+      maxAttempts: 1,
     );
     return JmFavoriteResult.fromJson(data);
   }

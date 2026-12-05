@@ -29,7 +29,7 @@
 | 小说收藏 | 已完成 | `/novel_favorites`、`/novel_favorites_folder` | 访客登录提示、自定义收藏夹筛选、分页去重、失败暂停与重试、空状态；支持收藏夹新建、重命名和删除 |
 | 小说评论 | 已完成 | `/forum?mode=novel&nid=<id>`、`/comment`、`/comment_delete` | 评论分页去重、楼中楼展开、定向回复、本人评论删除、加载更多失败暂停与重试、登录后发送、游客登录提示 |
 | 创作库 | 已完成只读浏览 | `/creator_author`、`/creator_work`、`/creator_author_work`、`/creator_work_info`、`/creator_work_info_detail` | 作者/创作分段、来源筛选、分页失败暂停与重试；作者主页、赞助入口、语言/来源筛选、作品正文、图片沉浸浏览和相关作品 |
-| 一番赏 | 已完成目录与详情 | `/bonus`、`/bonus_detail` | 抽奖写操作仍由官方 JCoin/登录规则控制 |
+| 一番赏 | 已完成目录、详情与抽取 | `/bonus`、`/bonus_detail`、`/bonus_draw` | 单抽/十连确认、序号结果、余额/库存刷新；不自动重试写请求 |
 | 影片 | 已完成 | `/videos`、`/videos/filter`、`/video` | 视频/写真使用当前标签类型请求详情；自定义 HLS/MP4 播放器，Web 内置 HLS.js 并自动升级 HTTPS 媒体地址 |
 | 通知 | 已完成 | `/notifications`、`/notifications/unreadCount` | 未读角标可在设置中关闭 |
 | 任务 | 已完成四分区与写操作 | `/tasks?type=&filter=`、`/tasks` POST、`/coin` | 称号切换、徽章购买确认、JCoin/EXP 进度；写操作只使用官方字段 |
@@ -55,5 +55,5 @@
 
 - 不渲染官方广告和追踪脚本。
 - 不绕过登录、验证码、付费、地区限制或章节权限。
-- 番赏抽取、评论投票和标签屏蔽编辑仍需要官方返回完整写接口与验证流程；客户端不会用本地假状态冒充成功。漫画和小说收藏夹增删改、评论回复、本人评论删除、任务称号切换和徽章购买已接入官方写接口。
+- 评论投票和标签屏蔽编辑仍需要官方返回完整写接口与验证流程；客户端不会用本地假状态冒充成功。漫画和小说收藏夹增删改、评论回复、本人评论删除、任务称号切换、徽章购买和一番赏抽取已接入官方写接口。
 - `18comic.vip` 在测试网络中可能出现 Cloudflare challenge；APP 接口和线路回退是主路径。

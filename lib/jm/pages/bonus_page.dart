@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -12,6 +13,7 @@ import '../widgets/jm_browser_image.dart';
 import '../widgets/jm_pressable.dart';
 import '../widgets/jm_widgets.dart';
 import '../widgets/jm_refresh_indicator.dart';
+import 'login_sheet.dart';
 
 class JmBonusPage extends StatefulWidget {
   const JmBonusPage({super.key});
@@ -99,6 +101,7 @@ class _JmBonusPageState extends State<JmBonusPage> {
       useSafeArea: true,
       builder: (_) => _BonusDetailSheet(bonus: bonus),
     );
+    if (mounted) await _load(reset: true);
   }
 
   @override
@@ -350,6 +353,7 @@ class _BonusDetailSheetState extends State<_BonusDetailSheet> {
   JmBonusDetail? _detail;
   late JmBonus _bonus;
   bool _loading = true;
+  bool _drawing = false;
   String? _error;
 
   @override
@@ -360,6 +364,12 @@ class _BonusDetailSheetState extends State<_BonusDetailSheet> {
   }
 
   Future<void> _load() async {
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final detail = await context.read<JmAppController>().api.getBonus(
         _bonus.id,
@@ -389,8 +399,141 @@ class _BonusDetailSheetState extends State<_BonusDetailSheet> {
     await _load();
   }
 
+  Future<void> _draw(int times) async {
+    final controller = context.read<JmAppController>();
+    if (!controller.isLoggedIn) {
+      await showJmLoginSheet(context);
+      if (mounted) await _load();
+      return;
+    }
+    final bonus = _detail?.item ?? _bonus;
+    final user = controller.user;
+    final cost = times == 1 ? bonus.cost : bonus.tenCost;
+    if (user == null) return;
+    if (bonus.soldOut || bonus.remain < times) {
+      showJmMessage(context, '活动剩余数量不足', error: true);
+      return;
+    }
+    if (user.coin < cost) {
+      showJmMessage(context, 'JCoin 不足，当前只有 ${user.coin} JCoin', error: true);
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(times == 1 ? '确认单抽？' : '确认十连？'),
+        content: Text(
+          '将消耗 $cost JCoin 抽取 ${times == 1 ? '1 次' : '10 次'}「${bonus.title}」。\n抽取结果由官方服务器决定，无法撤销。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            key: const ValueKey('jm-bonus-draw-confirm'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('确认抽取'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _drawing = true);
+    JmBonusDrawResult? result;
+    try {
+      result = await controller.api.drawBonus(id: bonus.id, times: times);
+      if (!mounted) return;
+      final currentUser = controller.user;
+      if (currentUser != null) {
+        final nextCoin =
+            result.coin ?? (currentUser.coin - cost).clamp(0, 1 << 31).toInt();
+        await controller.replaceUser(
+          currentUser.copyWith(coin: nextCoin.clamp(0, 1 << 31).toInt()),
+        );
+      }
+      await _load();
+    } catch (error) {
+      if (mounted) showJmMessage(context, error.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _drawing = false);
+    }
+    if (result != null && mounted) {
+      await _showDrawResult(result);
+    }
+  }
+
+  Future<void> _showDrawResult(JmBonusDrawResult result) {
+    final serials = result.serials;
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const ValueKey('jm-bonus-draw-result'),
+        title: const Text('抽取结果'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (serials.isEmpty)
+                const Text('服务器未返回序号，请查看官方抽取记录。')
+              else ...[
+                Text(
+                  '获得 ${serials.length} 个序号',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 10),
+                for (final serial in serials)
+                  SelectableText(
+                    serial,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.1,
+                    ),
+                  ),
+              ],
+              if (result.remain != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  '活动剩余 ${result.remain}',
+                  style: const TextStyle(fontSize: 11),
+                ),
+              ],
+              if (result.coin != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  '账号余额 ${result.coin} JCoin',
+                  style: const TextStyle(fontSize: 11),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          if (serials.isNotEmpty)
+            TextButton(
+              onPressed: () async {
+                await Clipboard.setData(
+                  ClipboardData(text: serials.join('\n')),
+                );
+                if (mounted) showJmMessage(context, '序号已复制');
+              },
+              child: const Text('复制序号'),
+            ),
+          FilledButton(
+            key: const ValueKey('jm-bonus-result-close'),
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('完成'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _openOfficial() async {
-    final uri = Uri.tryParse(widget.bonus.href);
+    final uri = Uri.tryParse(_bonus.href);
     if (uri == null || uri.scheme != 'https') return;
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
@@ -400,118 +543,189 @@ class _BonusDetailSheetState extends State<_BonusDetailSheet> {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurface.withValues(alpha: 0.48);
     final bonus = _detail?.item ?? _bonus;
+    final controller = context.watch<JmAppController>();
+    final loggedIn = controller.isLoggedIn;
+    final coin = controller.user?.coin ?? 0;
+    final canPaySingle = !loggedIn || coin >= bonus.cost;
+    final canPayTen = !loggedIn || coin >= bonus.tenCost;
     return FractionallySizedBox(
       heightFactor: 0.9,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+      child: Stack(
         children: [
-          if (_loading)
-            const SizedBox(height: 280, child: JmLoading(label: '正在读取活动'))
-          else if (_error != null)
-            SizedBox(
-              height: 280,
-              child: JmErrorState(message: _error!, onRetry: _load),
-            )
-          else ...[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: AspectRatio(
-                aspectRatio: 16 / 9,
-                child: JmBrowserImage(
-                  url: bonus.image,
-                  fit: BoxFit.cover,
-                  placeholder: ColoredBox(
-                    color: theme.colorScheme.surfaceContainerHigh,
+          ListView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            children: [
+              if (_loading)
+                const SizedBox(height: 280, child: JmLoading(label: '正在读取活动'))
+              else if (_error != null)
+                SizedBox(
+                  height: 280,
+                  child: JmErrorState(message: _error!, onRetry: _load),
+                )
+              else ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: JmBrowserImage(
+                      url: bonus.image,
+                      fit: BoxFit.cover,
+                      placeholder: ColoredBox(
+                        color: theme.colorScheme.surfaceContainerHigh,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              bonus.title,
-              style: const TextStyle(
-                fontSize: 25,
-                fontWeight: FontWeight.w900,
-                height: 1.2,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              bonus.content,
-              style: TextStyle(color: muted, fontSize: 12, height: 1.55),
-            ),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                _BonusStat(label: '单抽', value: '${bonus.cost} JCoin'),
-                const SizedBox(width: 9),
-                _BonusStat(label: '十连', value: '${bonus.tenCost} JCoin'),
-                const SizedBox(width: 9),
-                _BonusStat(label: '剩余', value: '${bonus.remain}'),
-              ],
-            ),
-            const SizedBox(height: 18),
-            Container(
-              padding: const EdgeInsets.all(15),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '活动时间',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                const SizedBox(height: 18),
+                Text(
+                  bonus.title,
+                  style: const TextStyle(
+                    fontSize: 25,
+                    fontWeight: FontWeight.w900,
+                    height: 1.2,
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${bonus.startAt}  ·  ${bonus.endAt}',
-                    style: TextStyle(color: muted, fontSize: 11),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  bonus.content,
+                  style: TextStyle(color: muted, fontSize: 12, height: 1.55),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    _BonusStat(label: '单抽', value: '${bonus.cost} JCoin'),
+                    const SizedBox(width: 9),
+                    _BonusStat(label: '十连', value: '${bonus.tenCost} JCoin'),
+                    const SizedBox(width: 9),
+                    _BonusStat(label: '剩余', value: '${bonus.remain}'),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('jm-bonus-draw-single'),
+                        onPressed: _drawing || bonus.soldOut || !canPaySingle
+                            ? null
+                            : () => unawaited(_draw(1)),
+                        icon: const Icon(Icons.casino_outlined, size: 18),
+                        label: Text(loggedIn ? '单抽 · ${bonus.cost}' : '登录后单抽'),
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: FilledButton.icon(
+                        key: const ValueKey('jm-bonus-draw-ten'),
+                        onPressed:
+                            _drawing ||
+                                bonus.soldOut ||
+                                bonus.remain < 10 ||
+                                !canPayTen
+                            ? null
+                            : () => unawaited(_draw(10)),
+                        icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                        label: Text(
+                          loggedIn ? '十连 · ${bonus.tenCost}' : '登录后十连',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Container(
+                  padding: const EdgeInsets.all(15),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(18),
                   ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        '活动时间',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${bonus.startAt}  ·  ${bonus.endAt}',
+                        style: TextStyle(color: muted, fontSize: 11),
+                      ),
+                      const SizedBox(height: 12),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(99),
+                        child: LinearProgressIndicator(
+                          value: bonus.progress,
+                          minHeight: 6,
+                          backgroundColor:
+                              theme.colorScheme.surfaceContainerHigh,
+                          color: JmColors.gold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: bonus.soldOut ? null : _openOfficial,
+                  icon: const Icon(Icons.open_in_new_rounded),
+                  label: Text(bonus.soldOut ? '活动已抽完' : '前往官方活动页'),
+                ),
+                if (_detail?.related.isNotEmpty == true) ...[
+                  const SizedBox(height: 26),
+                  const JmSectionHeader(title: '更多番赏', subtitle: '来自同一活动列表'),
                   const SizedBox(height: 12),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(99),
-                    child: LinearProgressIndicator(
-                      value: bonus.progress,
-                      minHeight: 6,
-                      backgroundColor: theme.colorScheme.surfaceContainerHigh,
-                      color: JmColors.gold,
+                  SizedBox(
+                    height: 185,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _detail!.related.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 10),
+                      itemBuilder: (context, index) {
+                        final item = _detail!.related[index];
+                        return SizedBox(
+                          width: 150,
+                          child: _BonusCard(
+                            bonus: item,
+                            onTap: () => _selectBonus(item),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            FilledButton.icon(
-              onPressed: bonus.soldOut ? null : _openOfficial,
-              icon: const Icon(Icons.open_in_new_rounded),
-              label: Text(bonus.soldOut ? '活动已抽完' : '前往官方活动页'),
-            ),
-            if (_detail?.related.isNotEmpty == true) ...[
-              const SizedBox(height: 26),
-              const JmSectionHeader(title: '更多番赏', subtitle: '来自同一活动列表'),
-              const SizedBox(height: 12),
-              SizedBox(
-                height: 185,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _detail!.related.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 10),
-                  itemBuilder: (context, index) {
-                    final item = _detail!.related[index];
-                    return SizedBox(
-                      width: 150,
-                      child: _BonusCard(
-                        bonus: item,
-                        onTap: () => _selectBonus(item),
-                      ),
-                    );
-                  },
+              ],
+            ],
+          ),
+          if (_drawing)
+            Positioned.fill(
+              child: ColoredBox(
+                color: Colors.black.withValues(alpha: 0.58),
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 20,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surface,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CircularProgressIndicator(strokeWidth: 2.2),
+                        SizedBox(height: 12),
+                        Text('正在抽取，请稍候'),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ],
-          ],
+            ),
         ],
       ),
     );

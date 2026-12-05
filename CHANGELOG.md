@@ -2,6 +2,30 @@
 
 All notable changes to JMora are documented here.
 
+## [0.8.11] - 2026-12-05
+
+### Added
+
+- 一番赏详情新增单抽和十连按钮，使用官方 `GET /bonus_draw?id=&times=`。
+- 抽取前显示活动名、抽取次数和 JCoin 消耗确认，余额或库存不足时不发起请求。
+- 抽取成功后展示官方返回的序号，支持复制全部序号，并刷新活动库存与账号 JCoin。
+- 抽取失败、未登录或活动结束时保留当前页面和重试入口。
+
+### Fixed
+
+- 抽取请求固定只发送一次且不进行线路重试，避免响应丢失时重复扣币或重复抽取。
+- 已修正关联番赏切换后“前往官方活动页”仍使用旧活动链接的问题。
+- 空图片地址不再创建无意义的网络图片请求。
+
+### Verified
+
+- APK 静态分析确认 `bonus_draw` 使用 GET 查询参数 `{id,times}`，次数为 1 或 10；结果包含 `serials[].code/coin/sold/remain`。
+- 模型回归覆盖序号对象、字符串序号、余额、库存和抽取记录字段。
+- Widget 回归覆盖单抽确认、序号结果、余额展示和失败后按钮恢复。
+- `dart format --output=none --set-exit-if-changed lib test` 通过。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 108 项全部通过。
+
 ## [0.8.10] - 2026-12-05
 
 ### Added

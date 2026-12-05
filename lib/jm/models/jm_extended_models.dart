@@ -688,6 +688,42 @@ class JmBonusDetail {
   }
 }
 
+class JmBonusDrawResult {
+  const JmBonusDrawResult({
+    required this.serials,
+    this.coin,
+    this.sold,
+    this.remain,
+    this.recordId = '',
+    this.drawTime = '',
+  });
+
+  final List<String> serials;
+  final int? coin;
+  final int? sold;
+  final int? remain;
+  final String recordId;
+  final String drawTime;
+
+  factory JmBonusDrawResult.fromJson(Map<String, dynamic> json) {
+    final serials = jmList(json['serials'])
+        .map((item) => item is Map ? jmText(jmMap(item)['code']) : jmText(item))
+        .where((item) => item.trim().isNotEmpty)
+        .toList(growable: false);
+    final hasCoin = json.containsKey('coin');
+    final hasSold = json.containsKey('sold');
+    final hasRemain = json.containsKey('remain');
+    return JmBonusDrawResult(
+      serials: serials,
+      coin: hasCoin ? jmInt(json['coin']) : null,
+      sold: hasSold ? jmInt(json['sold']) : null,
+      remain: hasRemain ? jmInt(json['remain']) : null,
+      recordId: jmText(json['record_id']),
+      drawTime: jmText(json['draw_time']),
+    );
+  }
+}
+
 class JmFavoriteFolder {
   const JmFavoriteFolder({
     required this.id,

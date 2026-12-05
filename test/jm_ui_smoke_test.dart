@@ -11,6 +11,7 @@ import 'package:jmora/jm/auth/jm_app_controller.dart';
 import 'package:jmora/jm/auth/jm_preferences_controller.dart';
 import 'package:jmora/jm/models/jm_extended_models.dart';
 import 'package:jmora/jm/models/jm_models.dart';
+import 'package:jmora/jm/pages/bonus_page.dart' as bonus_page;
 import 'package:jmora/jm/pages/home_page.dart';
 import 'package:jmora/jm/pages/profile_page.dart';
 import 'package:jmora/jm/pages/reader_page.dart';
@@ -336,6 +337,55 @@ class _TasksApi extends JmApi {
       status: 'ok',
       type: JmFavoriteType.unknown,
       message: '称号已更新',
+    );
+  }
+}
+
+class _BonusApi extends JmApi {
+  _BonusApi({this.failDraw = false});
+
+  final bool failDraw;
+  final List<String> drawRequests = [];
+  int remain = 50;
+
+  JmBonus get bonus => JmBonus(
+    id: 'bonus-1',
+    title: '测试一番赏',
+    content: '官方活动测试',
+    image: '',
+    href: 'https://example.test/bonus',
+    cost: 200,
+    tenCost: 1800,
+    total: 100,
+    remain: remain,
+    startAt: '2026-12-01',
+    endAt: '2026-12-31',
+    soldOut: remain <= 0,
+  );
+
+  @override
+  Future<JmBonusPage> getBonuses({int page = 1}) async =>
+      JmBonusPage(items: [bonus], total: 1, page: page);
+
+  @override
+  Future<JmBonusDetail> getBonus(String id) async =>
+      JmBonusDetail(item: bonus, related: const []);
+
+  @override
+  Future<JmBonusDrawResult> drawBonus({
+    required String id,
+    required int times,
+  }) async {
+    drawRequests.add('$id:$times');
+    if (failDraw) throw const JmApiException('抽取失败');
+    remain -= times;
+    return JmBonusDrawResult(
+      serials: const ['JM-ABC-123', 'JM-DEF-456'],
+      coin: 800,
+      sold: 100 - remain,
+      remain: remain,
+      recordId: 'record-1',
+      drawTime: '2026-12-05 17:00:00',
     );
   }
 }
@@ -1230,6 +1280,110 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('已拥有'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('bonus draw confirms, updates coin and shows serial result', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _BonusApi();
+    const user = JmUser(
+      uid: 'bonus-user',
+      username: '番赏测试',
+      email: '',
+      photo: '',
+      coin: 1000,
+      level: 2,
+      levelName: 'Lv.2',
+      exp: 10,
+      nextLevelExp: 100,
+      expPercent: 10,
+      favorites: 0,
+      favoriteLimit: 100,
+      adFree: false,
+      badges: [],
+      session: 'session-test',
+      token: 'token-test',
+    );
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const bonus_page.JmBonusPage(),
+        apiOverride: api,
+        initialValues: {
+          'jm_user': jsonEncode(user.toJson()),
+          'jm_token': 'token-test',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('测试一番赏'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('jm-bonus-draw-single')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('jm-bonus-draw-single')));
+    await tester.pumpAndSettle();
+    expect(find.text('确认单抽？'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('jm-bonus-draw-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(api.drawRequests, ['bonus-1:1']);
+    expect(find.byKey(const ValueKey('jm-bonus-draw-result')), findsOneWidget);
+    expect(find.text('JM-ABC-123'), findsOneWidget);
+    expect(find.text('账号余额 800 JCoin'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('jm-bonus-result-close')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('bonus draw failure keeps draw controls available', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _BonusApi(failDraw: true);
+    const user = JmUser(
+      uid: 'bonus-user',
+      username: '番赏测试',
+      email: '',
+      photo: '',
+      coin: 1000,
+      level: 2,
+      levelName: 'Lv.2',
+      exp: 10,
+      nextLevelExp: 100,
+      expPercent: 10,
+      favorites: 0,
+      favoriteLimit: 100,
+      adFree: false,
+      badges: [],
+      session: 'session-test',
+      token: 'token-test',
+    );
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const bonus_page.JmBonusPage(),
+        apiOverride: api,
+        initialValues: {
+          'jm_user': jsonEncode(user.toJson()),
+          'jm_token': 'token-test',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('测试一番赏'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jm-bonus-draw-single')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jm-bonus-draw-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(api.drawRequests, ['bonus-1:1']);
+    expect(find.text('抽取失败'), findsOneWidget);
+    expect(find.byKey(const ValueKey('jm-bonus-draw-result')), findsNothing);
+    expect(find.byKey(const ValueKey('jm-bonus-draw-single')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

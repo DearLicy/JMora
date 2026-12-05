@@ -33,6 +33,7 @@ class JmBrowserImage extends StatelessWidget {
     final fallback = placeholder ?? const SizedBox.shrink();
     final loading = loadingPlaceholder ?? fallback;
     final errorWidget = errorPlaceholder ?? fallback;
+    if (url.trim().isEmpty) return fallback;
     final image = Image.network(
       jmRelayUrl(url),
       fit: fit,
