@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -412,6 +413,41 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('tab switch keeps the outgoing page fading instead of frozen', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmRootShell(initialIndex: 3, enableStartupChecks: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final profilePage = find.byKey(const ValueKey('jm-tab-page-3'));
+    expect(
+      tester.renderObject<RenderAnimatedOpacity>(profilePage).opacity.value,
+      1,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('jm-nav-item-1')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(
+      tester.renderObject<RenderAnimatedOpacity>(profilePage).opacity.value,
+      lessThan(1),
+    );
+
+    await tester.pumpAndSettle();
+    expect(
+      tester.renderObject<RenderAnimatedOpacity>(profilePage).opacity.value,
+      0,
+    );
+    expect(_tabOpacity(tester, 1), 1);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'desktop command palette filters and runs a command by keyboard',

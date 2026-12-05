@@ -284,23 +284,20 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
           final selected = index == _index;
           return IgnorePointer(
             ignoring: !selected,
-            child: TickerMode(
-              enabled: selected,
-              child: ExcludeSemantics(
-                excluding: !selected,
-                child: AnimatedOpacity(
-                  key: ValueKey('jm-tab-page-$index'),
-                  opacity: selected ? 1 : 0,
+            child: ExcludeSemantics(
+              excluding: !selected,
+              child: AnimatedOpacity(
+                key: ValueKey('jm-tab-page-$index'),
+                opacity: selected ? 1 : 0,
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: AnimatedSlide(
+                  offset: selected
+                      ? Offset.zero
+                      : Offset(index < _index ? -0.012 : 0.012, 0),
                   duration: const Duration(milliseconds: 220),
                   curve: Curves.easeOutCubic,
-                  child: AnimatedSlide(
-                    offset: selected
-                        ? Offset.zero
-                        : Offset(index < _index ? -0.012 : 0.012, 0),
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOutCubic,
-                    child: _pages[index],
-                  ),
+                  child: TickerMode(enabled: selected, child: _pages[index]),
                 ),
               ),
             ),

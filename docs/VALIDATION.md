@@ -277,3 +277,17 @@ flutter test --no-pub                                     -> 42 tests passed
 - 阅读器回归测试在 390×844 视口验证 dark theme、关键控件、进度条和回调。
 
 正式 Android、Web、Windows、macOS 与 unsigned iOS 结果由 `main` CI 和 `v0.7.3` Release workflow 生成。
+
+## 0.7.4 页面切换视觉冻结修复
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，74 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 43 tests passed
+```
+
+- 复现结构：失焦页面的 `TickerMode(enabled: false)` 包住了 Tab 的 `AnimatedOpacity`，旧页面透明度动画冻结在 `1`。
+- 修复结构：`AnimatedOpacity` / `AnimatedSlide` 保持在 `TickerMode` 外层；`TickerMode` 只包裹页面内容，继续暂停隐藏页内部动画。
+- 回归测试读取旧页面的 `RenderAnimatedOpacity`：切换开始后中途透明度小于 `1`，动画结束后为 `0`，新页面目标透明度为 `1`。
+
+正式五端产物由 `main` CI 和 `v0.7.4` Release workflow 生成。

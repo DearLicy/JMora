@@ -2,6 +2,23 @@
 
 All notable changes to JMora are documented here.
 
+## [0.7.4] - 2026-12-05
+
+### Fixed
+
+- 修复从“我的”切换到其他主页面时，旧页面视觉冻结在屏幕上但新页面已经接管点击响应的 Tab 卡 UI 问题。
+- `TickerMode` 不再包住 Tab 的 `AnimatedOpacity` / `AnimatedSlide` 过渡层；失焦页面只暂停内部动画，切换动画本身继续正常运行。
+
+### Added
+
+- 新增页面切换渲染回归测试，直接验证旧页面透明度会从 `1` 随动画下降，并在结束后稳定为 `0`。
+
+### Verified
+
+- `dart format --output=none --set-exit-if-changed lib test` 通过，74 个文件无改动。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 43 项全部通过。
+
 ## [0.7.3] - 2026-12-05
 
 ### Fixed

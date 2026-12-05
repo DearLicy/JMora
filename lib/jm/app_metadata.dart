@@ -1,15 +1,14 @@
 abstract final class JmAppMetadata {
-  static const String version = '0.7.3';
-  static const String build = '11';
+  static const String version = '0.7.4';
+  static const String build = '12';
   static const String versionLabel = 'v$version ($build)';
-  static const String releaseTitle = '影片播放与阅读器体验修复版';
+  static const String releaseTitle = '页面切换视觉冻结修复版';
   static const List<String> releaseNotes = [
-    '修复视频、写真列表被官方错误 video_type=movie 覆盖，详情现在使用当前标签类型请求。',
-    'HTTP 播放地址会自动升级为 HTTPS，解决 GitHub Pages 等 HTTPS 环境的混合内容拦截。',
-    'HLS.js 改为仓库内置 Web 资源，不再依赖外部 CDN；Web 播放器错误态与重试逻辑同步修正。',
-    '主页面返回改为真正的标签历史，从分类或首页进入“我的”后可返回上一标签。',
-    '重做漫画阅读器深色控制层，修复控制栏占满整屏高度导致返回、设置按钮点击区域错位。',
-    '阅读设置改为可滚动深色面板，并补充影片类型、媒体 HTTPS、标签返回和阅读器控件测试。',
+    '修复“我的”切换其他主页面时视觉仍停留在旧页面、但点击已响应新页面的冻结问题。',
+    'TickerMode 现在只暂停页面内部动画，不再暂停 Tab 自身的透明度和位移过渡。',
+    '新增旧页面透明度从 1 正常降到 0 的回归测试，避免 UI 与点击命中区域再次分离。',
+    '主页面标签历史、影片视频/写真播放和漫画阅读器修复继续保留。',
+    '版本提升到 0.7.4+12，五端产物继续由 GitHub Actions 构建。',
   ];
   static const String githubOwner = 'DearLicy';
   static const String githubRepo = 'JMora';
