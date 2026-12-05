@@ -204,6 +204,14 @@ class JmAppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> replaceUser(JmUser user) async {
+    _user = user;
+    api.user = user;
+    await preferences.setString(_userKey, jsonEncode(user.toJson()));
+    await preferences.setString(_tokenKey, user.token);
+    notifyListeners();
+  }
+
   Future<void> logout() async {
     await api.logout();
     _user = null;

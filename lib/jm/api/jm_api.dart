@@ -1165,12 +1165,18 @@ class JmApi {
         .toList(growable: false);
   }
 
-  Future<JmTaskPage> getTasks() async {
-    final data = await _request<Map<String, dynamic>>('/tasks');
+  Future<JmTaskPage> getTasks({
+    String type = 'title',
+    String filter = 'my',
+  }) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/tasks',
+      query: {'type': type, if (filter.isNotEmpty) 'filter': filter},
+    );
     return JmTaskPage.fromJson(data);
   }
 
-  Future<JmFavoriteResult> claimTaskReward({required String taskId}) async {
+  Future<JmFavoriteResult> purchaseTaskItem({required String taskId}) async {
     final data = await _request<Map<String, dynamic>>(
       '/coin',
       form: {'uid': user?.uid ?? '', 'task_id': taskId},
@@ -1179,6 +1185,24 @@ class JmApi {
     );
     return JmFavoriteResult.fromJson(data);
   }
+
+  Future<JmFavoriteResult> changeTaskSelection({
+    required String type,
+    required String taskId,
+  }) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/tasks',
+      form: {'type': type, 'uid': user?.uid ?? '', 'task_id': taskId},
+      post: true,
+      allowRouteFallback: false,
+    );
+    return JmFavoriteResult.fromJson(data);
+  }
+
+  String assetUrl(String value) => jmResolveAssetUrl(
+    value,
+    _settings.imageHost.isNotEmpty ? _settings.imageHost : _baseUrl,
+  );
 
   Future<JmDownloadInfo> getAlbumDownload(String id) async {
     final data = await _request<Map<String, dynamic>>(

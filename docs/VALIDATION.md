@@ -526,3 +526,18 @@ flutter test --no-pub                                     -> 100 tests passed
 - Web 封面改用 `WebHtmlElementStrategy.prefer`，由 Flutter 引擎管理无 CORS 的 HTML `<img>`；业务代码不再为每张封面注册独立 `HtmlElementView`。
 - Web 端暂停封面 Hero 飞行，避免 HTML 图片平台视图在详情页返回后停留到新的主页面或路由之上。
 - 未在本机生成 APK/IPA；最终五端构建和 Pages 部署交给 GitHub Actions。
+
+## 0.8.10 任务中心、称号与徽章
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，80 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 104 tests passed
+```
+
+- 解包 APK 的 React/Capacitor 资源确认：任务页 GET 使用 `/tasks?type=title|badge|coin|exp&filter=my|all`。
+- 确认 `changeTasks` 写入同一个 `/tasks` POST，表单字段为 `{type,uid,task_id}`；`tasksBuy` 使用 `/coin` POST，表单字段为 `{uid,task_id}`，官方页面只在徽章全部分类中用于购买。
+- 实际只读接口样本确认字段：`name`、`content`、`coin`、`rule_data.unique/value`、`percent`、`done`；称号当前值来自账号的 `level_name`，不是任务列表的 `selected` 字段。
+- JCoin/EXP 任务只展示官方进度，不发送领取请求；测试账号未执行任何 JCoin 消耗或徽章购买写操作。
+- Widget 回归覆盖四分区、称号切换确认、徽章购买成功/失败、进度归一化和写失败保留状态。
+- 未在本机生成 APK/IPA；最终五端构建和 Pages 部署交给 GitHub Actions。

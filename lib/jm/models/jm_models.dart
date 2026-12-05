@@ -651,7 +651,15 @@ class JmUser {
     'jwttoken': token,
   };
 
-  JmUser copyWith({int? coin, int? favorites}) {
+  JmUser copyWith({
+    int? coin,
+    String? levelName,
+    int? exp,
+    int? nextLevelExp,
+    int? expPercent,
+    int? favorites,
+    List<String>? badges,
+  }) {
     return JmUser(
       uid: uid,
       username: username,
@@ -659,14 +667,14 @@ class JmUser {
       photo: photo,
       coin: coin ?? this.coin,
       level: level,
-      levelName: levelName,
-      exp: exp,
-      nextLevelExp: nextLevelExp,
-      expPercent: expPercent,
+      levelName: levelName ?? this.levelName,
+      exp: exp ?? this.exp,
+      nextLevelExp: nextLevelExp ?? this.nextLevelExp,
+      expPercent: expPercent ?? this.expPercent,
       favorites: favorites ?? this.favorites,
       favoriteLimit: favoriteLimit,
       adFree: adFree,
-      badges: badges,
+      badges: badges ?? this.badges,
       session: session,
       token: token,
     );
@@ -776,13 +784,15 @@ class JmFavoriteResult {
       'remove' => JmFavoriteType.remove,
       _ => JmFavoriteType.unknown,
     };
+    final message = jmText(json['msg'] ?? json['errorMsg'] ?? json['message']);
     return JmFavoriteResult(
       status: jmText(json['status'], 'error'),
       type: type,
-      message: jmText(
-        json['msg'],
-        type == JmFavoriteType.remove ? '已取消收藏' : '已加入收藏',
-      ),
+      message: message.isNotEmpty
+          ? message
+          : type == JmFavoriteType.remove
+          ? '已取消收藏'
+          : '操作成功',
     );
   }
 

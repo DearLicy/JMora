@@ -20,6 +20,7 @@ import 'package:jmora/jm/pages/tasks_page.dart';
 import 'package:jmora/jm/services/jm_announcement_service.dart';
 import 'package:jmora/jm/theme/jm_theme.dart';
 import 'package:jmora/jm/widgets/jm_feature_strip.dart';
+import 'package:jmora/jm/widgets/jm_ui.dart';
 import 'package:jmora/jm/widgets/jm_widgets.dart';
 
 Future<Widget> _buildTestApp(
@@ -239,39 +240,102 @@ class _ComicFolderApi extends _LoggedProfileApi {
 }
 
 class _TasksApi extends JmApi {
-  bool claimed = false;
-  bool failClaim = false;
-  final List<String> claimedTaskIds = [];
+  bool badgesOwned = false;
+  bool failPurchase = false;
+  final List<String> requestedTaskQueries = [];
+  final List<String> selectedTaskIds = [];
+  final List<String> purchasedTaskIds = [];
 
   @override
-  Future<JmTaskPage> getTasks() async {
-    return JmTaskPage(
-      items: [
+  Future<JmTaskPage> getTasks({
+    String type = 'title',
+    String filter = 'my',
+  }) async {
+    requestedTaskQueries.add('$type:${filter.isEmpty ? 'default' : filter}');
+    final List<JmTaskItem> items = switch (type) {
+      'title' => const [
         JmTaskItem(
-          id: 'task-1',
-          title: '每日阅读',
-          description: '阅读任意漫画',
-          type: 'coin',
-          progress: 1,
-          current: 5,
-          target: 5,
-          reward: '20 JCoin',
-          claimed: claimed,
+          id: 'title-1',
+          name: '等級3',
+          type: 'title',
+          content: '呢喃的歌聲',
+          done: true,
+        ),
+        JmTaskItem(
+          id: 'title-2',
+          name: '等級2',
+          type: 'title',
+          content: '水面上的小草',
+          done: true,
+        ),
+        JmTaskItem(
+          id: 'title-3',
+          name: '等級0',
+          type: 'title',
+          content: '靜默的石頭',
+          done: false,
         ),
       ],
-      message: '',
+      'badge' when filter == 'all' || badgesOwned => [
+        JmTaskItem(
+          id: 'badge-1',
+          name: '史萊姆王',
+          type: 'badge',
+          content: '',
+          coin: 400,
+          done: badgesOwned,
+        ),
+      ],
+      'badge' => const [],
+      'coin' => const [
+        JmTaskItem(
+          id: 'coin-1',
+          name: '每日廣告點擊',
+          type: 'coin',
+          content: '5',
+          current: 0,
+          target: 6,
+          done: true,
+        ),
+      ],
+      _ => const [
+        JmTaskItem(
+          id: 'exp-1',
+          name: '註冊',
+          type: 'exp',
+          content: '10',
+          current: 1,
+          target: 1,
+          progress: 1,
+          done: true,
+        ),
+      ],
+    };
+    return JmTaskPage(items: items, message: '');
+  }
+
+  @override
+  Future<JmFavoriteResult> purchaseTaskItem({required String taskId}) async {
+    purchasedTaskIds.add(taskId);
+    if (failPurchase) throw const JmApiException('徽章购买失败');
+    badgesOwned = true;
+    return const JmFavoriteResult(
+      status: 'ok',
+      type: JmFavoriteType.unknown,
+      message: '徽章购买成功',
     );
   }
 
   @override
-  Future<JmFavoriteResult> claimTaskReward({required String taskId}) async {
-    claimedTaskIds.add(taskId);
-    if (failClaim) throw const JmApiException('奖励领取失败');
-    claimed = true;
+  Future<JmFavoriteResult> changeTaskSelection({
+    required String type,
+    required String taskId,
+  }) async {
+    selectedTaskIds.add('$type:$taskId');
     return const JmFavoriteResult(
       status: 'ok',
       type: JmFavoriteType.unknown,
-      message: '奖励已领取',
+      message: '称号已更新',
     );
   }
 }
@@ -896,7 +960,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('task reward confirmation claims and refreshes the card', (
+  testWidgets('task center selects an unlocked title and updates the account', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -907,9 +971,9 @@ void main() {
       username: '任务测试',
       email: '',
       photo: '',
-      coin: 10,
+      coin: 1000,
       level: 2,
-      levelName: 'Lv.2',
+      levelName: '呢喃的歌聲',
       exp: 10,
       nextLevelExp: 100,
       expPercent: 10,
@@ -932,31 +996,52 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('jm-task-claim-task-1')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('jm-task-claim-task-1')));
+    expect(find.text('称号、徽章与每日进度'), findsOneWidget);
+    expect(api.requestedTaskQueries, contains('title:my'));
+    expect(
+      find.byKey(const ValueKey('jm-task-title-select-title-1')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('jm-task-title-select-title-2')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('jm-task-title-select-title-3')),
+      findsNothing,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('jm-task-title-select-title-2')),
+    );
     await tester.pumpAndSettle();
-    expect(find.text('领取任务奖励？'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('jm-task-claim-confirm')));
+    expect(find.text('切换当前称号？'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('jm-task-title-confirm')));
     await tester.pumpAndSettle();
 
-    expect(api.claimedTaskIds, ['task-1']);
-    expect(find.byKey(const ValueKey('jm-task-claim-task-1')), findsNothing);
-    expect(find.text('已完成'), findsOneWidget);
+    expect(api.selectedTaskIds, ['title:title-2']);
+    expect(
+      find.byKey(const ValueKey('jm-task-title-select-title-2')),
+      findsNothing,
+    );
+    expect(find.text('当前称号'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('task claim failure keeps the reward available', (tester) async {
+  testWidgets('badge tab confirms a purchase and refreshes owned badges', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final api = _TasksApi()..failClaim = true;
+    final api = _TasksApi();
     const user = JmUser(
       uid: 'task-user',
       username: '任务测试',
       email: '',
       photo: '',
-      coin: 10,
+      coin: 1000,
       level: 2,
-      levelName: 'Lv.2',
+      levelName: '呢喃的歌聲',
       exp: 10,
       nextLevelExp: 100,
       expPercent: 10,
@@ -979,13 +1064,172 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('jm-task-claim-task-1')));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(JmSegmentedControl<String>),
+        matching: find.text('徽章'),
+      ),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('jm-task-claim-confirm')));
+    expect(find.text('没有可显示的徽章'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(JmSegmentedControl<String>),
+        matching: find.text('全部'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('史萊姆王'), findsOneWidget);
+    final buy = find.byKey(const ValueKey('jm-task-badge-buy-badge-1'));
+    expect(buy, findsOneWidget);
+
+    await tester.tap(buy);
+    await tester.pumpAndSettle();
+    expect(find.text('购买徽章？'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('jm-task-badge-confirm')));
     await tester.pumpAndSettle();
 
-    expect(find.text('奖励领取失败'), findsOneWidget);
-    expect(find.byKey(const ValueKey('jm-task-claim-task-1')), findsOneWidget);
+    expect(api.purchasedTaskIds, ['badge-1']);
+    expect(find.text('已拥有'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('jm-task-badge-buy-badge-1')),
+      findsNothing,
+    );
+    expect(api.requestedTaskQueries, contains('badge:all'));
+    expect(api.requestedTaskQueries, contains('badge:my'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('coin and exp progress stay read-only', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _TasksApi();
+    const user = JmUser(
+      uid: 'task-user',
+      username: '任务测试',
+      email: '',
+      photo: '',
+      coin: 1000,
+      level: 2,
+      levelName: '呢喃的歌聲',
+      exp: 10,
+      nextLevelExp: 100,
+      expPercent: 10,
+      favorites: 0,
+      favoriteLimit: 100,
+      adFree: false,
+      badges: [],
+      session: 'session-test',
+      token: 'token-test',
+    );
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmTasksPage(),
+        apiOverride: api,
+        initialValues: {
+          'jm_user': jsonEncode(user.toJson()),
+          'jm_token': 'token-test',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(JmSegmentedControl<String>),
+        matching: find.text('JCoin'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('jm-task-progress-coin-1')),
+      findsOneWidget,
+    );
+    expect(find.text('0 / 6'), findsOneWidget);
+    expect(find.text('+5 JCoin'), findsOneWidget);
+    expect(find.byKey(const ValueKey('jm-task-claim-coin-1')), findsNothing);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(JmSegmentedControl<String>),
+        matching: find.text('EXP'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('jm-task-progress-exp-1')),
+      findsOneWidget,
+    );
+    expect(find.text('1 / 1'), findsOneWidget);
+    expect(find.text('已完成'), findsOneWidget);
+    expect(find.text('+10 EXP'), findsOneWidget);
+    expect(api.purchasedTaskIds, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('badge purchase failure keeps the purchase button', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _TasksApi()..failPurchase = true;
+    const user = JmUser(
+      uid: 'task-user',
+      username: '任务测试',
+      email: '',
+      photo: '',
+      coin: 1000,
+      level: 2,
+      levelName: '呢喃的歌聲',
+      exp: 10,
+      nextLevelExp: 100,
+      expPercent: 10,
+      favorites: 0,
+      favoriteLimit: 100,
+      adFree: false,
+      badges: [],
+      session: 'session-test',
+      token: 'token-test',
+    );
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmTasksPage(),
+        apiOverride: api,
+        initialValues: {
+          'jm_user': jsonEncode(user.toJson()),
+          'jm_token': 'token-test',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(JmSegmentedControl<String>),
+        matching: find.text('徽章'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(JmSegmentedControl<String>),
+        matching: find.text('全部'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jm-task-badge-buy-badge-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jm-task-badge-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(api.purchasedTaskIds, ['badge-1']);
+    expect(find.text('徽章购买失败'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('jm-task-badge-buy-badge-1')),
+      findsOneWidget,
+    );
+    expect(find.text('已拥有'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

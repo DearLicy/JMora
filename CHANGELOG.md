@@ -2,6 +2,30 @@
 
 All notable changes to JMora are documented here.
 
+## [0.8.10] - 2026-12-05
+
+### Added
+
+- 任务中心新增官方四个分区：称号、徽章、JCoin、EXP，并按 `type`/`filter` 请求 `/tasks`。
+- 称号页显示已解锁/未解锁状态，支持把已解锁称号设为当前称号；成功后同步更新本机账号资料。
+- 徽章页支持“我的/全部”筛选、徽章图片、JCoin 价格和购买确认；购买成功后刷新我的徽章。
+- JCoin/EXP 页展示官方 `rule_data` 进度、目标和奖励数值。
+
+### Fixed
+
+- 纠正旧版把 `/coin` 当作通用任务奖励领取接口的误读；官方 APK 中 `/coin` 用于徽章购买。
+- 旧版任务卡片不再把称号内容当作任务描述，也不会再显示错误的“领取奖励”按钮。
+- 任务接口 `errorMsg` 现在会作为失败提示返回，失败时保留当前页面和可重试状态。
+
+### Verified
+
+- APK 静态分析确认：`/tasks` GET 接收 `type/filter`；`/tasks` POST 接收 `{type,uid,task_id}` 用于称号切换；`/coin` POST 接收 `{uid,task_id}` 用于徽章购买。
+- 模型回归覆盖称号、徽章、JCoin、EXP 的 `name/content/coin/rule_data/done` 字段和进度归一化。
+- Widget 回归覆盖称号切换确认、徽章购买成功/失败、四个分区切换和 JCoin/EXP 只读边界。
+- `dart format --output=none --set-exit-if-changed lib test` 通过。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 104 项全部通过。
+
 ## [0.8.9] - 2026-12-05
 
 ### Fixed

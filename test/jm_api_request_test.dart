@@ -177,7 +177,7 @@ void main() {
     expect(result.message, '评论已删除');
   });
 
-  test('task reward claim sends uid and task id to coin endpoint', () async {
+  test('badge purchase sends uid and task id to coin endpoint', () async {
     final requests = <RequestOptions>[];
     final dio = Dio();
     dio.interceptors.add(
@@ -190,7 +190,7 @@ void main() {
               statusCode: 200,
               data: {
                 'code': 200,
-                'data': {'status': 'ok', 'msg': '奖励已领取'},
+                'data': {'status': 'ok', 'msg': '徽章购买成功'},
               },
             ),
           );
@@ -219,13 +219,115 @@ void main() {
         token: '',
       );
 
-    final result = await api.claimTaskReward(taskId: 'task-9');
+    final result = await api.purchaseTaskItem(taskId: 'task-9');
     final form = requests.last.data! as FormData;
     final fields = Map<String, String>.fromEntries(form.fields);
     expect(requests.last.uri.path, endsWith('/coin'));
     expect(fields['uid'], 'u-7');
     expect(fields['task_id'], 'task-9');
     expect(result.success, isTrue);
-    expect(result.message, '奖励已领取');
+    expect(result.message, '徽章购买成功');
+  });
+
+  test('task list sends type and filter query parameters', () async {
+    final requests = <RequestOptions>[];
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          requests.add(options);
+          handler.resolve(
+            Response<Map<String, dynamic>>(
+              requestOptions: options,
+              statusCode: 200,
+              data: {
+                'code': 200,
+                'data': {
+                  'status': 'ok',
+                  'msg': '',
+                  'list': [
+                    {
+                      'id': '81',
+                      'name': '史萊姆王',
+                      'type': 'badge',
+                      'content': '/static/resources/images/dragon_1.png',
+                      'coin': '400',
+                      'done': false,
+                    },
+                  ],
+                },
+              },
+            ),
+          );
+        },
+      ),
+    );
+    final api = JmApi(dio: dio, publicDio: dio);
+    api.setRouteHost('api.example.test');
+
+    final page = await api.getTasks(type: 'badge', filter: 'all');
+    expect(requests.last.method, 'GET');
+    expect(requests.last.uri.path, endsWith('/tasks'));
+    expect(requests.last.uri.queryParameters['type'], 'badge');
+    expect(requests.last.uri.queryParameters['filter'], 'all');
+    expect(page.items.single.name, '史萊姆王');
+    expect(page.items.single.coin, 400);
+    expect(page.items.single.done, isFalse);
+  });
+
+  test('task title selection posts task endpoint context', () async {
+    final requests = <RequestOptions>[];
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          requests.add(options);
+          handler.resolve(
+            Response<Map<String, dynamic>>(
+              requestOptions: options,
+              statusCode: 200,
+              data: {
+                'code': 200,
+                'data': {'status': 'ok', 'msg': '称号已更新'},
+              },
+            ),
+          );
+        },
+      ),
+    );
+    final api = JmApi(dio: dio, publicDio: dio);
+    api
+      ..setRouteHost('api.example.test')
+      ..user = const JmUser(
+        uid: 'u-7',
+        username: 'tester',
+        email: '',
+        photo: '',
+        coin: 0,
+        level: 1,
+        levelName: 'Lv.1',
+        exp: 0,
+        nextLevelExp: 10,
+        expPercent: 0,
+        favorites: 0,
+        favoriteLimit: 0,
+        adFree: false,
+        badges: [],
+        session: '',
+        token: '',
+      );
+
+    final result = await api.changeTaskSelection(
+      type: 'title',
+      taskId: 'title-9',
+    );
+    final form = requests.last.data! as FormData;
+    final fields = Map<String, String>.fromEntries(form.fields);
+    expect(requests.last.uri.path, endsWith('/tasks'));
+    expect(fields['type'], 'title');
+    expect(fields['uid'], 'u-7');
+    expect(fields['task_id'], 'title-9');
+    expect(result.success, isTrue);
+    expect(result.message, '称号已更新');
   });
 }

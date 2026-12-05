@@ -203,16 +203,45 @@ void main() {
     expect(bonus.claimed, 149);
     expect(bonus.progress, closeTo(149 / 800, 0.0001));
 
-    final task = JmTaskItem.fromJson({
-      'id': '7',
-      'title': '每日阅读',
-      'current': 3,
-      'target': 5,
-      'reward': '20 JCoin',
+    final title = JmTaskItem.fromJson({
+      'id': '65',
+      'name': '等級3',
+      'type': 'title',
+      'content': '呢喃的歌聲',
       'done': true,
     });
-    expect(task.progress, 0.6);
-    expect(task.canClaim, isFalse);
-    expect(task.claimed, isTrue);
+    expect(title.name, '等級3');
+    expect(title.content, '呢喃的歌聲');
+    expect(title.canSelect, isTrue);
+    expect(title.rewardLabel, isEmpty);
+
+    final badge = JmTaskItem.fromJson({
+      'id': '81',
+      'name': '史萊姆王',
+      'type': 'badge',
+      'content': '/static/resources/images/dragon_1.png',
+      'coin': '400',
+      'done': false,
+    });
+    expect(badge.isBadge, isTrue);
+    expect(badge.coin, 400);
+    expect(badge.canSelect, isFalse);
+    expect(badge.rewardLabel, '400 JCoin');
+
+    final task = JmTaskItem.fromJson({
+      'id': '69',
+      'name': '每日廣告點擊',
+      'type': 'coin',
+      'content': '5',
+      'count': '2',
+      'percent': 33,
+      'done': true,
+      'rule_data': {'unique': '2', 'value': 6},
+    });
+    expect(task.current, 2);
+    expect(task.target, 6);
+    expect(task.progress, closeTo(0.33, 0.0001));
+    expect(task.completed, isFalse);
+    expect(task.rewardLabel, '+5 JCoin');
   });
 }

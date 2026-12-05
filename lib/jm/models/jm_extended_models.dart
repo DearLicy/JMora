@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'jm_models.dart';
 
 String jmResolveAssetUrl(String value, String imageHost) {
@@ -753,31 +755,61 @@ class JmDownloadInfo {
 class JmTaskItem {
   const JmTaskItem({
     required this.id,
-    required this.title,
-    required this.description,
+    required this.name,
     required this.type,
-    required this.progress,
-    required this.current,
-    required this.target,
-    required this.reward,
-    required this.claimed,
+    required this.content,
+    this.coin = 0,
+    this.ruleData = const {},
+    this.progress = 0,
+    this.current = 0,
+    this.target = 0,
+    this.done = false,
   });
 
   final String id;
-  final String title;
-  final String description;
+  final String name;
   final String type;
+  final String content;
+  final int coin;
+  final Map<String, dynamic> ruleData;
   final double progress;
   final int current;
   final int target;
-  final String reward;
-  final bool claimed;
+  final bool done;
 
-  bool get canClaim => !claimed && target > 0 && current >= target;
+  bool get isSelection => type == 'title' || type == 'badge';
+  bool get isTitle => type == 'title';
+  bool get isBadge => type == 'badge';
+  bool get isProgress => type == 'coin' || type == 'exp';
+  bool get completed => target > 0 && current >= target;
+  bool get canSelect => isTitle && done && id.isNotEmpty;
+
+  String get rewardLabel {
+    if (isBadge) return '$coin JCoin';
+    if (isProgress) return '+$content ${type == 'coin' ? 'JCoin' : 'EXP'}';
+    return '';
+  }
 
   factory JmTaskItem.fromJson(Map<String, dynamic> json) {
-    final current = jmInt(json['current'] ?? json['progress'] ?? json['count']);
-    final target = jmInt(json['target'] ?? json['total'] ?? json['need']);
+    final rawRuleData = json['rule_data'];
+    Map<String, dynamic> ruleData = jmMap(rawRuleData);
+    if (ruleData.isEmpty) {
+      final rawRule = jmText(json['rule']);
+      if (rawRule.isNotEmpty) {
+        try {
+          ruleData = jmMap(jsonDecode(rawRule));
+        } catch (_) {}
+      }
+    }
+    final current = jmInt(
+      json['current'] ??
+          ruleData['unique'] ??
+          json['count'] ??
+          json['progress'],
+    );
+    final target = jmInt(
+      json['target'] ?? json['total'] ?? json['need'] ?? ruleData['value'],
+    );
     final explicit = jmDouble(json['percent'] ?? json['progress_percent']);
     final progress = explicit > 0
         ? (explicit > 1 ? explicit / 100 : explicit)
@@ -786,14 +818,15 @@ class JmTaskItem {
         : 0.0;
     return JmTaskItem(
       id: jmText(json['id'] ?? json['task_id']),
-      title: jmText(json['title'] ?? json['name'], '任务'),
-      description: jmText(json['description'] ?? json['content']),
+      name: jmText(json['name'] ?? json['title'], '任务'),
       type: jmText(json['type']),
+      content: jmText(json['content'] ?? json['description']),
+      coin: jmInt(json['coin']),
+      ruleData: ruleData,
       progress: progress.toDouble(),
       current: current,
       target: target,
-      reward: jmText(json['reward'] ?? json['award']),
-      claimed: jmBool(json['claimed'] ?? json['is_finished'] ?? json['done']),
+      done: jmBool(json['done'] ?? json['claimed'] ?? json['is_finished']),
     );
   }
 }
@@ -812,7 +845,7 @@ class JmTaskPage {
     return JmTaskPage(
       items: raw
           .map((item) => JmTaskItem.fromJson(jmMap(item)))
-          .where((item) => item.title.isNotEmpty)
+          .where((item) => item.name.isNotEmpty)
           .toList(growable: false),
       message: jmText(json['msg'] ?? container['msg']),
     );
