@@ -141,6 +141,7 @@ GET  /creator_work_info_detail
 GET  /bonus
 GET  /bonus_detail?id=<id>
 GET  /tasks
+POST /coin
 GET  /videos
 GET  /videos/filter
 GET  /video
@@ -176,6 +177,8 @@ GET  /album_download_2
 `/comment_delete` 的表单字段为 `comment_id`、`aid`、`bid`、`nid`；删除主评论或回复时都使用目标项自己的 `CID`。客户端只在 `UID` 与当前登录用户一致时显示删除入口，并在提交前要求确认。
 
 `/album_download_2?id=<album-id>` 在未登录时返回 `{status:"0",msg:"請先登入"}`；客户端只展示官方返回的下载信息，不绕过账号或付费权限。
+
+`/tasks` 用于读取任务、进度、奖励和完成状态；可领取任务的奖励提交使用 POST `/coin` 表单 `{uid,task_id}`。客户端只在任务完成且未领取时显示领取入口，提交前要求确认，成功后刷新任务列表。
 
 `/comic_read` 请求参数为 `id=<read-id>&express=off`。返回的 `images[]` 每项包含 `page` 和 `image`，`scramble_id` 用于画页切片还原。
 

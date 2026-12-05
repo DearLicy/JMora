@@ -495,3 +495,19 @@ flutter test --no-pub                                     -> 97 tests passed
 - 未在本机生成 APK/IPA，五端产物交给 GitHub Actions。
 
 正式五端产物由 `main` CI 和 `v0.8.7` Release workflow 生成。
+
+## 0.8.8 任务奖励领取
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，80 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 100 tests passed
+```
+
+- APK 静态代码确认任务奖励领取使用 POST `/coin` 表单 `{uid,task_id}`；`/tasks` 只读列表支持任务类型/筛选参数。
+- 可领取任务卡片新增确认弹窗、请求中进度和“领取奖励”按钮；成功后刷新任务列表。
+- Widget 回归覆盖成功领取、失败保留可领取状态、稳定卡片标识和登录后任务页渲染。
+- 任务模型兼容官方 `done` 完成字段；已领取任务不再显示领取入口。
+- 任务称号/徽章选择仍保持只读边界，未伪造兑换结果。
+
+正式五端产物由 `main` CI 和 `v0.8.8` Release workflow 生成。

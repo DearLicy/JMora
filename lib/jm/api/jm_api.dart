@@ -1170,6 +1170,16 @@ class JmApi {
     return JmTaskPage.fromJson(data);
   }
 
+  Future<JmFavoriteResult> claimTaskReward({required String taskId}) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/coin',
+      form: {'uid': user?.uid ?? '', 'task_id': taskId},
+      post: true,
+      allowRouteFallback: false,
+    );
+    return JmFavoriteResult.fromJson(data);
+  }
+
   Future<JmDownloadInfo> getAlbumDownload(String id) async {
     final data = await _request<Map<String, dynamic>>(
       '/album_download_2',

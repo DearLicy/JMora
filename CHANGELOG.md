@@ -2,6 +2,29 @@
 
 All notable changes to JMora are documented here.
 
+## [0.8.8] - 2026-12-05
+
+### Added
+
+- 可领取任务卡片新增“领取奖励”，提交官方 `/coin` 接口的 `uid` 与 `task_id`。
+- 领取前显示奖励内容确认弹窗，提交期间按钮显示进度并禁用重复操作。
+- 领取成功后刷新任务列表和完成状态；失败、登录失效或网络异常时保留原卡片。
+- 任务模型兼容官方 `done` 完成字段，避免已领取任务继续显示可领取。
+
+### Fixed
+
+- 任务领取失败不改变 `claimed` 状态，不伪造 JCoin/EXP 奖励。
+- 任务卡片使用稳定 ID 标识，刷新后领取按钮和进度状态不会串到其他任务。
+- 未登录、目标未完成或已领取任务不显示领取入口。
+
+### Verified
+
+- 新增 `/coin` 请求字段测试：`uid`、`task_id`。
+- Widget 回归覆盖可领取任务确认、成功刷新、失败保留可领取状态和稳定卡片标识。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，80 个文件无改动。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 100 项全部通过。
+
 ## [0.8.7] - 2026-12-05
 
 ### Added

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jmora/jm/api/jm_api.dart';
+import 'package:jmora/jm/models/jm_models.dart';
 
 void main() {
   test(
@@ -174,5 +175,57 @@ void main() {
     expect(fields['nid'], 'novel-9');
     expect(result.success, isTrue);
     expect(result.message, '评论已删除');
+  });
+
+  test('task reward claim sends uid and task id to coin endpoint', () async {
+    final requests = <RequestOptions>[];
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          requests.add(options);
+          handler.resolve(
+            Response<Map<String, dynamic>>(
+              requestOptions: options,
+              statusCode: 200,
+              data: {
+                'code': 200,
+                'data': {'status': 'ok', 'msg': '奖励已领取'},
+              },
+            ),
+          );
+        },
+      ),
+    );
+    final api = JmApi(dio: dio, publicDio: dio);
+    api
+      ..setRouteHost('api.example.test')
+      ..user = const JmUser(
+        uid: 'u-7',
+        username: 'tester',
+        email: '',
+        photo: '',
+        coin: 0,
+        level: 1,
+        levelName: 'Lv.1',
+        exp: 0,
+        nextLevelExp: 10,
+        expPercent: 0,
+        favorites: 0,
+        favoriteLimit: 0,
+        adFree: false,
+        badges: [],
+        session: '',
+        token: '',
+      );
+
+    final result = await api.claimTaskReward(taskId: 'task-9');
+    final form = requests.last.data! as FormData;
+    final fields = Map<String, String>.fromEntries(form.fields);
+    expect(requests.last.uri.path, endsWith('/coin'));
+    expect(fields['uid'], 'u-7');
+    expect(fields['task_id'], 'task-9');
+    expect(result.success, isTrue);
+    expect(result.message, '奖励已领取');
   });
 }

@@ -209,8 +209,10 @@ void main() {
       'current': 3,
       'target': 5,
       'reward': '20 JCoin',
+      'done': true,
     });
     expect(task.progress, 0.6);
     expect(task.canClaim, isFalse);
+    expect(task.claimed, isTrue);
   });
 }

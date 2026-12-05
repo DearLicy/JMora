@@ -793,7 +793,7 @@ class JmTaskItem {
       current: current,
       target: target,
       reward: jmText(json['reward'] ?? json['award']),
-      claimed: jmBool(json['claimed'] ?? json['is_finished']),
+      claimed: jmBool(json['claimed'] ?? json['is_finished'] ?? json['done']),
     );
   }
 }

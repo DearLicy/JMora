@@ -16,6 +16,7 @@ import 'package:jmora/jm/pages/profile_page.dart';
 import 'package:jmora/jm/pages/reader_page.dart';
 import 'package:jmora/jm/pages/root_shell.dart';
 import 'package:jmora/jm/pages/settings_page.dart';
+import 'package:jmora/jm/pages/tasks_page.dart';
 import 'package:jmora/jm/services/jm_announcement_service.dart';
 import 'package:jmora/jm/theme/jm_theme.dart';
 import 'package:jmora/jm/widgets/jm_feature_strip.dart';
@@ -233,6 +234,44 @@ class _ComicFolderApi extends _LoggedProfileApi {
         _ => JmFavoriteType.unknown,
       },
       message: 'ok',
+    );
+  }
+}
+
+class _TasksApi extends JmApi {
+  bool claimed = false;
+  bool failClaim = false;
+  final List<String> claimedTaskIds = [];
+
+  @override
+  Future<JmTaskPage> getTasks() async {
+    return JmTaskPage(
+      items: [
+        JmTaskItem(
+          id: 'task-1',
+          title: '每日阅读',
+          description: '阅读任意漫画',
+          type: 'coin',
+          progress: 1,
+          current: 5,
+          target: 5,
+          reward: '20 JCoin',
+          claimed: claimed,
+        ),
+      ],
+      message: '',
+    );
+  }
+
+  @override
+  Future<JmFavoriteResult> claimTaskReward({required String taskId}) async {
+    claimedTaskIds.add(taskId);
+    if (failClaim) throw const JmApiException('奖励领取失败');
+    claimed = true;
+    return const JmFavoriteResult(
+      status: 'ok',
+      type: JmFavoriteType.unknown,
+      message: '奖励已领取',
     );
   }
 }
@@ -852,6 +891,99 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.edits.last['type'], 'del');
     expect(find.text('旅行与日常'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('task reward confirmation claims and refreshes the card', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _TasksApi();
+    const user = JmUser(
+      uid: 'task-user',
+      username: '任务测试',
+      email: '',
+      photo: '',
+      coin: 10,
+      level: 2,
+      levelName: 'Lv.2',
+      exp: 10,
+      nextLevelExp: 100,
+      expPercent: 10,
+      favorites: 0,
+      favoriteLimit: 100,
+      adFree: false,
+      badges: [],
+      session: 'session-test',
+      token: 'token-test',
+    );
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmTasksPage(),
+        apiOverride: api,
+        initialValues: {
+          'jm_user': jsonEncode(user.toJson()),
+          'jm_token': 'token-test',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('jm-task-claim-task-1')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('jm-task-claim-task-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('领取任务奖励？'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('jm-task-claim-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(api.claimedTaskIds, ['task-1']);
+    expect(find.byKey(const ValueKey('jm-task-claim-task-1')), findsNothing);
+    expect(find.text('已完成'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('task claim failure keeps the reward available', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _TasksApi()..failClaim = true;
+    const user = JmUser(
+      uid: 'task-user',
+      username: '任务测试',
+      email: '',
+      photo: '',
+      coin: 10,
+      level: 2,
+      levelName: 'Lv.2',
+      exp: 10,
+      nextLevelExp: 100,
+      expPercent: 10,
+      favorites: 0,
+      favoriteLimit: 100,
+      adFree: false,
+      badges: [],
+      session: 'session-test',
+      token: 'token-test',
+    );
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmTasksPage(),
+        apiOverride: api,
+        initialValues: {
+          'jm_user': jsonEncode(user.toJson()),
+          'jm_token': 'token-test',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('jm-task-claim-task-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jm-task-claim-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('奖励领取失败'), findsOneWidget);
+    expect(find.byKey(const ValueKey('jm-task-claim-task-1')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

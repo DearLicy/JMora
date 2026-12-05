@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -20,6 +22,7 @@ class _JmTasksPageState extends State<JmTasksPage> {
   List<JmTaskItem> _items = const [];
   String _message = '';
   bool _loading = true;
+  String? _claimingId;
   String? _error;
 
   @override
@@ -62,6 +65,48 @@ class _JmTasksPageState extends State<JmTasksPage> {
   Future<void> _login() async {
     await showJmLoginSheet(context);
     if (mounted) await _load();
+  }
+
+  Future<void> _claimTask(JmTaskItem task) async {
+    if (_claimingId != null || !task.canClaim) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('领取任务奖励？'),
+        content: Text(
+          task.reward.isEmpty ? '奖励内容以官方服务器处理结果为准。' : '将领取：${task.reward}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            key: const ValueKey('jm-task-claim-confirm'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('领取'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _claimingId = task.id);
+    try {
+      final result = await context.read<JmAppController>().api.claimTaskReward(
+        taskId: task.id,
+      );
+      if (!mounted) return;
+      if (!result.success) {
+        showJmMessage(context, result.message, error: true);
+        return;
+      }
+      showJmMessage(context, result.message.isEmpty ? '奖励已领取' : result.message);
+      await _load();
+    } catch (error) {
+      if (mounted) showJmMessage(context, error.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _claimingId = null);
+    }
   }
 
   @override
@@ -117,7 +162,13 @@ class _JmTasksPageState extends State<JmTasksPage> {
                           ),
                         );
                       }
-                      return _TaskCard(task: _items[index]);
+                      final task = _items[index];
+                      return _TaskCard(
+                        key: ValueKey('jm-task-card-${task.id}'),
+                        task: task,
+                        claiming: _claimingId == task.id,
+                        onClaim: () => unawaited(_claimTask(task)),
+                      );
                     },
                   ),
                 ),
@@ -128,9 +179,16 @@ class _JmTasksPageState extends State<JmTasksPage> {
 }
 
 class _TaskCard extends StatelessWidget {
-  const _TaskCard({required this.task});
+  const _TaskCard({
+    super.key,
+    required this.task,
+    required this.claiming,
+    required this.onClaim,
+  });
 
   final JmTaskItem task;
+  final bool claiming;
+  final VoidCallback onClaim;
 
   @override
   Widget build(BuildContext context) {
@@ -243,6 +301,30 @@ class _TaskCard extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ],
+          if (task.canClaim) ...[
+            const SizedBox(height: 11),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                key: ValueKey('jm-task-claim-${task.id}'),
+                onPressed: claiming ? null : onClaim,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 42),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+                child: claiming
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('领取奖励'),
+              ),
             ),
           ],
         ],
