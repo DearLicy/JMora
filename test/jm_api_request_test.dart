@@ -97,4 +97,44 @@ void main() {
     expect(requests.last.uri.path, endsWith('/creator_work_info_detail'));
     expect(detail['id'], '1100557');
   });
+
+  test('comic favorite folder edits match the APP form contract', () async {
+    final requests = <RequestOptions>[];
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          requests.add(options);
+          handler.resolve(
+            Response<Map<String, dynamic>>(
+              requestOptions: options,
+              statusCode: 200,
+              data: {
+                'code': 200,
+                'data': {'status': 'ok', 'type': 'move', 'msg': '已移动'},
+              },
+            ),
+          );
+        },
+      ),
+    );
+    final api = JmApi(dio: dio, publicDio: dio);
+    api.setRouteHost('api.example.test');
+
+    final result = await api.editFavoriteFolder(
+      type: 'move',
+      folderId: 'folder-1',
+      folderName: '剧情收藏',
+      albumId: '123456',
+    );
+    final form = requests.last.data! as FormData;
+    final fields = Map<String, String>.fromEntries(form.fields);
+    expect(requests.last.uri.path, endsWith('/favorite_folder'));
+    expect(fields['type'], 'move');
+    expect(fields['folder_id'], 'folder-1');
+    expect(fields['folder_name'], '剧情收藏');
+    expect(fields['aid'], '123456');
+    expect(result.success, isTrue);
+    expect(result.message, '已移动');
+  });
 }

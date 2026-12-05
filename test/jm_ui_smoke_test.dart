@@ -179,6 +179,64 @@ class _PagedProfileApi extends _LoggedProfileApi {
   }
 }
 
+class _ComicFolderApi extends _LoggedProfileApi {
+  final folders = <JmFavoriteFolder>[
+    const JmFavoriteFolder(id: 'folder-1', name: '剧情收藏', count: 12),
+    const JmFavoriteFolder(id: 'folder-2', name: '画风收藏', count: 8),
+  ];
+  final edits = <Map<String, String>>[];
+
+  @override
+  Future<List<JmFavoriteFolder>> getFavoriteFolders() async =>
+      List<JmFavoriteFolder>.of(folders);
+
+  @override
+  Future<JmFavoriteResult> editFavoriteFolder({
+    required String type,
+    required String folderName,
+    String folderId = '',
+    String albumId = '',
+  }) async {
+    edits.add({
+      'type': type,
+      'folder_name': folderName,
+      'folder_id': folderId,
+      'aid': albumId,
+    });
+    if (type == 'add') {
+      folders.add(
+        JmFavoriteFolder(
+          id: 'folder-${folders.length + 1}',
+          name: folderName,
+          count: 0,
+        ),
+      );
+    } else if (type == 'edit') {
+      final index = folders.indexWhere((folder) => folder.id == folderId);
+      if (index >= 0) {
+        folders[index] = JmFavoriteFolder(
+          id: folderId,
+          name: folderName,
+          count: folders[index].count,
+        );
+      }
+    } else if (type == 'del') {
+      folders.removeWhere((folder) => folder.id == folderId);
+    }
+    return JmFavoriteResult(
+      status: 'ok',
+      type: switch (type) {
+        'add' => JmFavoriteType.add,
+        'edit' => JmFavoriteType.edit,
+        'move' => JmFavoriteType.move,
+        'del' => JmFavoriteType.remove,
+        _ => JmFavoriteType.unknown,
+      },
+      message: 'ok',
+    );
+  }
+}
+
 Future<void> _sendControlShortcut(
   WidgetTester tester,
   LogicalKeyboardKey key,
@@ -503,7 +561,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('还没有收藏漫画'), findsOneWidget);
-    expect(find.byKey(const ValueKey('jm-favorite-folder-0')), findsNothing);
+    expect(find.byKey(const ValueKey('jm-favorite-folder-0')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('jm-favorite-folder-manage')),
+      findsOneWidget,
+    );
     expect(find.text('内容没有加载出来'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -703,6 +765,93 @@ void main() {
     expect(api.requestedWatchPages, [1, 2]);
     expect(find.text('分页漫画二'), findsOneWidget);
     expect(find.text('已经到底了'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('comic favorite folders can be created, renamed and deleted', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _ComicFolderApi();
+    const user = JmUser(
+      uid: '9020',
+      username: '收藏夹测试',
+      email: '',
+      photo: '',
+      coin: 100,
+      level: 3,
+      levelName: 'Lv.3',
+      exp: 20,
+      nextLevelExp: 100,
+      expPercent: 20,
+      favorites: 20,
+      favoriteLimit: 100,
+      adFree: false,
+      badges: [],
+      session: 'session-test',
+      token: 'token-test',
+    );
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmProfilePage(),
+        apiOverride: api,
+        initialValues: {
+          'jm_user': jsonEncode(user.toJson()),
+          'jm_token': 'token-test',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final manage = find.byKey(const ValueKey('jm-favorite-folder-manage'));
+    await tester.ensureVisible(manage);
+    await tester.pumpAndSettle();
+    await tester.tap(manage);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('jm-comic-folder-manager')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('jm-comic-folder-add')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('jm-comic-folder-name-input')),
+      '旅行收藏',
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('jm-comic-folder-name-confirm')),
+    );
+    await tester.pumpAndSettle();
+    expect(api.edits.last['type'], 'add');
+    expect(find.text('旅行收藏'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('jm-comic-folder-rename-folder-3')),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('jm-comic-folder-name-input')),
+      '旅行与日常',
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('jm-comic-folder-name-confirm')),
+    );
+    await tester.pumpAndSettle();
+    expect(api.edits.last['type'], 'edit');
+    expect(find.text('旅行与日常'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('jm-comic-folder-delete-folder-3')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('jm-comic-folder-delete-confirm')),
+    );
+    await tester.pumpAndSettle();
+    expect(api.edits.last['type'], 'del');
+    expect(find.text('旅行与日常'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

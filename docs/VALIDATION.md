@@ -448,3 +448,19 @@ flutter test --no-pub                                     -> 89 tests passed
 - 320px、390px、1440px 下作者列表、作者主页、作品详情和图片浏览器均通过布局检查；未在本机生成 APK/IPA，五端产物交给 GitHub Actions。
 
 正式五端产物由 `main` CI 和 `v0.8.4` Release workflow 生成。
+
+## 0.8.5 漫画收藏夹管理与归档
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，80 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 92 tests passed
+```
+
+- APK 静态代码确认 `/favorite_folder` 使用 POST 表单 `{type,folder_id,folder_name,aid}`；`type` 支持 `add/edit/move/del`，官方界面移动时使用自定义收藏夹 `FID`。
+- 个人中心收藏夹横向条新增固定管理入口，即使没有自定义收藏夹也能创建第一个夹。
+- Widget 回归覆盖新建、重命名、删除、空收藏夹管理入口、操作失败保留默认收藏库、详情页移动和成功后的列表刷新。
+- 删除当前筛选收藏夹会回到全部收藏；没有自定义收藏夹时详情页不发送无效移动请求。
+- 未在本机生成 APK/IPA，五端产物交给 GitHub Actions。
+
+正式五端产物由 `main` CI 和 `v0.8.5` Release workflow 生成。

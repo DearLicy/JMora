@@ -737,6 +737,26 @@ class JmApi {
     return JmFavoriteResult.fromJson(data);
   }
 
+  Future<JmFavoriteResult> editFavoriteFolder({
+    required String type,
+    required String folderName,
+    String folderId = '',
+    String albumId = '',
+  }) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/favorite_folder',
+      form: {
+        'type': type,
+        'folder_id': folderId,
+        'folder_name': folderName.trim(),
+        'aid': albumId,
+      },
+      post: true,
+      allowRouteFallback: false,
+    );
+    return JmFavoriteResult.fromJson(data);
+  }
+
   Future<bool> toggleLike(String id) async {
     _albumCache.remove(id);
     final data = await _request<Map<String, dynamic>>(

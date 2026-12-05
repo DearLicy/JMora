@@ -162,6 +162,62 @@ class _FakeJmApi extends JmApi {
   Future<List<String>> getHotTags() async => const ['校园', '恋爱', '剧情'];
 }
 
+class _FavoriteFolderDetailApi extends _FakeJmApi {
+  final edits = <Map<String, String>>[];
+
+  @override
+  Future<JmComicDetail> getAlbum(String id) async {
+    final detail = await super.getAlbum(id);
+    return JmComicDetail(
+      id: detail.id,
+      name: detail.name,
+      description: detail.description,
+      coverUrl: detail.coverUrl,
+      authors: detail.authors,
+      tags: detail.tags,
+      works: detail.works,
+      actors: detail.actors,
+      series: detail.series,
+      related: detail.related,
+      seriesId: detail.seriesId,
+      totalPhotos: detail.totalPhotos,
+      totalViews: detail.totalViews,
+      likes: detail.likes,
+      commentCount: detail.commentCount,
+      addTime: detail.addTime,
+      isFavorite: true,
+      liked: detail.liked,
+      price: detail.price,
+      purchased: detail.purchased,
+    );
+  }
+
+  @override
+  Future<List<JmFavoriteFolder>> getFavoriteFolders() async => const [
+    JmFavoriteFolder(id: 'folder-1', name: '剧情收藏', count: 3),
+  ];
+
+  @override
+  Future<JmFavoriteResult> editFavoriteFolder({
+    required String type,
+    required String folderName,
+    String folderId = '',
+    String albumId = '',
+  }) async {
+    edits.add({
+      'type': type,
+      'folder_name': folderName,
+      'folder_id': folderId,
+      'aid': albumId,
+    });
+    return const JmFavoriteResult(
+      status: 'ok',
+      type: JmFavoriteType.move,
+      message: '已移动',
+    );
+  }
+}
+
 class _PagedGamesApi extends _FakeJmApi {
   _PagedGamesApi({this.failPageTwo = false});
 
@@ -1210,6 +1266,40 @@ void main() {
     expect(find.text('复制漫画链接'), findsOneWidget);
     expect(find.text('在浏览器打开'), findsOneWidget);
     expect(find.text('查看官方下载'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('favorite detail can move to a comic folder', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _FavoriteFolderDetailApi();
+    await tester.pumpWidget(
+      await _app(
+        const JmDetailPage(id: '350234'),
+        apiOverride: api,
+        initialValues: _novelLoggedInPreferences,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('移动到收藏夹'), findsOneWidget);
+    await tester.tap(find.text('移动到收藏夹'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('jm-comic-folder-picker')),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('jm-comic-folder-choice-folder-1')),
+    );
+    await tester.pumpAndSettle();
+    expect(api.edits.last['type'], 'move');
+    expect(api.edits.last['folder_id'], 'folder-1');
+    expect(api.edits.last['folder_name'], '剧情收藏');
+    expect(api.edits.last['aid'], '350234');
     expect(tester.takeException(), isNull);
   });
 }

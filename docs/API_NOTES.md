@@ -114,6 +114,7 @@ GET  /week/filter
 GET  /album
 GET  /comic_read
 GET  /favorite
+POST /favorite_folder
 GET  /watch_list
 GET  /daily
 POST /daily_chk
@@ -148,6 +149,8 @@ GET  /album_download_2
 ```
 
 `/novel_favorites` 使用 `page/folder_id/o` 读取 `{list,folder_list,total,count}`；收藏或取消收藏使用 POST 表单 `{nid}`。`/novel_favorites_folder` 是收藏夹编辑接口，POST 表单包含 `{type,folder_id,folder_name,nid}`，`type` 使用 `add/edit/del`；小说收藏夹清单仍由 `/novel_favorites` 的 `folder_list` 返回。
+
+`/favorite_folder` 是漫画收藏夹编辑接口，POST 表单包含 `{type,folder_id,folder_name,aid}`。`type=add/edit/del` 用于新建、重命名和删除；`type=move` 时把 `aid` 对应的已收藏漫画移动到 `folder_id` 指定的自定义收藏夹。客户端使用删除确认、空名称校验和提交中禁用重复操作。
 
 `/novels` 的排序参数 `o` 支持 `mr/mv/mp/tf`，时间参数 `t` 支持 `t/w/m`；客户端使用独立 `_` 参数做请求时间戳，避免覆盖筛选参数 `t`。
 

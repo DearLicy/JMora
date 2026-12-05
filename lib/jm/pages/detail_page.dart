@@ -13,6 +13,7 @@ import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
 import '../utils/jm_format.dart';
 import '../widgets/jm_browser_image.dart';
+import '../widgets/jm_comic_folder_manager.dart';
 import '../widgets/jm_pressable.dart';
 import '../widgets/jm_ui.dart';
 import '../widgets/jm_widgets.dart';
@@ -157,6 +158,44 @@ class _JmDetailPageState extends State<JmDetailPage> {
       if (!mounted) return;
       setState(() => _actionBusy = false);
       showJmMessage(context, error.toString(), error: true);
+    }
+  }
+
+  Future<void> _moveToFolder(JmComicDetail detail) async {
+    if (_actionBusy) return;
+    final controller = context.read<JmAppController>();
+    if (!controller.isLoggedIn) {
+      await showJmLoginSheet(context);
+      if (!mounted || !controller.isLoggedIn) return;
+    }
+    setState(() => _actionBusy = true);
+    try {
+      final folders = await controller.api.getFavoriteFolders();
+      if (!mounted) return;
+      setState(() => _actionBusy = false);
+      if (folders.isEmpty) {
+        showJmMessage(context, '还没有自定义收藏夹，请先在“我的”里创建', error: true);
+        return;
+      }
+      final target = await showJmComicFolderPicker(context, folders: folders);
+      if (!mounted || target == null) return;
+      setState(() => _actionBusy = true);
+      final result = await controller.api.editFavoriteFolder(
+        type: 'move',
+        folderId: target.id,
+        folderName: target.name,
+        albumId: detail.id,
+      );
+      if (!mounted) return;
+      if (!result.success) {
+        showJmMessage(context, result.message, error: true);
+      } else {
+        showJmMessage(context, '已移动到「${target.name}」');
+      }
+    } catch (error) {
+      if (mounted) showJmMessage(context, error.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _actionBusy = false);
     }
   }
 
@@ -427,6 +466,18 @@ class _JmDetailPageState extends State<JmDetailPage> {
                     unawaited(_openComments(detail));
                   },
                 ),
+                if (detail.isFavorite) ...[
+                  const JmDivider(),
+                  JmListRow(
+                    icon: Icons.create_new_folder_outlined,
+                    title: '移动到收藏夹',
+                    subtitle: '选择自定义漫画收藏夹进行归档',
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      unawaited(_moveToFolder(detail));
+                    },
+                  ),
+                ],
               ],
             ),
           ),

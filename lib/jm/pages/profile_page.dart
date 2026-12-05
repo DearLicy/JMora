@@ -13,6 +13,7 @@ import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
 import '../utils/jm_format.dart';
 import '../widgets/jm_browser_image.dart';
+import '../widgets/jm_comic_folder_manager.dart';
 import '../widgets/jm_pressable.dart';
 import '../widgets/jm_refresh_indicator.dart';
 import '../widgets/jm_ui.dart';
@@ -337,6 +338,20 @@ class _JmProfilePageState extends State<JmProfilePage>
     await _loadLibrary(force: true);
   }
 
+  Future<void> _manageFavoriteFolders() async {
+    var changed = false;
+    await showJmComicFolderManager(
+      context,
+      folders: _favoriteFolders,
+      onChanged: () {
+        changed = true;
+      },
+    );
+    if (!mounted || !changed) return;
+    await _loadFavoriteFolders();
+    if (mounted) await _loadLibrary(force: true);
+  }
+
   Future<void> _login() async {
     await showJmLoginSheet(context);
     if (!mounted) return;
@@ -449,6 +464,7 @@ class _JmProfilePageState extends State<JmProfilePage>
       readingHistory: controller.readingHistory,
       onSelectTab: _selectTab,
       onSelectFolder: _selectFavoriteFolder,
+      onManageFolders: _manageFavoriteFolders,
       onLoadMore: () => unawaited(_loadMoreLibrary(manual: true)),
       onRetry: () => _loadLibrary(force: true),
       onOpen: _openItem,
@@ -899,6 +915,7 @@ class _LibrarySection extends StatelessWidget {
     required this.readingHistory,
     required this.onSelectTab,
     required this.onSelectFolder,
+    required this.onManageFolders,
     required this.onLoadMore,
     required this.onRetry,
     required this.onOpen,
@@ -917,6 +934,7 @@ class _LibrarySection extends StatelessWidget {
   final List<JmReadingPosition> readingHistory;
   final ValueChanged<int> onSelectTab;
   final ValueChanged<String> onSelectFolder;
+  final VoidCallback onManageFolders;
   final VoidCallback onLoadMore;
   final VoidCallback onRetry;
   final ValueChanged<JmComicSummary> onOpen;
@@ -937,12 +955,13 @@ class _LibrarySection extends StatelessWidget {
             JmSegment(value: 2, label: '最近阅读'),
           ],
         ),
-        if (loggedIn && selectedTab == 0 && favoriteFolders.isNotEmpty) ...[
+        if (loggedIn && selectedTab == 0) ...[
           const SizedBox(height: 12),
           _FavoriteFolderStrip(
             folders: favoriteFolders,
             selectedFolderId: selectedFolderId,
             onSelected: onSelectFolder,
+            onManage: onManageFolders,
           ),
         ],
         const SizedBox(height: 14),
@@ -1143,11 +1162,13 @@ class _FavoriteFolderStrip extends StatelessWidget {
     required this.folders,
     required this.selectedFolderId,
     required this.onSelected,
+    required this.onManage,
   });
 
   final List<JmFavoriteFolder> folders;
   final String selectedFolderId;
   final ValueChanged<String> onSelected;
+  final VoidCallback onManage;
 
   @override
   Widget build(BuildContext context) {
@@ -1158,72 +1179,105 @@ class _FavoriteFolderStrip extends StatelessWidget {
     ];
     return SizedBox(
       height: 38,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        padding: EdgeInsets.zero,
-        itemCount: entries.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final entry = entries[index];
-          final selected = entry.id == selectedFolderId;
-          return JmPressable(
-            key: ValueKey('jm-favorite-folder-${entry.id}'),
-            onTap: () => onSelected(entry.id),
-            borderRadius: BorderRadius.circular(12),
-            semanticLabel: entry.name,
-            pressedOpacity: 0.76,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-              decoration: BoxDecoration(
-                color: selected
-                    ? Theme.of(context).colorScheme.onSurface
-                    : context.jmSurfaceMuted,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    selected ? Icons.folder_rounded : Icons.folder_outlined,
-                    size: 15,
-                    color: selected
-                        ? Theme.of(context).colorScheme.surface
-                        : context.jmMuted,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    entry.name,
-                    style: TextStyle(
+      child: Row(
+        children: [
+          Expanded(
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              padding: EdgeInsets.zero,
+              itemCount: entries.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final entry = entries[index];
+                final selected = entry.id == selectedFolderId;
+                return JmPressable(
+                  key: ValueKey('jm-favorite-folder-${entry.id}'),
+                  onTap: () => onSelected(entry.id),
+                  borderRadius: BorderRadius.circular(12),
+                  semanticLabel: entry.name,
+                  pressedOpacity: 0.76,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
                       color: selected
-                          ? Theme.of(context).colorScheme.surface
-                          : context.jmOnSurface,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
+                          ? Theme.of(context).colorScheme.onSurface
+                          : context.jmSurfaceMuted,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          selected
+                              ? Icons.folder_rounded
+                              : Icons.folder_outlined,
+                          size: 15,
+                          color: selected
+                              ? Theme.of(context).colorScheme.surface
+                              : context.jmMuted,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          entry.name,
+                          style: TextStyle(
+                            color: selected
+                                ? Theme.of(context).colorScheme.surface
+                                : context.jmOnSurface,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (entry.count > 0) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            jmCount(entry.count),
+                            style: TextStyle(
+                              color: selected
+                                  ? Theme.of(context).colorScheme.surface
+                                        .withValues(alpha: 0.72)
+                                  : context.jmSubtle,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  if (entry.count > 0) ...[
-                    const SizedBox(width: 6),
-                    Text(
-                      jmCount(entry.count),
-                      style: TextStyle(
-                        color: selected
-                            ? Theme.of(
-                                context,
-                              ).colorScheme.surface.withValues(alpha: 0.72)
-                            : context.jmSubtle,
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ],
+                );
+              },
+            ),
+          ),
+          const SizedBox(width: 8),
+          Semantics(
+            button: true,
+            label: '管理收藏夹',
+            child: JmPressable(
+              key: const ValueKey('jm-favorite-folder-manage'),
+              onTap: onManage,
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: context.jmSurfaceMuted,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.create_new_folder_outlined,
+                  size: 18,
+                  color: JmColors.accent,
+                ),
               ),
             ),
-          );
-        },
+          ),
+        ],
       ),
     );
   }
