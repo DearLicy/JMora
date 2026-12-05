@@ -198,13 +198,33 @@ class JmVideoController extends ChangeNotifier {
         ['.mp4', '.m4v', '.webm', '.mov'].any(path.endsWith);
     if (nativeMedia) {
       video.src = url;
-    } else if (_Hls.isSupported()) {
-      _hls = _Hls()
-        ..loadSource(url)
-        ..attachMedia(video);
-    } else if (video.canPlayType('application/vnd.apple.mpegurl') != '') {
-      video.src = url;
+      return;
     }
+
+    var hlsSupported = false;
+    try {
+      hlsSupported = _Hls.isSupported();
+    } catch (_) {
+      hlsSupported = false;
+    }
+    if (hlsSupported) {
+      try {
+        _hls = _Hls()
+          ..loadSource(url)
+          ..attachMedia(video);
+        return;
+      } catch (_) {
+        _hls?.destroy();
+        _hls = null;
+      }
+    }
+    if (video.canPlayType('application/vnd.apple.mpegurl') != '') {
+      video.src = url;
+      return;
+    }
+    _error = '当前浏览器无法加载 HLS 播放组件';
+    _ready = false;
+    notifyListeners();
   }
 
   Widget buildView() => HtmlElementView(viewType: _viewType);

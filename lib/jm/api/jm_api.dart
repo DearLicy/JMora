@@ -776,8 +776,11 @@ class JmApi {
     return JmMoviePage(
       items: raw
           .map(
-            (item) =>
-                JmMovieSummary.fromJson(jmMap(item), imageHost: _imageHost),
+            (item) => JmMovieSummary.fromJson(
+              jmMap(item),
+              imageHost: _imageHost,
+              videoTypeOverride: videoType,
+            ),
           )
           .where((item) => item.id.isNotEmpty)
           .toList(growable: false),
@@ -794,7 +797,11 @@ class JmApi {
       '/video',
       query: {'id': id, 'video_type': videoType},
     );
-    final detail = JmMovieDetail.fromJson(data, imageHost: _imageHost);
+    final detail = JmMovieDetail.fromJson(
+      data,
+      imageHost: _imageHost,
+      videoTypeOverride: videoType,
+    );
     if (detail.video.id.isEmpty) {
       throw const JmApiException('影片信息为空');
     }

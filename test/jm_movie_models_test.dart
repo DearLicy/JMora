@@ -28,4 +28,22 @@ void main() {
     expect(detail.relatedVideos.single.id, '43');
     expect(detail.originalManga.single.id, '100');
   });
+
+  test('movie category override wins over unreliable API video_type', () {
+    final summary = JmMovieSummary.fromJson({
+      'vid': '7743',
+      'title': '视频条目',
+      'video_type': 'movie',
+    }, videoTypeOverride: 'video');
+    final detail = JmMovieDetail.fromJson({
+      'video': {'vid': '7743', 'title': '视频条目', 'video_type': 'movie'},
+      'related_videos': [
+        {'vid': '7742', 'title': '相关视频', 'video_type': 'movie'},
+      ],
+    }, videoTypeOverride: 'video');
+
+    expect(summary.videoType, 'video');
+    expect(detail.video.videoType, 'video');
+    expect(detail.relatedVideos.single.videoType, 'video');
+  });
 }

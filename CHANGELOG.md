@@ -2,6 +2,36 @@
 
 All notable changes to JMora are documented here.
 
+## [0.7.3] - 2026-12-05
+
+### Fixed
+
+- 修复 `/videos` 在视频、写真标签中仍返回 `video_type=movie`，导致详情按错误类型请求或无法播放的问题；当前标签类型现在是详情请求的权威来源。
+- 修复影片详情使用 `http://` 媒体地址时，在 GitHub Pages 等 HTTPS 页面被浏览器当作 mixed content 拦截的问题；播放器会自动把 HTTP 媒体地址升级为 HTTPS。
+- 修复 Web 视频错误态仍显示底部播放器控件、重试时复用已失败控制器以及 HLS 组件缺失时没有明确错误的问题。
+- 修复漫画阅读器顶部/底部控制层的 `Center` 占满整屏高度，导致返回和设置按钮看起来正常但点击区域落在屏幕中央的问题。
+- 修复主页面返回始终跳首页的问题；现在会按标签访问历史返回分类、影片或首页。
+
+### Changed
+
+- HLS.js 1.6.15 light 构建改为仓库内静态资源，不再依赖 jsDelivr CDN；许可证同步加入第三方声明。
+- 阅读器统一使用深色沉浸式主题，顶部改为渐变控制层，底部改为页数、进度和三项工具组成的紧凑控制条。
+- 阅读设置改为可滚动深色面板，小屏和横屏下不再因固定高度内容溢出。
+- 空状态和视频错误态复用统一的可滚动错误布局。
+
+### Added
+
+- 新增影片视频/写真标签到详情请求类型的回归测试。
+- 新增 HTTP 媒体地址 HTTPS 升级测试。
+- 新增标签历史返回和阅读器深色控制层 Widget 测试。
+
+### Verified
+
+- `dart format --output=none --set-exit-if-changed lib test` 通过。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 全部通过。
+- 真实只读接口探测确认视频、写真条目可能返回错误 `video_type`，且 HTTP m3u8 地址可通过 HTTPS 正常访问并返回 CORS 允许头。
+
 ## [0.7.2] - 2026-12-05
 
 ### Added

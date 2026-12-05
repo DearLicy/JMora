@@ -134,6 +134,7 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
 
   late int _index;
   late final Set<int> _visited;
+  final List<int> _tabHistory = [];
   bool _startupChecksRunning = false;
   bool _announcementSheetOpen = false;
   bool _commandPaletteOpen = false;
@@ -312,9 +313,9 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
       autofocus: true,
       onKeyEvent: _handleRootKey,
       child: PopScope(
-        canPop: _index == 0,
+        canPop: _index == 0 && _tabHistory.isEmpty,
         onPopInvokedWithResult: (didPop, result) {
-          if (!didPop && _index != 0) _selectTab(0);
+          if (!didPop) _goBackInTabs();
         },
         child: Scaffold(
           body: desktop
@@ -443,13 +444,26 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
     ).push<void>(MaterialPageRoute<void>(builder: (_) => page));
   }
 
-  void _selectTab(int value) {
+  void _selectTab(int value, {bool recordHistory = true}) {
     if (value == _index) return;
     HapticFeedback.selectionClick();
     setState(() {
+      if (recordHistory) {
+        _tabHistory.add(_index);
+        if (_tabHistory.length > 16) _tabHistory.removeAt(0);
+      }
       _index = value;
       _visited.add(value);
     });
+  }
+
+  void _goBackInTabs() {
+    if (_tabHistory.isNotEmpty) {
+      final previous = _tabHistory.removeLast();
+      _selectTab(previous, recordHistory: false);
+      return;
+    }
+    if (_index != 0) _selectTab(0, recordHistory: false);
   }
 }
 

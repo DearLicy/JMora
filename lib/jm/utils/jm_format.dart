@@ -35,3 +35,10 @@ String jmLatency(double? value) {
   if (value == null || value.isNaN || value.isInfinite) return '未测速';
   return '${value.toStringAsFixed(0)} ms';
 }
+
+String jmSecureMediaUrl(String value) {
+  final trimmed = value.trim();
+  final uri = Uri.tryParse(trimmed);
+  if (uri == null || uri.scheme != 'http' || uri.host.isEmpty) return trimmed;
+  return uri.replace(scheme: 'https').toString();
+}

@@ -6,9 +6,11 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/jm_theme.dart';
 import '../services/jm_web_relay.dart';
+import '../utils/jm_format.dart';
 import '../widgets/jm_browser_image.dart';
 import '../widgets/jm_pressable.dart';
 import '../widgets/jm_video_controller.dart';
+import '../widgets/jm_widgets.dart';
 
 class JmVideoPlayerPage extends StatefulWidget {
   const JmVideoPlayerPage({
@@ -29,6 +31,8 @@ class JmVideoPlayerPage extends StatefulWidget {
 }
 
 class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
+  static final _playerTheme = buildJmTheme(Brightness.dark);
+
   JmVideoController? _controller;
   Timer? _hideTimer;
   bool _loading = true;
@@ -41,14 +45,29 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
   void initState() {
     super.initState();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    _controller = JmVideoController(
-      url: jmRelayUrl(widget.url),
-      headers: const {},
-    );
+    _controller = _createController();
     unawaited(_initialize());
   }
 
-  Future<void> _initialize() async {
+  JmVideoController _createController() {
+    return JmVideoController(
+      url: jmRelayUrl(jmSecureMediaUrl(widget.url)),
+      headers: const {},
+    );
+  }
+
+  void _dropController() {
+    final controller = _controller;
+    controller?.removeListener(_onVideoChanged);
+    controller?.dispose();
+    _controller = null;
+  }
+
+  Future<void> _initialize({bool recreate = false}) async {
+    if (recreate) {
+      _dropController();
+      _controller = _createController();
+    }
     final controller = _controller;
     if (controller == null) return;
     setState(() {
@@ -112,33 +131,41 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
     final selected = await showModalBottomSheet<double>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (context) => SafeArea(
-        top: false,
-        child: Container(
-          decoration: BoxDecoration(
-            color: Theme.of(context).scaffoldBackgroundColor,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                '播放速度',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+      builder: (sheetContext) => Theme(
+        data: _playerTheme,
+        child: SafeArea(
+          top: false,
+          child: Container(
+            decoration: BoxDecoration(
+              color: _playerTheme.scaffoldBackgroundColor,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
               ),
-              const SizedBox(height: 8),
-              ...<double>[0.75, 1, 1.25, 1.5, 2].map(
-                (speed) => ListTile(
-                  dense: true,
-                  title: Text('${speed}x'),
-                  trailing: speed == _speed
-                      ? const Icon(Icons.check_rounded, color: JmColors.accent)
-                      : null,
-                  onTap: () => Navigator.pop(context, speed),
+            ),
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  '播放速度',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                 ),
-              ),
-            ],
+                const SizedBox(height: 8),
+                ...<double>[0.75, 1, 1.25, 1.5, 2].map(
+                  (speed) => ListTile(
+                    dense: true,
+                    title: Text('${speed}x'),
+                    trailing: speed == _speed
+                        ? const Icon(
+                            Icons.check_rounded,
+                            color: JmColors.accent,
+                          )
+                        : null,
+                    onTap: () => Navigator.pop(sheetContext, speed),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -154,8 +181,7 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
   @override
   void dispose() {
     _hideTimer?.cancel();
-    _controller?.removeListener(_onVideoChanged);
-    _controller?.dispose();
+    _dropController();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
@@ -170,119 +196,108 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
     final position = _seeking
         ? Duration(milliseconds: (duration.inMilliseconds * progress).round())
         : controller?.position ?? Duration.zero;
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _toggleControls,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (controller != null && controller.isReady)
-              Center(child: controller.buildView())
-            else if (widget.poster.isNotEmpty)
-              JmBrowserImage(
-                url: widget.poster,
-                fit: BoxFit.contain,
-                placeholder: const ColoredBox(color: Colors.black),
-                errorPlaceholder: const ColoredBox(color: Colors.black),
-              )
-            else
-              const ColoredBox(color: Colors.black),
-            if (_loading)
-              const Center(
-                child: CircularProgressIndicator(color: JmColors.accent),
-              ),
-            if (_error != null)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(28),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.video_file_outlined,
-                        color: Colors.white54,
-                        size: 48,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        _error!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 12,
-                          height: 1.5,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      OutlinedButton(
-                        onPressed: _initialize,
-                        child: const Text('重新加载'),
-                      ),
-                    ],
+    final ready = !_loading && _error == null && controller?.isReady == true;
+    final readyController = ready ? controller : null;
+    return Theme(
+      data: _playerTheme,
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _toggleControls,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (controller != null && controller.isReady)
+                Center(child: controller.buildView())
+              else if (widget.poster.isNotEmpty)
+                JmBrowserImage(
+                  url: widget.poster,
+                  fit: BoxFit.contain,
+                  placeholder: const ColoredBox(color: Colors.black),
+                  errorPlaceholder: const ColoredBox(color: Colors.black),
+                )
+              else
+                const ColoredBox(color: Colors.black),
+              if (_loading ||
+                  (!ready && _error == null && controller?.isReady != true))
+                const Center(
+                  child: CircularProgressIndicator(color: JmColors.accent),
+                ),
+              if (_error != null)
+                JmEmptyState(
+                  icon: Icons.video_file_outlined,
+                  title: '视频暂时无法播放',
+                  message: _error!,
+                  action: OutlinedButton.icon(
+                    onPressed: () => _initialize(recreate: true),
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('重新加载'),
                   ),
                 ),
-              ),
-            if (!_loading && _error == null && controller?.isReady == true)
-              Center(
-                child: IgnorePointer(
-                  ignoring: _controlsVisible,
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 180),
-                    opacity: _controlsVisible ? 0 : 1,
-                    child: _BigPlayButton(
-                      playing: controller?.isPlaying ?? false,
-                      onTap: _togglePlay,
+              if (readyController != null)
+                Center(
+                  child: IgnorePointer(
+                    ignoring: _controlsVisible,
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 180),
+                      opacity: _controlsVisible ? 0 : 1,
+                      child: _BigPlayButton(
+                        playing: readyController.isPlaying,
+                        onTap: _togglePlay,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            AnimatedOpacity(
-              duration: const Duration(milliseconds: 180),
-              opacity: _controlsVisible ? 1 : 0,
-              child: IgnorePointer(
-                ignoring: !_controlsVisible,
-                child: SafeArea(
-                  child: Column(
-                    children: [
-                      _TopBar(
-                        title: widget.title,
-                        onBack: () => Navigator.maybePop(context),
-                        onMore: _showSpeedPicker,
+              if (readyController != null)
+                AnimatedOpacity(
+                  duration: const Duration(milliseconds: 180),
+                  opacity: _controlsVisible ? 1 : 0,
+                  child: IgnorePointer(
+                    ignoring: !_controlsVisible,
+                    child: SafeArea(
+                      child: Column(
+                        children: [
+                          _TopBar(
+                            title: widget.title,
+                            onBack: () => Navigator.maybePop(context),
+                            onMore: _showSpeedPicker,
+                          ),
+                          const Spacer(),
+                          _BottomControls(
+                            progress: progress,
+                            position: position,
+                            duration: duration,
+                            playing: readyController.isPlaying,
+                            speed: _speed,
+                            onPlay: _togglePlay,
+                            onSpeed: _showSpeedPicker,
+                            onChanged: (value) {
+                              setState(() {
+                                _seeking = true;
+                                _seekValue = value;
+                              });
+                            },
+                            onChangeEnd: (value) async {
+                              await readyController.seekTo(
+                                Duration(
+                                  milliseconds:
+                                      (duration.inMilliseconds * value).round(),
+                                ),
+                              );
+                              if (mounted) setState(() => _seeking = false);
+                            },
+                            onOpenFull: widget.fullUrl.isEmpty
+                                ? null
+                                : _openFull,
+                          ),
+                        ],
                       ),
-                      const Spacer(),
-                      _BottomControls(
-                        progress: progress,
-                        position: position,
-                        duration: duration,
-                        playing: controller?.isPlaying ?? false,
-                        speed: _speed,
-                        onPlay: _togglePlay,
-                        onSpeed: _showSpeedPicker,
-                        onChanged: (value) {
-                          setState(() {
-                            _seeking = true;
-                            _seekValue = value;
-                          });
-                        },
-                        onChangeEnd: (value) async {
-                          await controller?.seekTo(
-                            Duration(
-                              milliseconds: (duration.inMilliseconds * value)
-                                  .round(),
-                            ),
-                          );
-                          if (mounted) setState(() => _seeking = false);
-                        },
-                        onOpenFull: widget.fullUrl.isEmpty ? null : _openFull,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

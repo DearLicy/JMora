@@ -249,3 +249,31 @@ flutter test --no-pub                                     -> 37 tests passed
 - 新增长错误状态回归测试，在 390×320 固定视口内滚动不再触发 RenderFlex overflow。
 
 正式 Android、Web、Windows、macOS 与 unsigned iOS 结果由 `main` CI 和 `v0.7.2` Release workflow 生成；本机不保留构建孤儿文件。
+
+## 0.7.3 影片播放与阅读器体验修复
+
+本版本没有在本机生成正式安装包，五端产物继续由 GitHub Actions 构建。
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，74 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 42 tests passed
+```
+
+真实接口只读探测：
+
+- `/videos?video_type=video` 返回的列表条目仍可能带有 `video_type=movie`。
+- `/videos?video_type=cos` 返回的列表条目也存在同样的错误覆盖。
+- 客户端已改为使用当前标签 `movie/video/cos` 请求详情；对应 Widget 测试验证 `video` 与 `cos` 不会退回 `movie`。
+- 视频详情存在 `http://` m3u8 地址；同一主机 HTTPS 返回 200、`Content-Type: application/vnd.apple.mpegurl` 和 `Access-Control-Allow-Origin: *`。
+- 播放器会把 HTTP 媒体地址升级到 HTTPS，解决 HTTPS Web 页面 mixed content 拦截。
+- HLS.js 1.6.15 light 已内置到 `web/vendor/hls.light.min.js`，许可证保存在 `web/vendor/hls.js.LICENSE`。
+
+页面与阅读器验证：
+
+- 主标签新增访问历史；首页/分类进入“我的”后，系统返回会回到上一标签而不是固定回首页。
+- 阅读器顶部/底部控制层不再占满整屏高度，返回、章节、设置、模式和适配按钮的点击区域与视觉位置一致。
+- 阅读器固定使用深色主题，控制层改为渐变浮层；阅读设置使用可滚动深色面板，小屏不再溢出。
+- 阅读器回归测试在 390×844 视口验证 dark theme、关键控件、进度条和回调。
+
+正式 Android、Web、Windows、macOS 与 unsigned iOS 结果由 `main` CI 和 `v0.7.3` Release workflow 生成。

@@ -30,6 +30,8 @@ const _comic = JmComicSummary(
 );
 
 class _FakeJmApi extends JmApi {
+  final List<String> requestedDetailTypes = [];
+
   @override
   Future<JmComicDetail> getAlbum(String id) async => const JmComicDetail(
     id: '350234',
@@ -122,13 +124,43 @@ class _FakeJmApi extends JmApi {
   );
 
   @override
+  Future<JmMovieDetail> getMovie(
+    String id, {
+    String videoType = 'movie',
+  }) async {
+    requestedDetailTypes.add(videoType);
+    return JmMovieDetail(
+      video: JmMovieSummary(
+        id: id,
+        title: '雨夜电影',
+        photo: '',
+        date: '2026-12-01',
+        views: 1200,
+        videoType: videoType,
+        duration: '02:15',
+        description: '测试影片',
+      ),
+      videoSrc: 'http://cdn.example.com/$id/index.m3u8',
+      fullUrl: '',
+      factory: '',
+      characters: '',
+      girls: const [],
+      tags: const [],
+      description: '测试影片',
+      relatedVideos: const [],
+      videoSeries: const [],
+      originalManga: const [],
+    );
+  }
+
+  @override
   Future<List<String>> getHotTags() async => const ['校园', '恋爱', '剧情'];
 }
 
-Future<Widget> _app(Widget page) async {
+Future<Widget> _app(Widget page, {JmApi? apiOverride}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
-  final api = _FakeJmApi();
+  final api = apiOverride ?? _FakeJmApi();
   final app = JmAppController(prefs, api);
   final preferences = JmPreferencesController(prefs);
   return MultiProvider(
@@ -171,6 +203,32 @@ void main() {
     expect(find.text('影片'), findsOneWidget);
     expect(find.text('电影'), findsOneWidget);
     expect(find.text('雨夜电影'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('video and cos tabs keep their selected type in detail', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _FakeJmApi();
+    await tester.pumpWidget(await _app(const JmMoviesPage(), apiOverride: api));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('视频'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('雨夜电影'));
+    await tester.pumpAndSettle();
+    expect(find.text('播放影片'), findsOneWidget);
+    expect(api.requestedDetailTypes, ['video']);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('写真'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('雨夜电影'));
+    await tester.pumpAndSettle();
+    expect(api.requestedDetailTypes, ['video', 'cos']);
     expect(tester.takeException(), isNull);
   });
 

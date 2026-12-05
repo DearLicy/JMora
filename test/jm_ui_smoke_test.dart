@@ -12,6 +12,7 @@ import 'package:jmora/jm/auth/jm_preferences_controller.dart';
 import 'package:jmora/jm/models/jm_models.dart';
 import 'package:jmora/jm/pages/home_page.dart';
 import 'package:jmora/jm/pages/profile_page.dart';
+import 'package:jmora/jm/pages/reader_page.dart';
 import 'package:jmora/jm/pages/root_shell.dart';
 import 'package:jmora/jm/pages/settings_page.dart';
 import 'package:jmora/jm/services/jm_announcement_service.dart';
@@ -230,6 +231,78 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('reader chrome uses compact responsive dark controls', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var back = 0;
+    var settings = 0;
+    var mode = 0;
+    var fit = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildJmTheme(Brightness.dark),
+        home: Scaffold(
+          backgroundColor: Colors.black,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              const ColoredBox(color: Colors.black),
+              JmReaderTopBar(
+                visible: true,
+                title: '第 1 话',
+                chapter: '雨夜',
+                page: 1,
+                total: 2,
+                onBack: () => back++,
+                onSettings: () => settings++,
+                onChapters: () {},
+              ),
+              JmReaderBottomBar(
+                visible: true,
+                page: 1,
+                total: 2,
+                progress: 0.35,
+                horizontal: false,
+                fitWidth: true,
+                onProgressStart: () {},
+                onProgressChanged: (_) {},
+                onToggleMode: () => mode++,
+                onToggleFit: () => fit++,
+                onSettings: () => settings++,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byKey(const ValueKey('jm-reader-back')), findsOneWidget);
+    expect(find.byKey(const ValueKey('jm-reader-settings')), findsOneWidget);
+    expect(find.byKey(const ValueKey('jm-reader-progress')), findsOneWidget);
+    expect(find.byKey(const ValueKey('jm-reader-mode')), findsOneWidget);
+    expect(
+      Theme.of(
+        tester.element(find.byKey(const ValueKey('jm-reader-settings'))),
+      ).brightness,
+      Brightness.dark,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('jm-reader-back')));
+    await tester.tap(find.byKey(const ValueKey('jm-reader-settings')));
+    await tester.tap(find.byKey(const ValueKey('jm-reader-mode')));
+    await tester.tap(find.byKey(const ValueKey('jm-reader-fit')));
+    expect(back, 1);
+    expect(settings, 1);
+    expect(mode, 1);
+    expect(fit, 1);
+    expect(find.text('雨夜  ·  1 / 2'), findsOneWidget);
+    expect(find.text('切换翻页'), findsOneWidget);
+    expect(find.text('适应宽度'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('profile page is usable at phone width', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -307,6 +380,38 @@ void main() {
     expect(tester.getSize(find.byType(JmAppBottomBar)).height, lessThan(120));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'profile tab can navigate to other primary tabs and system back',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        await _buildTestApp(const JmRootShell(enableStartupChecks: false)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('jm-nav-item-1')));
+      await tester.pumpAndSettle();
+      expect(_tabOpacity(tester, 1), 1);
+
+      await tester.tap(find.byKey(const ValueKey('jm-nav-item-3')));
+      await tester.pumpAndSettle();
+      expect(_tabOpacity(tester, 3), 1);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(_tabOpacity(tester, 1), 1);
+
+      await tester.tap(find.byKey(const ValueKey('jm-nav-item-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('jm-nav-item-3')));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(_tabOpacity(tester, 0), 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'desktop command palette filters and runs a command by keyboard',

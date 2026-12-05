@@ -201,6 +201,12 @@ GET /video?id=<vid>&video_type=movie
 
 影片详情的 `video` 对象包含 `vid`、`title`、`photo`、`video_src`、`full_url`、`date`、`view`、`factory`、`characters`、`girls`、`description` 和 `tags`。`video_src` 可能是 MP4 或 `prvhls2` HLS 地址；Web 播放器对 HLS 使用 HLS.js，原生端使用平台播放器。
 
+2026-12-05 只读探测补充：
+
+- `/videos?video_type=video` 和 `/videos?video_type=cos` 的条目可能仍返回 `video_type=movie`。客户端必须以用户当前选择的标签作为列表和详情请求类型，不能信任条目中的 `video_type` 覆盖值。
+- 部分 `/video` 详情会返回 `http://` 的 m3u8 地址。对应主机支持 HTTPS，且 m3u8 响应带 `Access-Control-Allow-Origin: *`；Web 在 HTTPS 页面播放前应把媒体 URL 升级为 HTTPS。
+- Web HLS.js 使用仓库内 `web/vendor/hls.light.min.js`，避免外部 CDN 不可达导致播放器初始化失败。
+
 ## 画页切片
 
 从 `comic_read.id` 和图片 URL 的文件名（不含扩展名）计算：

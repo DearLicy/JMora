@@ -34,6 +34,7 @@ class JmMovieSummary {
   factory JmMovieSummary.fromJson(
     Map<String, dynamic> json, {
     String imageHost = '',
+    String videoTypeOverride = '',
   }) {
     return JmMovieSummary(
       id: jmText(json['vid'] ?? json['id']).trim(),
@@ -41,7 +42,9 @@ class JmMovieSummary {
       photo: _moviePhotoUrl(json, imageHost: imageHost),
       date: jmText(json['date'] ?? json['updated_at']),
       views: jmInt(json['view'] ?? json['views']),
-      videoType: jmText(json['video_type'], 'movie'),
+      videoType: videoTypeOverride.isNotEmpty
+          ? videoTypeOverride
+          : jmText(json['video_type'] ?? json['type']),
       duration: jmText(json['duration'] ?? json['time']),
       description: jmText(json['description'] ?? json['desc']),
     );
@@ -90,17 +93,26 @@ class JmMovieDetail {
   factory JmMovieDetail.fromJson(
     Map<String, dynamic> json, {
     String imageHost = '',
+    String videoTypeOverride = '',
   }) {
     final video = jmMap(json['video']);
     final related = jmList(json['related_videos'])
         .map(
-          (item) => JmMovieSummary.fromJson(jmMap(item), imageHost: imageHost),
+          (item) => JmMovieSummary.fromJson(
+            jmMap(item),
+            imageHost: imageHost,
+            videoTypeOverride: videoTypeOverride,
+          ),
         )
         .where((item) => item.id.isNotEmpty)
         .toList(growable: false);
     final series = jmList(json['videoSeries'])
         .map(
-          (item) => JmMovieSummary.fromJson(jmMap(item), imageHost: imageHost),
+          (item) => JmMovieSummary.fromJson(
+            jmMap(item),
+            imageHost: imageHost,
+            videoTypeOverride: videoTypeOverride,
+          ),
         )
         .where((item) => item.id.isNotEmpty)
         .toList(growable: false);
@@ -111,7 +123,11 @@ class JmMovieDetail {
         .where((item) => item.id.isNotEmpty)
         .toList(growable: false);
     return JmMovieDetail(
-      video: JmMovieSummary.fromJson(video, imageHost: imageHost),
+      video: JmMovieSummary.fromJson(
+        video,
+        imageHost: imageHost,
+        videoTypeOverride: videoTypeOverride,
+      ),
       videoSrc: jmText(video['video_src'] ?? json['video_src']),
       fullUrl: jmText(video['full_url'] ?? json['full_url']),
       factory: jmText(video['factory']),

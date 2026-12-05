@@ -256,9 +256,7 @@ class _JmMovieDetailPageState extends State<JmMovieDetailPage> {
                                       MaterialPageRoute<void>(
                                         builder: (_) => JmMovieDetailPage(
                                           id: item.id,
-                                          videoType: item.videoType.isEmpty
-                                              ? widget.videoType
-                                              : item.videoType,
+                                          videoType: widget.videoType,
                                           summary: item,
                                         ),
                                       ),
