@@ -309,6 +309,7 @@ class _PagedNovelApi extends _FakeJmApi {
   final List<int> requestedForumPages = [];
   final List<String> requestedForumNovelIds = [];
   final List<String> postedComments = [];
+  final List<String> postedReplyTargets = [];
   final List<
     ({int page, String filter, String query, String order, String time})
   >
@@ -476,6 +477,17 @@ class _PagedNovelApi extends _FakeJmApi {
           likes: 1,
           levelName: 'Lv.1',
           spoiler: false,
+          replies: const [
+            JmForumReply(
+              id: 'reply-1',
+              author: '回复者',
+              avatar: '',
+              contentHtml: '<p>第一条回复</p>',
+              date: '刚刚',
+              level: 2,
+              levelName: 'Lv.2',
+            ),
+          ],
         ),
       ],
       2 => [
@@ -503,6 +515,7 @@ class _PagedNovelApi extends _FakeJmApi {
     String replyTo = '',
   }) async {
     postedComments.add(content);
+    postedReplyTargets.add(replyTo);
     return '评论已发送';
   }
 
@@ -1141,6 +1154,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.postedComments, ['测试小说评论']);
     expect(api.requestedForumPages, [1, 2, 1]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('novel comments expand replies and send a targeted reply', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedNovelApi();
+    await tester.pumpWidget(
+      await _app(
+        JmNovelDetailPage(novel: _novelSummary('novel-comments', '评论小说')),
+        apiOverride: api,
+        initialValues: _novelLoggedInPreferences,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('jm-novel-comments')));
+    await tester.pumpAndSettle();
+    expect(find.text('查看 1 条回复'), findsOneWidget);
+    expect(find.text('第一条回复'), findsNothing);
+
+    await tester.tap(
+      find.byKey(const ValueKey('jm-comment-replies-comment-1')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('第一条回复'), findsOneWidget);
+    expect(find.text('收起回复'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('jm-comment-reply-comment-1')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('jm-comment-reply-target')),
+      findsOneWidget,
+    );
+    expect(find.text('正在回复 @读者一'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('jm-comment-input')),
+      '回复测试内容',
+    );
+    await tester.tap(find.byKey(const ValueKey('jm-comment-send')));
+    await tester.pumpAndSettle();
+    expect(api.postedComments, ['回复测试内容']);
+    expect(api.postedReplyTargets, ['comment-1']);
+    expect(find.byKey(const ValueKey('jm-comment-reply-target')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

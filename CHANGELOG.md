@@ -2,6 +2,29 @@
 
 All notable changes to JMora are documented here.
 
+## [0.8.6] - 2026-12-05
+
+### Added
+
+- 评论模型接入官方 `replys` 楼中楼字段，解析回复作者、头像、时间、等级和正文。
+- 评论卡片新增“查看 N 条回复 / 收起回复”，支持逐条展开楼中楼内容。
+- 每条主评论新增“回复”操作，输入框显示回复目标，并支持取消回复。
+- 定向回复复用官方 `comment` POST 请求的 `comment_id` 字段，漫画和小说评论共用同一套交互。
+
+### Fixed
+
+- 回复发送成功后清空回复目标和输入内容，再刷新第一页评论，避免目标残留到下一次评论。
+- 回复列表按官方顺序独立展示，不改变主评论分页、去重和失败重试逻辑。
+- 回复展开状态只影响当前评论卡片，不触发整页重载。
+
+### Verified
+
+- 新增 `replys` 嵌套模型解析测试，覆盖回复 ID、作者、头像、等级和纯文本内容。
+- Widget 回归覆盖回复展开/收起、回复目标提示、取消入口、`comment_id` 发送和发送后清空。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，80 个文件无改动。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 94 项全部通过。
+
 ## [0.8.5] - 2026-12-05
 
 ### Added

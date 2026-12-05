@@ -170,7 +170,7 @@ GET  /album_download_2
 
 `/blogs` 返回 `{list,count}`；`/forum` 在漫画详情中使用 `mode=comic&aid=<album-id>`，在小说详情中使用 `mode=novel&nid=<novel-id>`；`/week` 返回 `{categories,type}`，`/week/filter` 使用 `page/category/type`；`/allgames` 返回 `{games,hot_games,categories,games_total}`；`/novels` 返回 `{list,total}`；`/bonus` 返回 `{list,total,page,limit}`。
 
-`/comment` 的表单字段为 `comment`、`aid`（漫画）或 `nid`（小说），回复时可附加 `comment_id`。实际发送仍受官方登录态、验证码和站点规则约束。
+`/comment` 的表单字段为 `comment`、`aid`（漫画）或 `nid`（小说），回复时附加主评论的 `comment_id`。`/forum` 的主评论可在 `replys[]` 返回楼中楼，每项包含 `CID`、`nickname`、`photo`、`content`、`addtime` 和 `expinfo`。实际发送仍受官方登录态、验证码和站点规则约束。
 
 `/album_download_2?id=<album-id>` 在未登录时返回 `{status:"0",msg:"請先登入"}`；客户端只展示官方返回的下载信息，不绕过账号或付费权限。
 

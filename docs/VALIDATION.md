@@ -464,3 +464,18 @@ flutter test --no-pub                                     -> 92 tests passed
 - 未在本机生成 APK/IPA，五端产物交给 GitHub Actions。
 
 正式五端产物由 `main` CI 和 `v0.8.5` Release workflow 生成。
+
+## 0.8.6 评论回复与楼中楼阅读
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，80 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 94 tests passed
+```
+
+- APK 静态代码确认论坛主评论在 `replys[]` 返回楼中楼；回复项使用 `CID`、`nickname`、`photo`、`content`、`addtime`、`expinfo.level` 等字段，发送回复时向 `/comment` 提交主评论 `CID` 作为 `comment_id`。
+- 回复展开只改变当前卡片状态，不影响主评论分页、去重和失败重试。
+- Widget 回归覆盖楼中楼展开/收起、回复目标胶囊、取消回复、`comment_id` 发送和成功后清空目标。
+- 漫画和小说评论共用回复面板；游客发送前仍走官方登录流程，验证码/风控由服务端返回。
+
+正式五端产物由 `main` CI 和 `v0.8.6` Release workflow 生成。

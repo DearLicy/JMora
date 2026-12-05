@@ -1,14 +1,14 @@
 abstract final class JmAppMetadata {
-  static const String version = '0.8.5';
-  static const String build = '23';
+  static const String version = '0.8.6';
+  static const String build = '24';
   static const String versionLabel = 'v$version ($build)';
-  static const String releaseTitle = '漫画收藏夹管理与归档版';
+  static const String releaseTitle = '评论回复与楼中楼阅读版';
   static const List<String> releaseNotes = [
-    '漫画收藏夹支持新建、重命名和删除，空收藏夹也能直接进入管理。',
-    '已收藏漫画可在详情页移动到自定义收藏夹，移动失败保留官方提示。',
-    '收藏夹操作成功后刷新个人中心列表和当前收藏页，删除当前筛选夹自动回到全部收藏。',
-    '新增 `/favorite_folder` 请求字段测试、收藏夹管理成功路径和详情页移动回归。',
-    '版本提升到 0.8.5+23，五端产物继续由 GitHub Actions 构建。',
+    '评论模型支持官方楼中楼 `replys` 列表，展示回复作者、时间、等级和内容。',
+    '评论卡片支持展开/收起回复，并可直接选择某条主评论进行定向回复。',
+    '回复发送复用官方 `comment` 接口的 `comment_id` 字段，成功后清空回复目标并刷新列表。',
+    '新增嵌套回复模型、回复目标发送和回复展开 UI 回归测试。',
+    '版本提升到 0.8.6+24，五端产物继续由 GitHub Actions 构建。',
   ];
   static const String githubOwner = 'DearLicy';
   static const String githubRepo = 'JMora';

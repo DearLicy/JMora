@@ -62,6 +62,31 @@ void main() {
     expect(post.plainContent, '剧透内容');
   });
 
+  test('forum parses nested replies and reply metadata', () {
+    final post = JmForumPost.fromJson({
+      'CID': '11411405',
+      'username': '楼主',
+      'content': '<p>主评论</p>',
+      'replys': [
+        {
+          'CID': '11411406',
+          'nickname': '回复者',
+          'photo': 'users/reply.gif',
+          'content': '<p>回复内容</p>',
+          'addtime': '刚刚',
+          'expinfo': {'level': '3', 'level_name': 'Lv.3'},
+        },
+      ],
+    }, imageHost: 'https://img.example');
+
+    expect(post.replies, hasLength(1));
+    expect(post.replies.single.id, '11411406');
+    expect(post.replies.single.author, '回复者');
+    expect(post.replies.single.plainContent, '回复内容');
+    expect(post.replies.single.avatar, 'https://img.example/users/reply.gif');
+    expect(post.replies.single.levelName, 'Lv.3');
+  });
+
   test('game catalog parses categories and hot games', () {
     final catalog = JmGameCatalog.fromJson(
       {

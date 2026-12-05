@@ -165,6 +165,44 @@ class JmBlogPage {
   final int page;
 }
 
+class JmForumReply {
+  const JmForumReply({
+    required this.id,
+    required this.author,
+    required this.avatar,
+    required this.contentHtml,
+    required this.date,
+    required this.level,
+    required this.levelName,
+  });
+
+  final String id;
+  final String author;
+  final String avatar;
+  final String contentHtml;
+  final String date;
+  final int level;
+  final String levelName;
+
+  String get plainContent => jmPlainHtml(contentHtml);
+
+  factory JmForumReply.fromJson(
+    Map<String, dynamic> json, {
+    String imageHost = '',
+  }) {
+    final exp = jmMap(json['expinfo']);
+    return JmForumReply(
+      id: jmText(json['CID'] ?? json['id']),
+      author: jmText(json['nickname'] ?? json['username'], 'JM 用户'),
+      avatar: jmResolveAssetUrl(jmText(json['photo']), imageHost),
+      contentHtml: jmText(json['content']),
+      date: jmText(json['addtime'] ?? json['date']),
+      level: jmInt(exp['level']),
+      levelName: jmText(exp['level_name']),
+    );
+  }
+}
+
 class JmForumPost {
   const JmForumPost({
     required this.id,
@@ -175,6 +213,7 @@ class JmForumPost {
     required this.likes,
     required this.levelName,
     required this.spoiler,
+    this.replies = const [],
   });
 
   final String id;
@@ -185,6 +224,7 @@ class JmForumPost {
   final int likes;
   final String levelName;
   final bool spoiler;
+  final List<JmForumReply> replies;
 
   String get plainContent => jmPlainHtml(contentHtml);
 
@@ -202,6 +242,12 @@ class JmForumPost {
       likes: jmInt(json['likes']),
       levelName: jmText(exp['level_name']),
       spoiler: jmBool(json['spoiler']) || jmText(json['spoiler']) == '1',
+      replies: jmList(json['replys'] ?? json['replies'])
+          .map(
+            (item) => JmForumReply.fromJson(jmMap(item), imageHost: imageHost),
+          )
+          .where((item) => item.id.isNotEmpty)
+          .toList(growable: false),
     );
   }
 }

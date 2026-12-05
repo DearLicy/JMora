@@ -148,9 +148,10 @@ class _JmForumPageState extends State<JmForumPage> {
 }
 
 class _ForumCard extends StatefulWidget {
-  const _ForumCard({required this.post});
+  const _ForumCard({required this.post, this.onReply});
 
   final JmForumPost post;
+  final ValueChanged<JmForumPost>? onReply;
 
   @override
   State<_ForumCard> createState() => _ForumCardState();
@@ -158,6 +159,7 @@ class _ForumCard extends StatefulWidget {
 
 class _ForumCardState extends State<_ForumCard> {
   bool _revealed = false;
+  bool _showReplies = false;
 
   @override
   Widget build(BuildContext context) {
@@ -169,7 +171,7 @@ class _ForumCardState extends State<_ForumCard> {
       color: theme.colorScheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(18),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
+        padding: const EdgeInsets.fromLTRB(14, 13, 14, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -234,19 +236,18 @@ class _ForumCardState extends State<_ForumCard> {
                 borderRadius: BorderRadius.circular(13),
                 child: Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainer,
+                    color: context.jmSurfaceMuted,
                     borderRadius: BorderRadius.circular(13),
                   ),
-                  child: Column(
+                  child: Row(
                     children: [
-                      Icon(
-                        Icons.visibility_off_rounded,
-                        color: muted,
-                        size: 20,
-                      ),
-                      const SizedBox(height: 6),
+                      Icon(Icons.visibility_outlined, size: 16, color: muted),
+                      const SizedBox(width: 6),
                       Text(
                         '包含剧透，点按查看',
                         style: TextStyle(color: muted, fontSize: 11),
@@ -264,10 +265,28 @@ class _ForumCardState extends State<_ForumCard> {
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.86),
                 ),
               ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 4),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
+                if (widget.onReply != null)
+                  TextButton.icon(
+                    key: ValueKey('jm-comment-reply-${post.id}'),
+                    onPressed: () => widget.onReply!(post),
+                    icon: const Icon(Icons.reply_rounded, size: 16),
+                    label: const Text('回复'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, 30),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      visualDensity: VisualDensity.compact,
+                      foregroundColor: muted,
+                      textStyle: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                const SizedBox(width: 4),
                 Icon(Icons.thumb_up_alt_outlined, size: 14, color: muted),
                 const SizedBox(width: 4),
                 Text(
@@ -276,8 +295,98 @@ class _ForumCardState extends State<_ForumCard> {
                 ),
               ],
             ),
+            if (post.replies.isNotEmpty) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  key: ValueKey('jm-comment-replies-${post.id}'),
+                  onPressed: () => setState(() => _showReplies = !_showReplies),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    minimumSize: const Size(0, 28),
+                    visualDensity: VisualDensity.compact,
+                    foregroundColor: JmColors.accent,
+                    textStyle: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  child: Text(
+                    _showReplies ? '收起回复' : '查看 ${post.replies.length} 条回复',
+                  ),
+                ),
+              ),
+              if (_showReplies)
+                for (final reply in post.replies) _ForumReplyTile(reply: reply),
+            ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ForumReplyTile extends StatelessWidget {
+  const _ForumReplyTile({required this.reply});
+
+  final JmForumReply reply;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = context.jmMuted;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 7),
+      padding: const EdgeInsets.fromLTRB(11, 9, 11, 10),
+      decoration: BoxDecoration(
+        color: context.jmSurfaceMuted,
+        borderRadius: BorderRadius.circular(13),
+        border: Border(
+          left: BorderSide(
+            color: JmColors.accent.withValues(alpha: 0.5),
+            width: 2,
+          ),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 11,
+                backgroundColor: JmColors.accent.withValues(alpha: 0.1),
+                child: const Icon(
+                  Icons.person_outline_rounded,
+                  size: 12,
+                  color: JmColors.accent,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  reply.author,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Text(reply.date, style: TextStyle(color: muted, fontSize: 9)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            reply.plainContent,
+            style: TextStyle(
+              color: context.jmOnSurface.withValues(alpha: 0.82),
+              fontSize: 12,
+              height: 1.55,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -315,6 +424,7 @@ class _JmCommentsSheet extends StatefulWidget {
 class _JmCommentsSheetState extends State<_JmCommentsSheet> {
   final _scroll = ScrollController();
   final _input = TextEditingController();
+  final _inputFocus = FocusNode();
   List<JmForumPost> _items = const [];
   int _page = 0;
   int _total = 0;
@@ -323,6 +433,7 @@ class _JmCommentsSheetState extends State<_JmCommentsSheet> {
   bool _loadingMore = false;
   bool _hasMore = false;
   bool _sending = false;
+  JmForumPost? _replyTarget;
   String? _error;
   String? _loadMoreError;
 
@@ -339,6 +450,7 @@ class _JmCommentsSheetState extends State<_JmCommentsSheet> {
       ..removeListener(_onScroll)
       ..dispose();
     _input.dispose();
+    _inputFocus.dispose();
     super.dispose();
   }
 
@@ -422,9 +534,11 @@ class _JmCommentsSheetState extends State<_JmCommentsSheet> {
         content: content,
         albumId: widget.albumId,
         novelId: widget.novelId,
+        replyTo: _replyTarget?.id ?? '',
       );
       if (!mounted) return;
       _input.clear();
+      setState(() => _replyTarget = null);
       showJmMessage(context, message);
       await _load(reset: true);
     } catch (error) {
@@ -432,6 +546,11 @@ class _JmCommentsSheetState extends State<_JmCommentsSheet> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  void _beginReply(JmForumPost post) {
+    setState(() => _replyTarget = post);
+    _inputFocus.requestFocus();
   }
 
   @override
@@ -484,7 +603,10 @@ class _JmCommentsSheetState extends State<_JmCommentsSheet> {
                   separatorBuilder: (_, _) => const SizedBox(height: 9),
                   itemBuilder: (context, index) {
                     if (index < _items.length) {
-                      return _ForumCard(post: _items[index]);
+                      return _ForumCard(
+                        post: _items[index],
+                        onReply: _beginReply,
+                      );
                     }
                     return _CommentListFooter(
                       loading: _loadingMore,
@@ -508,36 +630,85 @@ class _JmCommentsSheetState extends State<_JmCommentsSheet> {
                   ),
                 ),
               ),
-              child: Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: TextField(
-                      key: const ValueKey('jm-comment-input'),
-                      controller: _input,
-                      minLines: 1,
-                      maxLines: 3,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => _send(),
-                      decoration: const InputDecoration(
-                        hintText: '写下你的评论…',
-                        isDense: true,
+                  if (_replyTarget != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 7),
+                      child: Container(
+                        key: const ValueKey('jm-comment-reply-target'),
+                        padding: const EdgeInsets.fromLTRB(10, 5, 5, 5),
+                        decoration: BoxDecoration(
+                          color: context.jmSurfaceMuted,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.reply_rounded,
+                              size: 15,
+                              color: JmColors.accent,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                '正在回复 @${_replyTarget!.author}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              key: const ValueKey('jm-comment-reply-cancel'),
+                              tooltip: '取消回复',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () =>
+                                  setState(() => _replyTarget = null),
+                              icon: const Icon(Icons.close_rounded, size: 16),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 9),
-                  IconButton.filled(
-                    key: const ValueKey('jm-comment-send'),
-                    onPressed: _sending ? null : _send,
-                    icon: _sending
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.send_rounded, size: 19),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const ValueKey('jm-comment-input'),
+                          controller: _input,
+                          focusNode: _inputFocus,
+                          minLines: 1,
+                          maxLines: 3,
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) => _send(),
+                          decoration: InputDecoration(
+                            hintText: _replyTarget == null
+                                ? '写下你的评论…'
+                                : '回复 @${_replyTarget!.author}…',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                      IconButton.filled(
+                        key: const ValueKey('jm-comment-send'),
+                        onPressed: _sending ? null : _send,
+                        icon: _sending
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.send_rounded, size: 19),
+                      ),
+                    ],
                   ),
                 ],
               ),
