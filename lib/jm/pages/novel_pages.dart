@@ -27,6 +27,18 @@ class JmNovelsPage extends StatefulWidget {
 
 enum _NovelSection { discover, favorites }
 
+const _novelSortOptions =
+    <({String id, String label, String order, String time})>[
+      (id: 'latest', label: '最新', order: 'mr', time: ''),
+      (id: 'all', label: '全部', order: '', time: ''),
+      (id: 'today', label: '今日', order: '', time: 't'),
+      (id: 'week', label: '本周', order: '', time: 'w'),
+      (id: 'month', label: '本月', order: '', time: 'm'),
+      (id: 'views', label: '最多浏览', order: 'mv', time: ''),
+      (id: 'chapters', label: '最多章节', order: 'mp', time: ''),
+      (id: 'likes', label: '最多爱心', order: 'tf', time: ''),
+    ];
+
 class _JmNovelsPageState extends State<JmNovelsPage> {
   final _discoverScroll = ScrollController();
   final _favoriteScroll = ScrollController();
@@ -35,6 +47,8 @@ class _JmNovelsPageState extends State<JmNovelsPage> {
   _NovelSection _section = _NovelSection.discover;
   List<JmNovelSummary> _items = const [];
   String _query = '';
+  String _order = 'mr';
+  String _time = '';
   int _page = 0;
   int _total = 0;
   int _discoverEpoch = 0;
@@ -120,7 +134,12 @@ class _JmNovelsPageState extends State<JmNovelsPage> {
     try {
       final api = context.read<JmAppController>().api;
       final result = _query.isEmpty
-          ? await api.getNovels(page: next, filter: widget.filter)
+          ? await api.getNovels(
+              page: next,
+              filter: widget.filter,
+              order: _order,
+              time: _time,
+            )
           : await api.searchNovels(_query, page: next);
       if (!mounted || epoch != _discoverEpoch) return;
       final incoming = result.items.where(
@@ -348,6 +367,25 @@ class _JmNovelsPageState extends State<JmNovelsPage> {
     await _loadDiscover(reset: true);
   }
 
+  void _selectSort(
+    ({String id, String label, String order, String time}) value,
+  ) {
+    if (_order == value.order && _time == value.time) return;
+    _discoverEpoch++;
+    setState(() {
+      _order = value.order;
+      _time = value.time;
+      _items = const [];
+      _page = 0;
+      _total = 0;
+      _hasMore = false;
+      _error = null;
+      _loadMoreError = null;
+    });
+    if (_discoverScroll.hasClients) _discoverScroll.jumpTo(0);
+    unawaited(_loadDiscover(reset: true));
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -447,6 +485,17 @@ class _JmNovelsPageState extends State<JmNovelsPage> {
               ),
             ),
           ),
+          if (_query.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                child: _NovelSortStrip(
+                  selectedOrder: _order,
+                  selectedTime: _time,
+                  onSelected: _selectSort,
+                ),
+              ),
+            ),
           if (_loading && _items.isEmpty)
             const SliverFillRemaining(
               hasScrollBody: true,
@@ -464,8 +513,16 @@ class _JmNovelsPageState extends State<JmNovelsPage> {
             SliverFillRemaining(
               hasScrollBody: true,
               child: JmEmptyState(
-                title: _query.isEmpty ? '小说区暂时没有内容' : '没有找到相关小说',
-                message: _query.isEmpty ? null : '试试更短的关键词或作者名',
+                title: _query.isNotEmpty
+                    ? '没有找到相关小说'
+                    : (_order != 'mr' || _time.isNotEmpty)
+                    ? '当前筛选没有小说'
+                    : '小说区暂时没有内容',
+                message: _query.isNotEmpty
+                    ? '试试更短的关键词或作者名'
+                    : (_order != 'mr' || _time.isNotEmpty)
+                    ? '试试“全部”或“最新”'
+                    : null,
               ),
             )
           else ...[
@@ -978,6 +1035,68 @@ class _FolderNameDialogState extends State<_FolderNameDialog> {
           child: const Text('确认'),
         ),
       ],
+    );
+  }
+}
+
+class _NovelSortStrip extends StatelessWidget {
+  const _NovelSortStrip({
+    required this.selectedOrder,
+    required this.selectedTime,
+    required this.onSelected,
+  });
+
+  final String selectedOrder;
+  final String selectedTime;
+  final ValueChanged<({String id, String label, String order, String time})>
+  onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      height: 36,
+      child: ListView.separated(
+        key: const ValueKey('jm-novel-sort-strip'),
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        padding: EdgeInsets.zero,
+        itemCount: _novelSortOptions.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final option = _novelSortOptions[index];
+          final selected =
+              option.order == selectedOrder && option.time == selectedTime;
+          return JmPressable(
+            key: ValueKey('jm-novel-sort-${option.id}'),
+            onTap: () => onSelected(option),
+            borderRadius: BorderRadius.circular(12),
+            semanticLabel: option.label,
+            pressedOpacity: 0.76,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+              decoration: BoxDecoration(
+                color: selected
+                    ? theme.colorScheme.onSurface
+                    : theme.colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                option.label,
+                style: TextStyle(
+                  color: selected
+                      ? theme.colorScheme.surface
+                      : theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                  fontSize: 11,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

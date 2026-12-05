@@ -253,6 +253,10 @@ class _PagedNovelApi extends _FakeJmApi {
   final List<int> requestedForumPages = [];
   final List<String> requestedForumNovelIds = [];
   final List<String> postedComments = [];
+  final List<
+    ({int page, String filter, String query, String order, String time})
+  >
+  requestedNovelPages = [];
   final List<({String type, String folderId, String folderName})>
   requestedFolderEdits = [];
   final List<JmFavoriteFolder> _folders = [
@@ -267,7 +271,19 @@ class _PagedNovelApi extends _FakeJmApi {
     int page = 1,
     String filter = '',
     String query = '',
+    String order = '',
+    String time = '',
   }) async {
+    requestedNovelPages.add((
+      page: page,
+      filter: filter,
+      query: query,
+      order: order,
+      time: time,
+    ));
+    if (time.isNotEmpty) {
+      return const JmNovelPage(items: [], total: 0, page: 1);
+    }
     return JmNovelPage(
       items: [_novelSummary('discover-1', '发现小说')],
       total: 1,
@@ -668,6 +684,36 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('jm-novel-login')));
     await tester.pumpAndSettle();
     expect(find.text('登录禁漫账号'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('novel discovery applies sort and time filters', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedNovelApi();
+    await tester.pumpWidget(await _app(const JmNovelsPage(), apiOverride: api));
+    await tester.pumpAndSettle();
+
+    expect(api.requestedNovelPages.last.order, 'mr');
+    expect(api.requestedNovelPages.last.time, '');
+
+    await tester.tap(find.byKey(const ValueKey('jm-novel-sort-today')));
+    await tester.pumpAndSettle();
+    expect(api.requestedNovelPages.last.page, 1);
+    expect(api.requestedNovelPages.last.order, '');
+    expect(api.requestedNovelPages.last.time, 't');
+    expect(find.text('当前筛选没有小说'), findsOneWidget);
+
+    await tester.drag(
+      find.byKey(const ValueKey('jm-novel-sort-strip')),
+      const Offset(-320, 0),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jm-novel-sort-views')));
+    await tester.pumpAndSettle();
+    expect(api.requestedNovelPages.last.page, 1);
+    expect(api.requestedNovelPages.last.order, 'mv');
+    expect(api.requestedNovelPages.last.time, '');
     expect(tester.takeException(), isNull);
   });
 

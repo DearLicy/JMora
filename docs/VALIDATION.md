@@ -402,3 +402,18 @@ flutter test --no-pub                                     -> 68 tests passed
 - Widget 回归覆盖新建、重命名、删除、空名称校验、写失败、桌面布局和管理面板保持。
 
 正式五端产物由 `main` CI 和 `v0.8.1` Release workflow 生成。
+
+## 0.8.2 小说发现筛选完善
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，75 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 70 tests passed
+```
+
+- 官方 `/novels` 只读探测：`o=mr` 首条为 `102`，`o=mv` 首条为 `13`，`o=mp` 首条为 `31`，确认排序参数生效。
+- 同一接口的 `t=w`、`t=m` 当前返回 0 条；客户端将其作为合法空筛选，而不是网络失败。
+- 请求构造测试确认 `t` 筛选值不会被请求时间戳覆盖，时间戳改由独立 `_` 参数承载。
+- Widget 回归覆盖 320px 横向筛选条、时间筛选空状态和筛选切换后的第一页重置。
+
+正式五端产物由 `main` CI 和 `v0.8.2` Release workflow 生成。

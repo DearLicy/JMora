@@ -332,7 +332,12 @@ class JmApi {
       if (!tried.add(host)) continue;
       for (var attempt = 0; attempt < 2; attempt++) {
         final ts = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-        final params = <String, dynamic>{'lang': language, ...?query, 't': ts};
+        final params = <String, dynamic>{
+          'lang': language,
+          ...?query,
+          if (!(query?.containsKey('t') ?? false)) 't': ts,
+          '_': ts,
+        };
         final options = Options(
           headers: _headers(timestamp: ts),
           responseType: ResponseType.json,
@@ -934,10 +939,14 @@ class JmApi {
     int page = 1,
     String filter = '',
     String query = '',
+    String order = '',
+    String time = '',
   }) async {
     final params = <String, dynamic>{'page': page};
     if (filter.trim().isNotEmpty) params['filter'] = filter.trim();
     if (query.trim().isNotEmpty) params['search_query'] = query.trim();
+    if (order.trim().isNotEmpty) params['o'] = order.trim();
+    if (time.trim().isNotEmpty) params['t'] = time.trim();
     final data = await _request<Map<String, dynamic>>('/novels', query: params);
     final raw = jmList(data['list'] ?? data['items'] ?? data['value']);
     return JmNovelPage(

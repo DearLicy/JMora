@@ -1,14 +1,14 @@
 abstract final class JmAppMetadata {
-  static const String version = '0.8.1';
-  static const String build = '19';
+  static const String version = '0.8.2';
+  static const String build = '20';
   static const String versionLabel = 'v$version ($build)';
-  static const String releaseTitle = '小说收藏夹管理完善版';
+  static const String releaseTitle = '小说发现筛选完善版';
   static const List<String> releaseNotes = [
-    '小说收藏新增收藏夹管理入口，支持新建、重命名和删除自定义收藏夹。',
-    '收藏夹名称支持空值校验；删除前显示确认，写入期间禁用重复操作。',
-    '写操作失败时保留管理面板；成功后同步刷新收藏夹筛选与当前小说列表。',
-    '删除当前筛选中的收藏夹后会自动回退到全部收藏。',
-    '版本提升到 0.8.1+19，五端产物继续由 GitHub Actions 构建。',
+    '小说发现页新增最新、全部、今日、本周、本月、最多浏览、章节和爱心筛选。',
+    '切换筛选会重置页码、清除旧结果并回到顶部，避免不同排序的数据串页。',
+    '时间筛选无结果时显示明确空状态，并引导回到“全部”或“最新”。',
+    '修复请求时间戳覆盖 `t` 时间筛选的问题，漫画搜索时间筛选也同步恢复。',
+    '版本提升到 0.8.2+20，五端产物继续由 GitHub Actions 构建。',
   ];
   static const String githubOwner = 'DearLicy';
   static const String githubRepo = 'JMora';
