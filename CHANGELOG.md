@@ -2,6 +2,26 @@
 
 All notable changes to JMora are documented here.
 
+## [0.7.8] - 2026-12-05
+
+### Fixed
+
+- 主标签切换不再让旧页与新页同时参与绘制；从“我的”切到首页、分类或影片时，旧页会在首帧立即退出绘制、语义和命中测试。
+- 修复低帧率设备、Web 平台视图或浏览器合成抖动下，屏幕仍显示“我的”但点击已落到新页面的卡 UI 错位。
+- 页面状态继续常驻，切换回来仍保留已加载数据和滚动位置，不会因为修复视觉问题而重新加载。
+
+### Changed
+
+- 移除旧页 220ms 交叉淡出，改为新页面 190ms 轻量位移入场；切换反馈更短、更稳定，也不会产生两层页面重叠。
+- 主页面包装层统一使用 `Offstage + TickerMode + RepaintBoundary`，隐藏页不再消耗内部动画帧。
+
+### Verified
+
+- 新增切换首帧旧页不可见、快速连续切换只显示最终页面、个人中心滚动位置跨标签保留测试。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，74 个文件无改动。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 53 项全部通过。
+
 ## [0.7.7] - 2026-12-05
 
 ### Added

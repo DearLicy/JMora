@@ -133,6 +133,7 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
   ];
 
   late int _index;
+  late int _previousIndex;
   late final Set<int> _visited;
   final List<int> _tabHistory = [];
   bool _startupChecksRunning = false;
@@ -151,6 +152,7 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _index = widget.initialIndex.clamp(0, _pages.length - 1);
+    _previousIndex = _index;
     _visited = {_index};
     WidgetsBinding.instance.addObserver(this);
     if (widget.enableStartupChecks) {
@@ -282,22 +284,20 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
         children: List.generate(_pages.length, (index) {
           if (!_visited.contains(index)) return const SizedBox.shrink();
           final selected = index == _index;
-          return IgnorePointer(
-            ignoring: !selected,
-            child: ExcludeSemantics(
-              excluding: !selected,
-              child: AnimatedOpacity(
-                key: ValueKey('jm-tab-page-$index'),
-                opacity: selected ? 1 : 0,
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                child: AnimatedSlide(
-                  offset: selected
-                      ? Offset.zero
-                      : Offset(index < _index ? -0.012 : 0.012, 0),
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  child: TickerMode(enabled: selected, child: _pages[index]),
+          return Offstage(
+            key: ValueKey('jm-tab-page-$index'),
+            offstage: !selected,
+            child: TickerMode(
+              enabled: selected,
+              child: IgnorePointer(
+                ignoring: !selected,
+                child: ExcludeSemantics(
+                  excluding: !selected,
+                  child: _JmTabEntrance(
+                    active: selected,
+                    direction: index >= _previousIndex ? 1 : -1,
+                    child: RepaintBoundary(child: _pages[index]),
+                  ),
                 ),
               ),
             ),
@@ -449,6 +449,7 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
         _tabHistory.add(_index);
         if (_tabHistory.length > 16) _tabHistory.removeAt(0);
       }
+      _previousIndex = _index;
       _index = value;
       _visited.add(value);
     });
@@ -461,6 +462,69 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
       return;
     }
     if (_index != 0) _selectTab(0, recordHistory: false);
+  }
+}
+
+class _JmTabEntrance extends StatefulWidget {
+  const _JmTabEntrance({
+    required this.active,
+    required this.direction,
+    required this.child,
+  });
+
+  final bool active;
+  final int direction;
+  final Widget child;
+
+  @override
+  State<_JmTabEntrance> createState() => _JmTabEntranceState();
+}
+
+class _JmTabEntranceState extends State<_JmTabEntrance>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 190),
+  );
+  late Animation<Offset> _offset;
+
+  Animation<Offset> _buildOffset() {
+    return Tween<Offset>(
+      begin: Offset(0.012 * widget.direction, 0),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _offset = _buildOffset();
+    if (widget.active) _controller.forward(from: 0);
+  }
+
+  @override
+  void didUpdateWidget(covariant _JmTabEntrance oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.direction != widget.direction) {
+      _offset = _buildOffset();
+    }
+    if (widget.active && !oldWidget.active) {
+      _controller.forward(from: 0);
+    } else if (!widget.active && oldWidget.active) {
+      _controller.stop();
+      _controller.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SlideTransition(position: _offset, child: widget.child);
   }
 }
 

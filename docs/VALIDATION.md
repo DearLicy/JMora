@@ -338,3 +338,19 @@ flutter test --no-pub                                     -> 51 tests passed
 - 回归覆盖游戏分页、分类重置、重复项、失败重试和到底状态。
 
 正式五端产物由 `main` CI 和 `v0.7.7` Release workflow 生成。
+
+## 0.7.8 主页面切换稳定性修复
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，74 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 53 tests passed
+```
+
+- 复现结构：旧实现让旧页和新页在同一 `Stack` 中交叉淡出；低帧率或 Web 平台视图不遵守透明度合成时，旧画面会继续覆盖新页，而命中测试已经交给新页。
+- 新结构：主标签切换首帧将旧页设为 `Offstage`，同时继续用 `TickerMode` 暂停隐藏页内部动画，并用 `RepaintBoundary` 隔离各页重绘。
+- 新进入页面使用 190ms 轻量位移入场；旧页不参与动画，不再存在视觉层与点击层短暂或持续错位。
+- 页面首次访问后仍保持挂载，个人中心已加载数据和滚动位置在切换后保留。
+- Widget 回归覆盖：切换首帧旧页不可见、快速连续切换只保留最终页面、个人中心滚动位置跨标签保持、四项底部导航与系统返回历史。
+
+正式五端产物由 `main` CI 和 `v0.7.8` Release workflow 生成。

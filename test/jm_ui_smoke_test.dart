@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -199,12 +198,13 @@ void _useDesktopTestView(WidgetTester tester) {
   });
 }
 
-double _tabOpacity(WidgetTester tester, int index) {
-  return tester
-      .widget<AnimatedOpacity>(
-        find.byKey(ValueKey<String>('jm-tab-page-$index')),
-      )
-      .opacity;
+bool _tabVisible(WidgetTester tester, int index) {
+  final finder = find.byKey(
+    ValueKey<String>('jm-tab-page-$index'),
+    skipOffstage: false,
+  );
+  if (finder.evaluate().isEmpty) return false;
+  return !tester.widget<Offstage>(finder).offstage;
 }
 
 void main() {
@@ -739,14 +739,17 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('jm-nav-item-1')));
       await tester.pumpAndSettle();
-      expect(_tabOpacity(tester, 1), 1);
+      expect(_tabVisible(tester, 1), isTrue);
+      expect(_tabVisible(tester, 3), isFalse);
 
       await tester.tap(find.byKey(const ValueKey('jm-nav-item-3')));
       await tester.pumpAndSettle();
-      expect(_tabOpacity(tester, 3), 1);
+      expect(_tabVisible(tester, 3), isTrue);
+      expect(_tabVisible(tester, 1), isFalse);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(_tabOpacity(tester, 1), 1);
+      expect(_tabVisible(tester, 1), isTrue);
+      expect(_tabVisible(tester, 3), isFalse);
 
       await tester.tap(find.byKey(const ValueKey('jm-nav-item-0')));
       await tester.pumpAndSettle();
@@ -754,12 +757,66 @@ void main() {
       await tester.pumpAndSettle();
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(_tabOpacity(tester, 0), 1);
+      expect(_tabVisible(tester, 0), isTrue);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('tab switch keeps the outgoing page fading instead of frozen', (
+  testWidgets(
+    'tab switch immediately stops painting and hit-testing old page',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        await _buildTestApp(
+          const JmRootShell(initialIndex: 3, enableStartupChecks: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(_tabVisible(tester, 3), isTrue);
+      expect(_tabVisible(tester, 1), isFalse);
+
+      await tester.tap(find.byKey(const ValueKey('jm-nav-item-1')));
+      await tester.pump();
+      expect(_tabVisible(tester, 3), isFalse);
+      expect(_tabVisible(tester, 1), isTrue);
+      expect(find.text('我的内容'), findsNothing);
+
+      await tester.pumpAndSettle();
+      expect(_tabVisible(tester, 3), isFalse);
+      expect(_tabVisible(tester, 1), isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('rapid tab switches expose only the final page', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmRootShell(initialIndex: 3, enableStartupChecks: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final index in [1, 2, 0, 3, 1, 2]) {
+      await tester.tap(find.byKey(ValueKey('jm-nav-item-$index')));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pump();
+
+    for (final index in [0, 1, 3]) {
+      expect(_tabVisible(tester, index), isFalse);
+    }
+    expect(_tabVisible(tester, 2), isTrue);
+
+    await tester.pumpAndSettle();
+    expect(_tabVisible(tester, 2), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('profile scroll position survives switching tabs', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -771,26 +828,31 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final profilePage = find.byKey(const ValueKey('jm-tab-page-3'));
-    expect(
-      tester.renderObject<RenderAnimatedOpacity>(profilePage).opacity.value,
-      1,
+    final profileList = find.byKey(
+      const PageStorageKey<String>('jm-profile-scroll-v2-false'),
     );
+    await tester.drag(profileList, const Offset(0, -260));
+    await tester.pumpAndSettle();
+    final before = tester
+        .state<ScrollableState>(
+          find.descendant(of: profileList, matching: find.byType(Scrollable)),
+        )
+        .position
+        .pixels;
+    expect(before, greaterThan(0));
 
     await tester.tap(find.byKey(const ValueKey('jm-nav-item-1')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 110));
-    expect(
-      tester.renderObject<RenderAnimatedOpacity>(profilePage).opacity.value,
-      lessThan(1),
-    );
-
     await tester.pumpAndSettle();
-    expect(
-      tester.renderObject<RenderAnimatedOpacity>(profilePage).opacity.value,
-      0,
-    );
-    expect(_tabOpacity(tester, 1), 1);
+    await tester.tap(find.byKey(const ValueKey('jm-nav-item-3')));
+    await tester.pumpAndSettle();
+
+    final after = tester
+        .state<ScrollableState>(
+          find.descendant(of: profileList, matching: find.byType(Scrollable)),
+        )
+        .position
+        .pixels;
+    expect(after, closeTo(before, 0.1));
     expect(tester.takeException(), isNull);
   });
 
@@ -837,15 +899,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(_tabOpacity(tester, 3), 1);
+    expect(_tabVisible(tester, 3), isTrue);
     await _sendControlShortcut(tester, LogicalKeyboardKey.digit1);
-    expect(_tabOpacity(tester, 0), 1);
+    expect(_tabVisible(tester, 0), isTrue);
     await _sendControlShortcut(tester, LogicalKeyboardKey.digit2);
-    expect(_tabOpacity(tester, 1), 1);
+    expect(_tabVisible(tester, 1), isTrue);
     await _sendControlShortcut(tester, LogicalKeyboardKey.digit3);
-    expect(_tabOpacity(tester, 2), 1);
+    expect(_tabVisible(tester, 2), isTrue);
     await _sendControlShortcut(tester, LogicalKeyboardKey.digit4);
-    expect(_tabOpacity(tester, 3), 1);
+    expect(_tabVisible(tester, 3), isTrue);
     expect(tester.takeException(), isNull);
   });
 

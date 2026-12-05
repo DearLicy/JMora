@@ -1,14 +1,14 @@
 abstract final class JmAppMetadata {
-  static const String version = '0.7.7';
-  static const String build = '15';
+  static const String version = '0.7.8';
+  static const String build = '16';
   static const String versionLabel = 'v$version ($build)';
-  static const String releaseTitle = '游戏库分页与内容浏览完善版';
+  static const String releaseTitle = '主页面切换稳定性修复版';
   static const List<String> releaseNotes = [
-    '游戏库新增滚动分页和“加载更多”回退入口，短列表也能继续浏览下一页。',
-    '分类切换会重置页码并回到顶部，游戏条目按 ID 去重。',
-    '分页失败后暂停自动请求，显示可点击重试，避免底部循环加载。',
-    '新增游戏分页、分类重置、重复项、失败重试和到底状态测试。',
-    '版本提升到 0.7.7+15，五端产物继续由 GitHub Actions 构建。',
+    '主标签切换时旧页面立即停止绘制和点击响应，不再覆盖新页面。',
+    '新页面改为 190ms 轻量位移入场，页面状态和滚动位置继续保留。',
+    '修复低帧率设备和 Web 平台视图下“看到我的页、点击却响应新页”的错位。',
+    '新增快速连续切换、旧页不可见和滚动位置保留回归测试。',
+    '版本提升到 0.7.8+16，五端产物继续由 GitHub Actions 构建。',
   ];
   static const String githubOwner = 'DearLicy';
   static const String githubRepo = 'JMora';
