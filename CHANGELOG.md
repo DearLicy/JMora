@@ -2,6 +2,29 @@
 
 All notable changes to JMora are documented here.
 
+## [0.8.7] - 2026-12-05
+
+### Added
+
+- 评论与楼中楼模型解析 `UID`，只在当前登录用户的本人内容上显示删除入口。
+- 主评论和回复均支持删除，删除前使用高强调确认弹窗，避免误触。
+- 接入官方 `/comment_delete`，提交 `comment_id` 与漫画 `aid` 或小说 `nid` 上下文。
+- 删除成功后刷新评论第一页；服务端拒绝、登录失效或网络失败时保留原评论并显示错误。
+
+### Fixed
+
+- 删除自己的主评论和回复分别使用对应 `CID`，不会误删父评论或相邻回复。
+- 删除请求失败不清空评论列表、不伪造本地删除成功状态。
+- 回复展开状态和删除确认状态互不干扰，删除后仍保持评论分页逻辑。
+
+### Verified
+
+- 新增 `UID` 解析、本人评论可见性、主评论删除、楼中楼回复删除、`comment_delete` 字段和刷新测试。
+- 删除接口字段断言覆盖 `comment_id`、`aid`、`bid`、`nid`。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，80 个文件无改动。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 97 项全部通过。
+
 ## [0.8.6] - 2026-12-05
 
 ### Added

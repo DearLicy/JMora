@@ -174,6 +174,7 @@ class JmForumReply {
     required this.date,
     required this.level,
     required this.levelName,
+    this.uid = '',
   });
 
   final String id;
@@ -183,6 +184,7 @@ class JmForumReply {
   final String date;
   final int level;
   final String levelName;
+  final String uid;
 
   String get plainContent => jmPlainHtml(contentHtml);
 
@@ -199,6 +201,7 @@ class JmForumReply {
       date: jmText(json['addtime'] ?? json['date']),
       level: jmInt(exp['level']),
       levelName: jmText(exp['level_name']),
+      uid: jmText(json['UID'] ?? json['uid']),
     );
   }
 }
@@ -214,6 +217,7 @@ class JmForumPost {
     required this.levelName,
     required this.spoiler,
     this.replies = const [],
+    this.uid = '',
   });
 
   final String id;
@@ -225,6 +229,7 @@ class JmForumPost {
   final String levelName;
   final bool spoiler;
   final List<JmForumReply> replies;
+  final String uid;
 
   String get plainContent => jmPlainHtml(contentHtml);
 
@@ -242,6 +247,7 @@ class JmForumPost {
       likes: jmInt(json['likes']),
       levelName: jmText(exp['level_name']),
       spoiler: jmBool(json['spoiler']) || jmText(json['spoiler']) == '1',
+      uid: jmText(json['UID'] ?? json['uid']),
       replies: jmList(json['replys'] ?? json['replies'])
           .map(
             (item) => JmForumReply.fromJson(jmMap(item), imageHost: imageHost),

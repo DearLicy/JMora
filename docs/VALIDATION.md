@@ -479,3 +479,19 @@ flutter test --no-pub                                     -> 94 tests passed
 - 漫画和小说评论共用回复面板；游客发送前仍走官方登录流程，验证码/风控由服务端返回。
 
 正式五端产物由 `main` CI 和 `v0.8.6` Release workflow 生成。
+
+## 0.8.7 本人评论删除
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，80 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 97 tests passed
+```
+
+- APK 静态代码确认本人主评论和回复仅在 `UID === memberInfo.uid` 时显示删除入口；删除请求使用目标 `CID` 作为 `comment_id`，并携带 `aid`、`bid`、`nid` 上下文。
+- 主评论与楼中楼回复分别使用各自的 `CID` 删除，不会误删父评论或相邻回复。
+- Widget 回归覆盖本人主评论删除、本人回复删除、确认弹窗、请求字段和删除后刷新。
+- 服务端拒绝或网络失败时展示错误并保留原评论；游客没有删除入口。
+- 未在本机生成 APK/IPA，五端产物交给 GitHub Actions。
+
+正式五端产物由 `main` CI 和 `v0.8.7` Release workflow 生成。

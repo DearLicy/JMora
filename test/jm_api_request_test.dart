@@ -137,4 +137,42 @@ void main() {
     expect(result.success, isTrue);
     expect(result.message, '已移动');
   });
+
+  test('comment deletion preserves comment and content context', () async {
+    final requests = <RequestOptions>[];
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          requests.add(options);
+          handler.resolve(
+            Response<Map<String, dynamic>>(
+              requestOptions: options,
+              statusCode: 200,
+              data: {
+                'code': 200,
+                'data': {'status': 'ok', 'msg': '评论已删除'},
+              },
+            ),
+          );
+        },
+      ),
+    );
+    final api = JmApi(dio: dio, publicDio: dio);
+    api.setRouteHost('api.example.test');
+
+    final result = await api.deleteComment(
+      commentId: 'comment-42',
+      albumId: 'comic-7',
+      novelId: 'novel-9',
+    );
+    final form = requests.last.data! as FormData;
+    final fields = Map<String, String>.fromEntries(form.fields);
+    expect(requests.last.uri.path, endsWith('/comment_delete'));
+    expect(fields['comment_id'], 'comment-42');
+    expect(fields['aid'], 'comic-7');
+    expect(fields['nid'], 'novel-9');
+    expect(result.success, isTrue);
+    expect(result.message, '评论已删除');
+  });
 }

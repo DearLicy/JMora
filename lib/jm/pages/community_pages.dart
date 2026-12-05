@@ -137,7 +137,10 @@ class _JmForumPageState extends State<JmForumPage> {
                           child: Center(child: CircularProgressIndicator()),
                         );
                       }
-                      return _ForumCard(post: _items[index]);
+                      return _ForumCard(
+                        key: ValueKey('jm-forum-card-${_items[index].id}'),
+                        post: _items[index],
+                      );
                     },
                   ),
                 ),
@@ -148,10 +151,18 @@ class _JmForumPageState extends State<JmForumPage> {
 }
 
 class _ForumCard extends StatefulWidget {
-  const _ForumCard({required this.post, this.onReply});
+  const _ForumCard({
+    super.key,
+    required this.post,
+    this.onReply,
+    this.onDelete,
+    this.onDeleteReply,
+  });
 
   final JmForumPost post;
   final ValueChanged<JmForumPost>? onReply;
+  final VoidCallback? onDelete;
+  final ValueChanged<JmForumReply>? onDeleteReply;
 
   @override
   State<_ForumCard> createState() => _ForumCardState();
@@ -269,6 +280,18 @@ class _ForumCardState extends State<_ForumCard> {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
+                if (widget.onDelete != null && _isOwned(context, post))
+                  IconButton(
+                    key: ValueKey('jm-comment-delete-${post.id}'),
+                    tooltip: '删除评论',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: widget.onDelete,
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      size: 17,
+                      color: JmColors.accentSoft,
+                    ),
+                  ),
                 if (widget.onReply != null)
                   TextButton.icon(
                     key: ValueKey('jm-comment-reply-${post.id}'),
@@ -317,19 +340,31 @@ class _ForumCardState extends State<_ForumCard> {
                 ),
               ),
               if (_showReplies)
-                for (final reply in post.replies) _ForumReplyTile(reply: reply),
+                for (final reply in post.replies)
+                  _ForumReplyTile(
+                    reply: reply,
+                    onDelete: widget.onDeleteReply == null
+                        ? null
+                        : () => widget.onDeleteReply!(reply),
+                  ),
             ],
           ],
         ),
       ),
     );
   }
+
+  bool _isOwned(BuildContext context, JmForumPost post) {
+    final user = context.read<JmAppController>().user;
+    return post.uid.isNotEmpty && user?.uid == post.uid;
+  }
 }
 
 class _ForumReplyTile extends StatelessWidget {
-  const _ForumReplyTile({required this.reply});
+  const _ForumReplyTile({required this.reply, this.onDelete});
 
   final JmForumReply reply;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -375,6 +410,18 @@ class _ForumReplyTile extends StatelessWidget {
                 ),
               ),
               Text(reply.date, style: TextStyle(color: muted, fontSize: 9)),
+              if (onDelete != null && _isOwned(context))
+                IconButton(
+                  key: ValueKey('jm-comment-delete-${reply.id}'),
+                  tooltip: '删除回复',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onDelete,
+                  icon: const Icon(
+                    Icons.delete_outline_rounded,
+                    size: 16,
+                    color: JmColors.accentSoft,
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 6),
@@ -389,6 +436,11 @@ class _ForumReplyTile extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  bool _isOwned(BuildContext context) {
+    final user = context.read<JmAppController>().user;
+    return reply.uid.isNotEmpty && user?.uid == reply.uid;
   }
 }
 
@@ -553,6 +605,48 @@ class _JmCommentsSheetState extends State<_JmCommentsSheet> {
     _inputFocus.requestFocus();
   }
 
+  Future<void> _deleteComment(String commentId) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('删除评论？'),
+        content: const Text('删除后无法恢复。评论内容以官方服务器处理结果为准。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            key: const ValueKey('jm-comment-delete-confirm'),
+            style: FilledButton.styleFrom(
+              backgroundColor: JmColors.accent,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final result = await context.read<JmAppController>().api.deleteComment(
+        commentId: commentId,
+        albumId: widget.albumId,
+        novelId: widget.novelId,
+      );
+      if (!mounted) return;
+      if (!result.success) {
+        showJmMessage(context, result.message, error: true);
+        return;
+      }
+      showJmMessage(context, result.message.isEmpty ? '评论已删除' : result.message);
+      await _load(reset: true);
+    } catch (error) {
+      if (mounted) showJmMessage(context, error.toString(), error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -603,9 +697,14 @@ class _JmCommentsSheetState extends State<_JmCommentsSheet> {
                   separatorBuilder: (_, _) => const SizedBox(height: 9),
                   itemBuilder: (context, index) {
                     if (index < _items.length) {
+                      final post = _items[index];
                       return _ForumCard(
-                        post: _items[index],
+                        key: ValueKey('jm-comment-card-${post.id}'),
+                        post: post,
                         onReply: _beginReply,
+                        onDelete: () => unawaited(_deleteComment(post.id)),
+                        onDeleteReply: (reply) =>
+                            unawaited(_deleteComment(reply.id)),
                       );
                     }
                     return _CommentListFooter(

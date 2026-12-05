@@ -1,14 +1,14 @@
 abstract final class JmAppMetadata {
-  static const String version = '0.8.6';
-  static const String build = '24';
+  static const String version = '0.8.7';
+  static const String build = '25';
   static const String versionLabel = 'v$version ($build)';
-  static const String releaseTitle = '评论回复与楼中楼阅读版';
+  static const String releaseTitle = '本人评论删除与安全确认版';
   static const List<String> releaseNotes = [
-    '评论模型支持官方楼中楼 `replys` 列表，展示回复作者、时间、等级和内容。',
-    '评论卡片支持展开/收起回复，并可直接选择某条主评论进行定向回复。',
-    '回复发送复用官方 `comment` 接口的 `comment_id` 字段，成功后清空回复目标并刷新列表。',
-    '新增嵌套回复模型、回复目标发送和回复展开 UI 回归测试。',
-    '版本提升到 0.8.6+24，五端产物继续由 GitHub Actions 构建。',
+    '评论模型解析 `UID`，仅对当前登录用户自己的主评论和回复显示删除入口。',
+    '删除评论前显示不可撤销确认，提交官方 `comment_delete` 的评论 ID 与漫画/小说上下文。',
+    '删除成功后刷新评论列表；服务端拒绝、登录失效或网络失败时保留原评论并显示错误。',
+    '新增主评论删除、楼中楼回复删除、请求字段和刷新回归测试。',
+    '版本提升到 0.8.7+25，五端产物继续由 GitHub Actions 构建。',
   ];
   static const String githubOwner = 'DearLicy';
   static const String githubRepo = 'JMora';

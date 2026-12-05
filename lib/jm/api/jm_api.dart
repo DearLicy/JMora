@@ -1198,5 +1198,25 @@ class JmApi {
     return jmText(data['msg'] ?? data['message'] ?? data['value'], '评论已发送');
   }
 
+  Future<JmFavoriteResult> deleteComment({
+    required String commentId,
+    String albumId = '',
+    String novelId = '',
+    String bookId = '',
+  }) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/comment_delete',
+      form: {
+        'comment_id': commentId,
+        'aid': albumId,
+        'bid': bookId,
+        'nid': novelId,
+      },
+      post: true,
+      allowRouteFallback: false,
+    );
+    return JmFavoriteResult.fromJson(data);
+  }
+
   String coverFor(String id) => jmCoverUrl(_imageHost, id);
 }

@@ -310,6 +310,7 @@ class _PagedNovelApi extends _FakeJmApi {
   final List<String> requestedForumNovelIds = [];
   final List<String> postedComments = [];
   final List<String> postedReplyTargets = [];
+  final List<String> deletedCommentIds = [];
   final List<
     ({int page, String filter, String query, String order, String time})
   >
@@ -466,6 +467,9 @@ class _PagedNovelApi extends _FakeJmApi {
     if (page == 2 && failCommentPageTwo) {
       throw const JmApiException('评论第二页读取失败');
     }
+    if (page == 1 && deletedCommentIds.contains('comment-1')) {
+      return const JmForumPage(items: [], total: 1, page: 1);
+    }
     final items = switch (page) {
       1 => [
         JmForumPost(
@@ -477,6 +481,7 @@ class _PagedNovelApi extends _FakeJmApi {
           likes: 1,
           levelName: 'Lv.1',
           spoiler: false,
+          uid: 'novel-user',
           replies: const [
             JmForumReply(
               id: 'reply-1',
@@ -486,6 +491,7 @@ class _PagedNovelApi extends _FakeJmApi {
               date: '刚刚',
               level: 2,
               levelName: 'Lv.2',
+              uid: 'novel-user',
             ),
           ],
         ),
@@ -517,6 +523,21 @@ class _PagedNovelApi extends _FakeJmApi {
     postedComments.add(content);
     postedReplyTargets.add(replyTo);
     return '评论已发送';
+  }
+
+  @override
+  Future<JmFavoriteResult> deleteComment({
+    required String commentId,
+    String albumId = '',
+    String novelId = '',
+    String bookId = '',
+  }) async {
+    deletedCommentIds.add(commentId);
+    return const JmFavoriteResult(
+      status: 'ok',
+      type: JmFavoriteType.remove,
+      message: '评论已删除',
+    );
   }
 
   @override
@@ -1201,6 +1222,73 @@ void main() {
     expect(api.postedComments, ['回复测试内容']);
     expect(api.postedReplyTargets, ['comment-1']);
     expect(find.byKey(const ValueKey('jm-comment-reply-target')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('owned reply deletion uses the reply CID', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedNovelApi();
+    await tester.pumpWidget(
+      await _app(
+        JmNovelDetailPage(novel: _novelSummary('novel-comments', '评论小说')),
+        apiOverride: api,
+        initialValues: _novelLoggedInPreferences,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('jm-novel-comments')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('jm-comment-replies-comment-1')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('jm-comment-delete-reply-1')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('jm-comment-delete-reply-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jm-comment-delete-confirm')));
+    await tester.pumpAndSettle();
+    expect(api.deletedCommentIds, ['reply-1']);
+    expect(api.requestedForumPages, [1, 1]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('owned comment deletion asks for confirmation and refreshes', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedNovelApi();
+    await tester.pumpWidget(
+      await _app(
+        JmNovelDetailPage(novel: _novelSummary('novel-comments', '评论小说')),
+        apiOverride: api,
+        initialValues: _novelLoggedInPreferences,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('jm-novel-comments')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('jm-comment-delete-comment-1')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('jm-comment-delete-comment-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('删除评论？'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('jm-comment-delete-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(api.deletedCommentIds, ['comment-1']);
+    expect(find.text('第一条小说评论'), findsNothing);
+    expect(api.requestedForumPages, [1, 1]);
     expect(tester.takeException(), isNull);
   });
 

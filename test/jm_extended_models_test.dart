@@ -70,6 +70,7 @@ void main() {
       'replys': [
         {
           'CID': '11411406',
+          'UID': 'user-2',
           'nickname': '回复者',
           'photo': 'users/reply.gif',
           'content': '<p>回复内容</p>',
@@ -85,6 +86,7 @@ void main() {
     expect(post.replies.single.plainContent, '回复内容');
     expect(post.replies.single.avatar, 'https://img.example/users/reply.gif');
     expect(post.replies.single.levelName, 'Lv.3');
+    expect(post.replies.single.uid, 'user-2');
   });
 
   test('game catalog parses categories and hot games', () {
