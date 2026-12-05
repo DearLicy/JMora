@@ -223,3 +223,29 @@ flutter test --no-pub                                     -> 全部通过
 - 页面层旧 `InkWell` 已替换为统一按压组件；阅读器翻页和视频点击层保留必要原生手势。
 - 缓存用户和本地阅读历史在控制器创建阶段恢复，登录态页面不再等待网络启动完成。
 - 临时截图检查后已删除，工作区保持干净。
+
+## 0.7.2 桌面命令面板与弱网稳定性
+
+本版本继续遵守“服务器只做检查，正式打包全部交给 GitHub Actions”的约束，没有在本机生成 APK、IPA、Web zip 或桌面安装包。
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，73 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 37 tests passed
+```
+
+桌面交互验证：
+
+- 1440×900 真实 `MediaQuery` 桌面视口下，224px 侧栏显示“搜索与命令”入口和 `Ctrl K` 提示。
+- `Ctrl + K` 打开命令面板；输入“设置”后列表只保留设置命令，Enter 可进入设置页。
+- `Ctrl + 1–4` 依次切换首页、分类、影片、我的；四项页面使用稳定测试标识验证选中状态。
+- `?` 打开桌面快捷键帮助；命令面板和帮助浮层均支持 Esc 关闭。
+- 命令面板使用可搜索页面/服务列表，覆盖搜索、通知、设置、公告中心、线路图源和快捷键帮助。
+
+弱网与布局修复：
+
+- 在桌面影片页复现线路失败场景时，原始长错误文本曾造成 688px 纵向溢出。
+- `JmEmptyState` 现在在有限高度视口中使用滚动容器，在无界高度父组件中保持居中布局。
+- 新增长错误状态回归测试，在 390×320 固定视口内滚动不再触发 RenderFlex overflow。
+
+正式 Android、Web、Windows、macOS 与 unsigned iOS 结果由 `main` CI 和 `v0.7.2` Release workflow 生成；本机不保留构建孤儿文件。

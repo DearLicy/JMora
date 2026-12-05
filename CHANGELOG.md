@@ -2,6 +2,33 @@
 
 All notable changes to JMora are documented here.
 
+## [0.7.2] - 2026-12-05
+
+### Added
+
+- 桌面侧栏新增可见的“搜索与命令”入口，不再只能依赖隐藏快捷键。
+- 新增全局命令面板，可按页面或服务名称搜索，并用方向键、Enter、Esc 操作；手机使用底部弹层，桌面使用居中浮层。
+- 命令面板可直接进入首页、分类、影片、我的、搜索、站内通知、设置、公告中心、线路与图源以及快捷键帮助。
+- 新增 `Ctrl/⌘ + K` 命令面板、`Ctrl/⌘ + 1–4` 主页面切换、`Ctrl/⌘ + F` 搜索和 `?` 快捷键帮助。
+- 新增命令搜索执行、四项页面快捷键、快捷键帮助和长错误状态 Widget 回归测试。
+
+### Changed
+
+- 桌面侧栏导航加入选中语义；页面包装器增加稳定的 Tab 测试标识。
+- 空状态在有限高度视口中改为可滚动布局，无界高度容器仍保持原有居中行为。
+
+### Fixed
+
+- 修复弱网或线路全部失败时，超长错误文本在影片页等固定高度区域中产生纵向溢出 688px 的问题。
+- 修复命令面板搜索框无法稳定接收 Enter/Esc 等操作键的问题。
+
+### Verified
+
+- `dart format --output=none --set-exit-if-changed lib test` 通过。
+- `flutter analyze --no-pub` 通过。
+- `flutter test --no-pub` 全部通过。
+- 正式 Android、Web、Windows、macOS 与 unsigned iOS 产物由 GitHub Actions 构建。
+
 ## [0.7.1] - 2026-12-04
 
 ### Added

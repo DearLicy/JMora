@@ -11,12 +11,18 @@ import '../layout/jm_layout.dart';
 import '../services/jm_announcement_service.dart';
 import '../services/jm_update_service.dart';
 import '../theme/jm_theme.dart';
+import '../widgets/jm_command_palette.dart';
 import '../widgets/jm_pressable.dart';
+import 'announcements_page.dart';
 import 'announcement_sheet.dart';
 import 'category_page.dart';
 import 'home_page.dart';
 import 'movies_page.dart';
+import 'notifications_page.dart';
 import 'profile_page.dart';
+import 'routes_sheet.dart';
+import 'search_page.dart';
+import 'settings_page.dart';
 import 'update_sheet.dart';
 
 class JmRootShell extends StatefulWidget {
@@ -43,10 +49,94 @@ class JmRootShell extends StatefulWidget {
 class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
   static const _updateCheckedKey = 'jmora.update.last_checked.v1';
 
+  static const _commands = <JmCommand>[
+    JmCommand(
+      id: 'tab-home',
+      label: '首页',
+      subtitle: '推荐、继续阅读与最近上新',
+      group: '页面',
+      icon: Icons.home_rounded,
+      keywords: ['推荐', 'home'],
+    ),
+    JmCommand(
+      id: 'tab-category',
+      label: '分类',
+      subtitle: '按分类、子分类和标签浏览',
+      group: '页面',
+      icon: Icons.grid_view_rounded,
+      keywords: ['标签', 'category'],
+    ),
+    JmCommand(
+      id: 'tab-movies',
+      label: '影片',
+      subtitle: '电影、视频与写真',
+      group: '页面',
+      icon: Icons.movie_rounded,
+      keywords: ['电影', '视频', 'movie'],
+    ),
+    JmCommand(
+      id: 'tab-profile',
+      label: '我的',
+      subtitle: '账号、收藏、历史和常用服务',
+      group: '页面',
+      icon: Icons.person_rounded,
+      keywords: ['个人中心', '收藏', 'profile'],
+    ),
+    JmCommand(
+      id: 'search',
+      label: '搜索漫画',
+      subtitle: '漫画名、作者、JM 号或热门标签',
+      group: '服务',
+      icon: Icons.search_rounded,
+      keywords: ['查找', 'search'],
+    ),
+    JmCommand(
+      id: 'notifications',
+      label: '站内通知',
+      subtitle: '查看回复、系统消息和未读通知',
+      group: '服务',
+      icon: Icons.notifications_rounded,
+      keywords: ['消息', '未读'],
+    ),
+    JmCommand(
+      id: 'settings',
+      label: '设置',
+      subtitle: '外观、阅读器、通知、缓存与账号',
+      group: '服务',
+      icon: Icons.tune_rounded,
+      keywords: ['偏好', '主题', 'settings'],
+    ),
+    JmCommand(
+      id: 'announcements',
+      label: '公告中心',
+      subtitle: '远程公告、活动与维护通知',
+      group: '服务',
+      icon: Icons.campaign_rounded,
+      keywords: ['远程公告', '活动'],
+    ),
+    JmCommand(
+      id: 'routes',
+      label: '线路与图源',
+      subtitle: '测速、自动选择线路与应用图源',
+      group: '服务',
+      icon: Icons.alt_route_rounded,
+      keywords: ['测速', '图源', 'route'],
+    ),
+    JmCommand(
+      id: 'shortcuts',
+      label: '键盘快捷键',
+      subtitle: '查看桌面导航、搜索和命令面板快捷键',
+      group: '帮助',
+      icon: Icons.keyboard_rounded,
+      keywords: ['帮助', 'shortcut'],
+    ),
+  ];
+
   late int _index;
   late final Set<int> _visited;
   bool _startupChecksRunning = false;
   bool _announcementSheetOpen = false;
+  bool _commandPaletteOpen = false;
   String? _pendingAnnouncementId;
 
   static const _pages = <Widget>[
@@ -198,6 +288,7 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
               child: ExcludeSemantics(
                 excluding: !selected,
                 child: AnimatedOpacity(
+                  key: ValueKey('jm-tab-page-$index'),
                   opacity: selected ? 1 : 0,
                   duration: const Duration(milliseconds: 220),
                   curve: Curves.easeOutCubic,
@@ -216,34 +307,140 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
         }),
       ),
     );
-    return PopScope(
-      canPop: _index == 0,
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop && _index != 0) _selectTab(0);
-      },
-      child: Scaffold(
-        body: desktop
-            ? Row(
-                children: [
-                  _DesktopRail(
-                    index: _index,
-                    items: JmRootShell.navigationItems,
-                    extended: extendedRail,
-                    onSelected: _selectTab,
-                  ),
-                  Expanded(child: JmContentFrame(child: pages)),
-                ],
-              )
-            : pages,
-        bottomNavigationBar: desktop
-            ? null
-            : JmAppBottomBar(
-                index: _index,
-                items: JmRootShell.navigationItems,
-                onSelected: _selectTab,
-              ),
+    return Focus(
+      key: const ValueKey('jm-root-keyboard'),
+      autofocus: true,
+      onKeyEvent: _handleRootKey,
+      child: PopScope(
+        canPop: _index == 0,
+        onPopInvokedWithResult: (didPop, result) {
+          if (!didPop && _index != 0) _selectTab(0);
+        },
+        child: Scaffold(
+          body: desktop
+              ? Row(
+                  children: [
+                    _DesktopRail(
+                      index: _index,
+                      items: JmRootShell.navigationItems,
+                      extended: extendedRail,
+                      onSelected: _selectTab,
+                      onCommand: _openCommandPalette,
+                    ),
+                    Expanded(child: JmContentFrame(child: pages)),
+                  ],
+                )
+              : pages,
+          bottomNavigationBar: desktop
+              ? null
+              : JmAppBottomBar(
+                  index: _index,
+                  items: JmRootShell.navigationItems,
+                  onSelected: _selectTab,
+                ),
+        ),
       ),
     );
+  }
+
+  KeyEventResult _handleRootKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final keyboard = HardwareKeyboard.instance;
+    final commandPressed = keyboard.isControlPressed || keyboard.isMetaPressed;
+
+    if (commandPressed) {
+      if (event.logicalKey == LogicalKeyboardKey.keyK) {
+        unawaited(_openCommandPalette());
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.keyF) {
+        unawaited(_openSearch());
+        return KeyEventResult.handled;
+      }
+      const tabKeys = <LogicalKeyboardKey>[
+        LogicalKeyboardKey.digit1,
+        LogicalKeyboardKey.digit2,
+        LogicalKeyboardKey.digit3,
+        LogicalKeyboardKey.digit4,
+      ];
+      final tabIndex = tabKeys.indexOf(event.logicalKey);
+      if (tabIndex >= 0) {
+        _selectTab(tabIndex);
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+
+    final isQuestion =
+        event.logicalKey == LogicalKeyboardKey.question ||
+        event.character == '?' ||
+        (event.logicalKey == LogicalKeyboardKey.slash &&
+            keyboard.isShiftPressed);
+    if (isQuestion && !keyboard.isAltPressed && !_hasEditableFocus()) {
+      unawaited(showJmShortcutHelp(context));
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  bool _hasEditableFocus() {
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    if (focusContext == null) return false;
+    return focusContext.widget is EditableText ||
+        focusContext.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  Future<void> _openCommandPalette() async {
+    if (!mounted || _commandPaletteOpen) return;
+    _commandPaletteOpen = true;
+    final commandId = await showJmCommandPalette(context, commands: _commands);
+    _commandPaletteOpen = false;
+    if (!mounted || commandId == null) return;
+    await _executeCommand(commandId);
+  }
+
+  Future<void> _executeCommand(String commandId) async {
+    switch (commandId) {
+      case 'tab-home':
+        _selectTab(0);
+        return;
+      case 'tab-category':
+        _selectTab(1);
+        return;
+      case 'tab-movies':
+        _selectTab(2);
+        return;
+      case 'tab-profile':
+        _selectTab(3);
+        return;
+      case 'search':
+        await _openSearch();
+        return;
+      case 'notifications':
+        await _pushPage(const JmNotificationsPage());
+        return;
+      case 'settings':
+        await _pushPage(const JmSettingsPage());
+        return;
+      case 'announcements':
+        await _pushPage(const JmAnnouncementsPage());
+        return;
+      case 'routes':
+        if (mounted) await showJmRoutesSheet(context);
+        return;
+      case 'shortcuts':
+        if (mounted) await showJmShortcutHelp(context);
+        return;
+    }
+  }
+
+  Future<void> _openSearch() => _pushPage(const JmSearchPage(standalone: true));
+
+  Future<void> _pushPage(Widget page) {
+    if (!mounted) return Future<void>.value();
+    return Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute<void>(builder: (_) => page));
   }
 
   void _selectTab(int value) {
@@ -369,12 +566,14 @@ class _DesktopRail extends StatelessWidget {
     required this.items,
     required this.extended,
     required this.onSelected,
+    required this.onCommand,
   });
 
   final int index;
   final List<(IconData, IconData, String)> items;
   final bool extended;
   final ValueChanged<int> onSelected;
+  final VoidCallback onCommand;
 
   @override
   Widget build(BuildContext context) {
@@ -428,60 +627,134 @@ class _DesktopRail extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 36),
+            const SizedBox(height: 24),
+            Tooltip(
+              message: '搜索与命令 (Ctrl/⌘ + K)',
+              child: JmPressable(
+                key: const ValueKey('jm-desktop-command'),
+                onTap: onCommand,
+                borderRadius: BorderRadius.circular(16),
+                semanticLabel: '搜索与命令',
+                child: Container(
+                  height: 44,
+                  padding: EdgeInsets.symmetric(horizontal: extended ? 12 : 0),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(
+                      color: theme.colorScheme.outlineVariant.withValues(
+                        alpha: 0.76,
+                      ),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: extended
+                        ? MainAxisAlignment.start
+                        : MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.search_rounded, size: 19, color: muted),
+                      if (extended) ...[
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            '搜索与命令',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          child: Text(
+                            theme.platform == TargetPlatform.macOS ||
+                                    theme.platform == TargetPlatform.iOS
+                                ? '⌘K'
+                                : 'Ctrl K',
+                            style: TextStyle(
+                              color: muted,
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
             for (var itemIndex = 0; itemIndex < items.length; itemIndex++)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: (() {
-                  final button = JmPressable(
-                    onTap: () => onSelected(itemIndex),
-                    borderRadius: BorderRadius.circular(16),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 190),
-                      height: 50,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: extended ? 14 : 0,
-                      ),
-                      decoration: BoxDecoration(
-                        color: itemIndex == index
-                            ? theme.colorScheme.surface
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(17),
-                        border: itemIndex == index
-                            ? Border.all(
-                                color: theme.colorScheme.outlineVariant
-                                    .withValues(alpha: 0.7),
-                              )
-                            : null,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: extended
-                            ? MainAxisAlignment.start
-                            : MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            itemIndex == index
-                                ? items[itemIndex].$2
-                                : items[itemIndex].$1,
-                            size: 23,
-                            color: itemIndex == index ? JmColors.accent : muted,
-                          ),
-                          if (extended) ...[
-                            const SizedBox(width: 13),
-                            Text(
-                              items[itemIndex].$3,
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: itemIndex == index
-                                    ? FontWeight.w800
-                                    : FontWeight.w600,
-                                color: itemIndex == index
-                                    ? theme.colorScheme.onSurface
-                                    : muted,
-                              ),
+                  final button = Semantics(
+                    selected: itemIndex == index,
+                    button: true,
+                    label: items[itemIndex].$3,
+                    child: JmPressable(
+                      key: ValueKey('jm-desktop-nav-$itemIndex'),
+                      onTap: () => onSelected(itemIndex),
+                      borderRadius: BorderRadius.circular(16),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 190),
+                        height: 50,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: extended ? 14 : 0,
+                        ),
+                        decoration: BoxDecoration(
+                          color: itemIndex == index
+                              ? theme.colorScheme.surface
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(17),
+                          border: itemIndex == index
+                              ? Border.all(
+                                  color: theme.colorScheme.outlineVariant
+                                      .withValues(alpha: 0.7),
+                                )
+                              : null,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: extended
+                              ? MainAxisAlignment.start
+                              : MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              itemIndex == index
+                                  ? items[itemIndex].$2
+                                  : items[itemIndex].$1,
+                              size: 23,
+                              color: itemIndex == index
+                                  ? JmColors.accent
+                                  : muted,
                             ),
+                            if (extended) ...[
+                              const SizedBox(width: 13),
+                              Text(
+                                items[itemIndex].$3,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: itemIndex == index
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
+                                  color: itemIndex == index
+                                      ? theme.colorScheme.onSurface
+                                      : muted,
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   );

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,6 +17,7 @@ import 'package:jmora/jm/pages/settings_page.dart';
 import 'package:jmora/jm/services/jm_announcement_service.dart';
 import 'package:jmora/jm/theme/jm_theme.dart';
 import 'package:jmora/jm/widgets/jm_feature_strip.dart';
+import 'package:jmora/jm/widgets/jm_widgets.dart';
 
 Future<Widget> _buildTestApp(
   Widget page, {
@@ -77,6 +79,33 @@ class _LoggedProfileApi extends JmApi {
   @override
   Future<JmPagedComics> getWatchList({int page = 1}) async =>
       const JmPagedComics(items: [], total: 0, page: 1);
+}
+
+Future<void> _sendControlShortcut(
+  WidgetTester tester,
+  LogicalKeyboardKey key,
+) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyEvent(key);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await tester.pump();
+}
+
+void _useDesktopTestView(WidgetTester tester) {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(1440, 900);
+  addTearDown(() {
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
+}
+
+double _tabOpacity(WidgetTester tester, int index) {
+  return tester
+      .widget<AnimatedOpacity>(
+        find.byKey(ValueKey<String>('jm-tab-page-$index')),
+      )
+      .opacity;
 }
 
 void main() {
@@ -175,6 +204,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('empty state keeps long network errors scrollable', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 320));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildJmTheme(Brightness.light),
+        home: Scaffold(
+          body: JmEmptyState(
+            title: '网络没有接住这次请求',
+            message: List.filled(40, '线路暂时不可用，请稍后重试。').join('\n'),
+            action: FilledButton(onPressed: () {}, child: const Text('重新加载')),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -180),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('profile page is usable at phone width', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -250,6 +305,80 @@ void main() {
     expect(find.text('我的内容'), findsOneWidget);
     expect(find.text('我的'), findsWidgets);
     expect(tester.getSize(find.byType(JmAppBottomBar)).height, lessThan(120));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'desktop command palette filters and runs a command by keyboard',
+    (tester) async {
+      _useDesktopTestView(tester);
+      await tester.pumpWidget(
+        await _buildTestApp(
+          const JmRootShell(initialIndex: 3, enableStartupChecks: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('jm-desktop-command')), findsOneWidget);
+      await _sendControlShortcut(tester, LogicalKeyboardKey.keyK);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('jm-command-palette')), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('jm-command-search')),
+        '设置',
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('jm-command-settings')), findsOneWidget);
+      expect(find.byKey(const ValueKey('jm-command-tab-home')), findsNothing);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      expect(find.text('外观与语言'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('control number shortcuts switch all four primary tabs', (
+    tester,
+  ) async {
+    _useDesktopTestView(tester);
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmRootShell(initialIndex: 3, enableStartupChecks: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(_tabOpacity(tester, 3), 1);
+    await _sendControlShortcut(tester, LogicalKeyboardKey.digit1);
+    expect(_tabOpacity(tester, 0), 1);
+    await _sendControlShortcut(tester, LogicalKeyboardKey.digit2);
+    expect(_tabOpacity(tester, 1), 1);
+    await _sendControlShortcut(tester, LogicalKeyboardKey.digit3);
+    expect(_tabOpacity(tester, 2), 1);
+    await _sendControlShortcut(tester, LogicalKeyboardKey.digit4);
+    expect(_tabOpacity(tester, 3), 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('question mark opens the desktop shortcut guide', (tester) async {
+    _useDesktopTestView(tester);
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmRootShell(initialIndex: 3, enableStartupChecks: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.slash);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+
+    expect(find.text('桌面快捷键'), findsOneWidget);
+    expect(find.text('打开命令面板'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
