@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:jmora/jm/api/jm_api.dart';
 import 'package:jmora/jm/auth/jm_app_controller.dart';
 import 'package:jmora/jm/auth/jm_preferences_controller.dart';
+import 'package:jmora/jm/models/jm_extended_models.dart';
 import 'package:jmora/jm/models/jm_models.dart';
 import 'package:jmora/jm/pages/home_page.dart';
 import 'package:jmora/jm/pages/profile_page.dart';
@@ -50,6 +51,8 @@ Future<Widget> _buildTestApp(
 }
 
 class _LoggedProfileApi extends JmApi {
+  final List<String> requestedFavoriteFolders = [];
+
   @override
   Future<JmDailyData> getDaily(String uid) async {
     final today = DateTime.now().day;
@@ -76,11 +79,38 @@ class _LoggedProfileApi extends JmApi {
   Future<JmPagedComics> getFavorites({
     int page = 1,
     String folderId = '0',
-  }) async => const JmPagedComics(items: [], total: 0, page: 1);
+  }) async {
+    requestedFavoriteFolders.add(folderId);
+    return const JmPagedComics(items: [], total: 0, page: 1);
+  }
+
+  @override
+  Future<List<JmFavoriteFolder>> getFavoriteFolders() async => const [
+    JmFavoriteFolder(id: 'folder-1', name: '剧情收藏', count: 12),
+    JmFavoriteFolder(id: 'folder-2', name: '画风收藏', count: 8),
+  ];
 
   @override
   Future<JmPagedComics> getWatchList({int page = 1}) async =>
       const JmPagedComics(items: [], total: 0, page: 1);
+}
+
+class _FolderErrorProfileApi extends _LoggedProfileApi {
+  @override
+  Future<List<JmFavoriteFolder>> getFavoriteFolders() async {
+    throw const JmApiException('收藏夹暂时不可用');
+  }
+}
+
+class _FolderSwitchErrorProfileApi extends _LoggedProfileApi {
+  @override
+  Future<JmPagedComics> getFavorites({
+    int page = 1,
+    String folderId = '0',
+  }) async {
+    if (folderId != '0') throw const JmApiException('收藏夹读取失败');
+    return const JmPagedComics(items: [], total: 0, page: 1);
+  }
 }
 
 Future<void> _sendControlShortcut(
@@ -343,10 +373,11 @@ void main() {
       session: 'session-test',
       token: 'token-test',
     );
+    final api = _LoggedProfileApi();
     await tester.pumpWidget(
       await _buildTestApp(
         const JmProfilePage(),
-        apiOverride: _LoggedProfileApi(),
+        apiOverride: api,
         initialValues: {
           'jm_user': jsonEncode(user.toJson()),
           'jm_token': 'token-test',
@@ -361,6 +392,97 @@ void main() {
     expect(find.text('登录 JM 账号'), findsNothing);
     expect(find.byKey(const ValueKey('jm-profile-messages')), findsOneWidget);
     expect(find.text('我的内容'), findsOneWidget);
+    expect(find.text('全部收藏'), findsOneWidget);
+    expect(find.text('剧情收藏'), findsOneWidget);
+    expect(api.requestedFavoriteFolders, ['0']);
+
+    await tester.tap(find.byKey(const ValueKey('jm-favorite-folder-folder-2')));
+    await tester.pumpAndSettle();
+    expect(api.requestedFavoriteFolders, ['0', 'folder-2']);
+    expect(find.text('还没有收藏漫画'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('favorite folder failure keeps the default library usable', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const user = JmUser(
+      uid: '9002',
+      username: '收藏测试',
+      email: '',
+      photo: '',
+      coin: 100,
+      level: 3,
+      levelName: 'Lv.3',
+      exp: 20,
+      nextLevelExp: 100,
+      expPercent: 20,
+      favorites: 0,
+      favoriteLimit: 100,
+      adFree: false,
+      badges: [],
+      session: 'session-test',
+      token: 'token-test',
+    );
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmProfilePage(),
+        apiOverride: _FolderErrorProfileApi(),
+        initialValues: {
+          'jm_user': jsonEncode(user.toJson()),
+          'jm_token': 'token-test',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('还没有收藏漫画'), findsOneWidget);
+    expect(find.byKey(const ValueKey('jm-favorite-folder-0')), findsNothing);
+    expect(find.text('内容没有加载出来'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('favorite folder switch surfaces a retryable error', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const user = JmUser(
+      uid: '9003',
+      username: '收藏切换',
+      email: '',
+      photo: '',
+      coin: 100,
+      level: 3,
+      levelName: 'Lv.3',
+      exp: 20,
+      nextLevelExp: 100,
+      expPercent: 20,
+      favorites: 0,
+      favoriteLimit: 100,
+      adFree: false,
+      badges: [],
+      session: 'session-test',
+      token: 'token-test',
+    );
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmProfilePage(),
+        apiOverride: _FolderSwitchErrorProfileApi(),
+        initialValues: {
+          'jm_user': jsonEncode(user.toJson()),
+          'jm_token': 'token-test',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('jm-favorite-folder-folder-2')));
+    await tester.pumpAndSettle();
+    expect(find.text('内容没有加载出来'), findsOneWidget);
+    expect(find.text('重新加载'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -534,6 +656,46 @@ void main() {
     expect(find.text('我的内容'), findsOneWidget);
     expect(find.text('常用服务'), findsOneWidget);
     expect(find.text('发现更多'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('favorite folder strip fits the desktop profile layout', (
+    tester,
+  ) async {
+    _useDesktopTestView(tester);
+    const user = JmUser(
+      uid: '9004',
+      username: '桌面收藏',
+      email: '',
+      photo: '',
+      coin: 100,
+      level: 3,
+      levelName: 'Lv.3',
+      exp: 20,
+      nextLevelExp: 100,
+      expPercent: 20,
+      favorites: 20,
+      favoriteLimit: 100,
+      adFree: false,
+      badges: [],
+      session: 'session-test',
+      token: 'token-test',
+    );
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmProfilePage(),
+        apiOverride: _LoggedProfileApi(),
+        initialValues: {
+          'jm_user': jsonEncode(user.toJson()),
+          'jm_token': 'token-test',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('我的内容'), findsOneWidget);
+    expect(find.text('剧情收藏'), findsOneWidget);
+    expect(find.text('画风收藏'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

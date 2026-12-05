@@ -291,3 +291,19 @@ flutter test --no-pub                                     -> 43 tests passed
 - 回归测试读取旧页面的 `RenderAnimatedOpacity`：切换开始后中途透明度小于 `1`，动画结束后为 `0`，新页面目标透明度为 `1`。
 
 正式五端产物由 `main` CI 和 `v0.7.4` Release workflow 生成。
+
+## 0.7.5 收藏夹筛选与个人中心完善
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，74 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 46 tests passed
+```
+
+- 登录后读取 `/favorite` 返回的 `folder_list`，在“我的 → 收藏”显示“全部收藏”和自定义收藏夹。
+- 切换收藏夹时清除旧收藏缓存并重新请求对应 `folder_id`，空列表使用独立空状态。
+- 文件夹列表接口失败时保留默认收藏；单文件夹请求失败时展示可重试错误，不污染其他标签页。
+- 刷新顺序调整为先读取文件夹清单、再加载当前收藏，避免已删除文件夹造成错位数据。
+- Widget 回归覆盖收藏夹切换、接口失败降级、单文件夹读取失败、390px 手机和 1440px 桌面布局。
+
+正式五端产物由 `main` CI 和 `v0.7.5` Release workflow 生成。

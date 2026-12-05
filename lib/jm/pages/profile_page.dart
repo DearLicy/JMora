@@ -7,6 +7,7 @@ import '../app_metadata.dart';
 import '../auth/jm_app_controller.dart';
 import '../auth/jm_preferences_controller.dart';
 import '../layout/jm_layout.dart';
+import '../models/jm_extended_models.dart' show JmFavoriteFolder;
 import '../models/jm_models.dart';
 import '../services/jm_image_preload.dart';
 import '../theme/jm_theme.dart';
@@ -43,6 +44,8 @@ class _JmProfilePageState extends State<JmProfilePage>
     with AutomaticKeepAliveClientMixin {
   final Map<int, List<JmComicSummary>> _cache = {};
   int _tab = 0;
+  List<JmFavoriteFolder> _favoriteFolders = const [];
+  String _favoriteFolderId = '0';
   int _unread = 0;
   JmDailyData? _daily;
   bool _loadingLibrary = true;
@@ -53,7 +56,40 @@ class _JmProfilePageState extends State<JmProfilePage>
   bool get wantKeepAlive => true;
 
   Future<void> _loadAll() async {
-    await Future.wait<void>([_loadOverview(), _loadLibrary(force: true)]);
+    await Future.wait<void>([
+      _loadOverview(),
+      () async {
+        await _loadFavoriteFolders();
+        if (mounted) await _loadLibrary(force: true);
+      }(),
+    ]);
+  }
+
+  Future<void> _loadFavoriteFolders() async {
+    if (!mounted) return;
+    final controller = context.read<JmAppController>();
+    if (!controller.isLoggedIn) {
+      if (!mounted) return;
+      setState(() {
+        _favoriteFolders = const [];
+        _favoriteFolderId = '0';
+      });
+      return;
+    }
+    try {
+      final folders = await controller.api.getFavoriteFolders();
+      if (!mounted) return;
+      setState(() {
+        _favoriteFolders = folders;
+        if (_favoriteFolderId != '0' &&
+            !folders.any((folder) => folder.id == _favoriteFolderId)) {
+          _favoriteFolderId = '0';
+          _cache.remove(0);
+        }
+      });
+    } catch (_) {
+      // 收藏夹读取失败不阻塞默认收藏列表。
+    }
   }
 
   Future<void> _loadOverview() async {
@@ -125,7 +161,7 @@ class _JmProfilePageState extends State<JmProfilePage>
     });
     try {
       final result = _tab == 0
-          ? await controller.api.getFavorites()
+          ? await controller.api.getFavorites(folderId: _favoriteFolderId)
           : await controller.api.getWatchList();
       if (!mounted) return;
       setState(() {
@@ -183,6 +219,17 @@ class _JmProfilePageState extends State<JmProfilePage>
       _libraryError = null;
     });
     await _loadLibrary();
+  }
+
+  Future<void> _selectFavoriteFolder(String folderId) async {
+    if (_favoriteFolderId == folderId) return;
+    setState(() {
+      _favoriteFolderId = folderId;
+      _cache.remove(0);
+      _loadingLibrary = true;
+      _libraryError = null;
+    });
+    await _loadLibrary(force: true);
   }
 
   Future<void> _login() async {
@@ -254,6 +301,8 @@ class _JmProfilePageState extends State<JmProfilePage>
     if (_lastLoggedIn != loggedIn) {
       _lastLoggedIn = loggedIn;
       _cache.clear();
+      _favoriteFolders = const [];
+      _favoriteFolderId = '0';
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_loadAll());
       });
@@ -279,11 +328,14 @@ class _JmProfilePageState extends State<JmProfilePage>
     final library = _LibrarySection(
       loggedIn: loggedIn,
       selectedTab: _tab,
+      favoriteFolders: _favoriteFolders,
+      selectedFolderId: _favoriteFolderId,
       items: items,
       loading: _loadingLibrary,
       error: _libraryError,
       readingHistory: controller.readingHistory,
       onSelectTab: _selectTab,
+      onSelectFolder: _selectFavoriteFolder,
       onRetry: () => _loadLibrary(force: true),
       onOpen: _openItem,
     );
@@ -720,22 +772,28 @@ class _LibrarySection extends StatelessWidget {
   const _LibrarySection({
     required this.loggedIn,
     required this.selectedTab,
+    required this.favoriteFolders,
+    required this.selectedFolderId,
     required this.items,
     required this.loading,
     required this.error,
     required this.readingHistory,
     required this.onSelectTab,
+    required this.onSelectFolder,
     required this.onRetry,
     required this.onOpen,
   });
 
   final bool loggedIn;
   final int selectedTab;
+  final List<JmFavoriteFolder> favoriteFolders;
+  final String selectedFolderId;
   final List<JmComicSummary> items;
   final bool loading;
   final String? error;
   final List<JmReadingPosition> readingHistory;
   final ValueChanged<int> onSelectTab;
+  final ValueChanged<String> onSelectFolder;
   final VoidCallback onRetry;
   final ValueChanged<JmComicSummary> onOpen;
 
@@ -755,6 +813,14 @@ class _LibrarySection extends StatelessWidget {
             JmSegment(value: 2, label: '最近阅读'),
           ],
         ),
+        if (loggedIn && selectedTab == 0 && favoriteFolders.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _FavoriteFolderStrip(
+            folders: favoriteFolders,
+            selectedFolderId: selectedFolderId,
+            onSelected: onSelectFolder,
+          ),
+        ],
         const SizedBox(height: 14),
         if (!loggedIn)
           JmPanel(
@@ -878,6 +944,97 @@ class _LibrarySection extends StatelessWidget {
             },
           ),
       ],
+    );
+  }
+}
+
+class _FavoriteFolderStrip extends StatelessWidget {
+  const _FavoriteFolderStrip({
+    required this.folders,
+    required this.selectedFolderId,
+    required this.onSelected,
+  });
+
+  final List<JmFavoriteFolder> folders;
+  final String selectedFolderId;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = <({String id, String name, int count})>[
+      (id: '0', name: '全部收藏', count: 0),
+      for (final folder in folders)
+        (id: folder.id, name: folder.name, count: folder.count),
+    ];
+    return SizedBox(
+      height: 38,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        padding: EdgeInsets.zero,
+        itemCount: entries.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final entry = entries[index];
+          final selected = entry.id == selectedFolderId;
+          return JmPressable(
+            key: ValueKey('jm-favorite-folder-${entry.id}'),
+            onTap: () => onSelected(entry.id),
+            borderRadius: BorderRadius.circular(12),
+            semanticLabel: entry.name,
+            pressedOpacity: 0.76,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+              decoration: BoxDecoration(
+                color: selected
+                    ? Theme.of(context).colorScheme.onSurface
+                    : context.jmSurfaceMuted,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    selected ? Icons.folder_rounded : Icons.folder_outlined,
+                    size: 15,
+                    color: selected
+                        ? Theme.of(context).colorScheme.surface
+                        : context.jmMuted,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    entry.name,
+                    style: TextStyle(
+                      color: selected
+                          ? Theme.of(context).colorScheme.surface
+                          : context.jmOnSurface,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (entry.count > 0) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      jmCount(entry.count),
+                      style: TextStyle(
+                        color: selected
+                            ? Theme.of(
+                                context,
+                              ).colorScheme.surface.withValues(alpha: 0.72)
+                            : context.jmSubtle,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

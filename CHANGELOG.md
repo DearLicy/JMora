@@ -2,6 +2,26 @@
 
 All notable changes to JMora are documented here.
 
+## [0.7.5] - 2026-12-05
+
+### Added
+
+- 个人中心“收藏”新增横向收藏夹筛选：全部收藏 + 自定义收藏夹。
+- 收藏夹按钮显示名称和数量，切换后重新加载对应收藏列表。
+- 收藏夹列表接口失败时不影响默认收藏；单文件夹读取失败时显示可重试错误状态。
+
+### Changed
+
+- 刷新个人中心时先同步收藏夹清单，再加载当前收藏，避免已删除文件夹产生错位数据。
+- 退出或切换账号时自动清空收藏夹选择和文件夹缓存。
+
+### Verified
+
+- 新增收藏夹切换、接口失败降级、单文件夹读取失败、手机与桌面布局测试。
+- `dart format --output=none --set-exit-if-changed lib test` 通过。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 46 项全部通过。
+
 ## [0.7.4] - 2026-12-05
 
 ### Fixed
