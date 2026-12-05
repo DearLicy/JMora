@@ -370,3 +370,19 @@ flutter test --no-pub                                     -> 62 tests passed
 - 详情页测试覆盖登录后收藏、再次点击取消收藏，以及游客点击收藏只打开登录面板。
 
 正式五端产物由 `main` CI 和 `v0.7.9` Release workflow 生成。
+
+## 0.8.0 小说互动与评论完善
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，74 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 65 tests passed
+```
+
+- 小说详情显示官方 `liked/likes` 状态；点赞与漫画共用 `/like` POST 表单 `{id}`，点击后即时更新数量。
+- 小说评论使用 `/forum?mode=novel&nid=<id>` 读取，评论面板支持分页去重、加载更多失败暂停和手动重试。
+- 评论发送使用 `/comment` 表单 `{comment,nid}`；登录用户发送后刷新第一页，游客先登录后继续发送。
+- 评论面板分页同时应用于漫画和小说详情，避免只修复小说入口而让共用组件继续保留旧问题。
+- Widget 回归覆盖点赞/取消点赞、评论分页、加载更多失败重试、登录发送、游客登录提示和 320px 紧凑手机布局。
+
+正式五端产物由 `main` CI 和 `v0.8.0` Release workflow 生成。

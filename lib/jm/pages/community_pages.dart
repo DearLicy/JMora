@@ -294,7 +294,10 @@ Future<void> showJmCommentsSheet(
     useSafeArea: true,
     builder: (_) => FractionallySizedBox(
       heightFactor: 0.82,
-      child: _JmCommentsSheet(albumId: albumId, novelId: novelId),
+      child: KeyedSubtree(
+        key: const ValueKey('jm-comments-sheet'),
+        child: _JmCommentsSheet(albumId: albumId, novelId: novelId),
+      ),
     ),
   );
 }
@@ -310,45 +313,97 @@ class _JmCommentsSheet extends StatefulWidget {
 }
 
 class _JmCommentsSheetState extends State<_JmCommentsSheet> {
-  List<JmForumPost> _items = const [];
+  final _scroll = ScrollController();
   final _input = TextEditingController();
+  List<JmForumPost> _items = const [];
+  int _page = 0;
+  int _total = 0;
+  int _epoch = 0;
   bool _loading = true;
+  bool _loadingMore = false;
+  bool _hasMore = false;
   bool _sending = false;
   String? _error;
+  String? _loadMoreError;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _scroll.addListener(_onScroll);
+    _load(reset: true);
   }
 
   @override
   void dispose() {
+    _scroll
+      ..removeListener(_onScroll)
+      ..dispose();
     _input.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
+  void _onScroll() {
+    if (!_scroll.hasClients || _scroll.position.extentAfter > 420) return;
+    unawaited(_load());
+  }
+
+  Future<void> _load({bool reset = false, bool manual = false}) async {
+    if (!reset &&
+        (_loading ||
+            _loadingMore ||
+            !_hasMore ||
+            (!manual && _loadMoreError != null))) {
+      return;
+    }
+    if (reset) _epoch++;
+    final epoch = _epoch;
+    final next = reset ? 1 : _page + 1;
+    if (!reset && _total > 0 && _items.length >= _total) return;
     setState(() {
-      _loading = true;
-      _error = null;
+      if (reset) {
+        _loading = true;
+        _loadingMore = false;
+        _error = null;
+        _loadMoreError = null;
+      } else {
+        _loadingMore = true;
+      }
     });
     try {
       final page = await context.read<JmAppController>().api.getForum(
+        page: next,
         mode: widget.novelId.isNotEmpty ? 'novel' : 'comic',
         comicId: widget.albumId,
         novelId: widget.novelId,
       );
-      if (!mounted) return;
+      if (!mounted || epoch != _epoch) return;
+      final incoming = page.items.where(
+        (item) => reset || !_items.any((old) => old.id == item.id),
+      );
+      final merged = reset
+          ? incoming.toList(growable: false)
+          : [..._items, ...incoming];
       setState(() {
-        _items = page.items;
+        _items = merged;
+        _page = next;
+        _total = page.total;
+        _hasMore =
+            page.items.isNotEmpty &&
+            (page.total <= 0 || merged.length < page.total);
         _loading = false;
+        _loadingMore = false;
+        _loadMoreError = null;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || epoch != _epoch) return;
       setState(() {
         _loading = false;
-        _error = error.toString();
+        _loadingMore = false;
+        if (reset) {
+          _error = error.toString();
+        } else {
+          _loadMoreError = error.toString();
+        }
       });
     }
   }
@@ -358,8 +413,8 @@ class _JmCommentsSheetState extends State<_JmCommentsSheet> {
     if (content.isEmpty || _sending) return;
     final controller = context.read<JmAppController>();
     if (!controller.isLoggedIn) {
-      await showJmLoginSheet(context);
-      return;
+      final loggedIn = await showJmLoginSheet(context);
+      if (!mounted || !loggedIn) return;
     }
     setState(() => _sending = true);
     try {
@@ -371,7 +426,7 @@ class _JmCommentsSheetState extends State<_JmCommentsSheet> {
       if (!mounted) return;
       _input.clear();
       showJmMessage(context, message);
-      await _load();
+      await _load(reset: true);
     } catch (error) {
       if (mounted) showJmMessage(context, error.toString(), error: true);
     } finally {
@@ -396,12 +451,12 @@ class _JmCommentsSheetState extends State<_JmCommentsSheet> {
               const SizedBox(width: 8),
               if (!_loading)
                 Text(
-                  '${_items.length} 条',
+                  '$_total 条',
                   style: TextStyle(color: muted, fontSize: 10.5),
                 ),
               const Spacer(),
               IconButton(
-                onPressed: _loading ? null : _load,
+                onPressed: _loading ? null : () => _load(reset: true),
                 icon: const Icon(Icons.refresh_rounded),
               ),
             ],
@@ -411,7 +466,10 @@ class _JmCommentsSheetState extends State<_JmCommentsSheet> {
           child: _loading
               ? const JmLoading(label: '正在读取评论')
               : _error != null
-              ? JmErrorState(message: _error!, onRetry: _load)
+              ? JmErrorState(
+                  message: _error!,
+                  onRetry: () => _load(reset: true),
+                )
               : _items.isEmpty
               ? const JmEmptyState(
                   icon: Icons.chat_bubble_outline_rounded,
@@ -419,11 +477,22 @@ class _JmCommentsSheetState extends State<_JmCommentsSheet> {
                   message: '成为第一个留下想法的人。',
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 28),
-                  itemCount: _items.length,
+                  key: const ValueKey('jm-comment-list'),
+                  controller: _scroll,
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
+                  itemCount: _items.length + 1,
                   separatorBuilder: (_, _) => const SizedBox(height: 9),
-                  itemBuilder: (context, index) =>
-                      _ForumCard(post: _items[index]),
+                  itemBuilder: (context, index) {
+                    if (index < _items.length) {
+                      return _ForumCard(post: _items[index]);
+                    }
+                    return _CommentListFooter(
+                      loading: _loadingMore,
+                      error: _loadMoreError,
+                      hasMore: _hasMore,
+                      onLoadMore: () => unawaited(_load(manual: true)),
+                    );
+                  },
                 ),
         ),
         if (!_loading && _error == null)
@@ -443,6 +512,7 @@ class _JmCommentsSheetState extends State<_JmCommentsSheet> {
                 children: [
                   Expanded(
                     child: TextField(
+                      key: const ValueKey('jm-comment-input'),
                       controller: _input,
                       minLines: 1,
                       maxLines: 3,
@@ -456,6 +526,7 @@ class _JmCommentsSheetState extends State<_JmCommentsSheet> {
                   ),
                   const SizedBox(width: 9),
                   IconButton.filled(
+                    key: const ValueKey('jm-comment-send'),
                     onPressed: _sending ? null : _send,
                     icon: _sending
                         ? const SizedBox(
@@ -473,6 +544,60 @@ class _JmCommentsSheetState extends State<_JmCommentsSheet> {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _CommentListFooter extends StatelessWidget {
+  const _CommentListFooter({
+    required this.loading,
+    required this.error,
+    required this.hasMore,
+    required this.onLoadMore,
+  });
+
+  final bool loading;
+  final String? error;
+  final bool hasMore;
+  final VoidCallback onLoadMore;
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 18),
+        child: Center(
+          child: SizedBox(
+            width: 21,
+            height: 21,
+            child: CircularProgressIndicator(strokeWidth: 2.1),
+          ),
+        ),
+      );
+    }
+    if (error != null) {
+      return Center(
+        child: TextButton(
+          onPressed: onLoadMore,
+          child: const Text('加载失败，点此重试'),
+        ),
+      );
+    }
+    if (hasMore) {
+      return Center(
+        child: TextButton(onPressed: onLoadMore, child: const Text('加载更多评论')),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Text(
+        '已经到底了',
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
+          fontSize: 10,
+        ),
+      ),
     );
   }
 }

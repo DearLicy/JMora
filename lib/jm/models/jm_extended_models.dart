@@ -464,6 +464,7 @@ class JmNovelDetail {
     required this.related,
     required this.views,
     required this.likes,
+    required this.commentCount,
     required this.isFavorite,
     required this.liked,
     required this.status,
@@ -480,6 +481,7 @@ class JmNovelDetail {
   final List<JmNovelSummary> related;
   final int views;
   final int likes;
+  final int commentCount;
   final bool isFavorite;
   final bool liked;
   final String status;
@@ -514,6 +516,7 @@ class JmNovelDetail {
           .toList(growable: false),
       views: jmInt(json['total_views']),
       likes: jmInt(json['likes']),
+      commentCount: jmInt(json['comment_total']),
       isFavorite: jmBool(json['is_favorite']),
       liked: jmBool(json['liked']),
       status: jmText(json['serial_status']),

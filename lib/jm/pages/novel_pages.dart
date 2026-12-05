@@ -13,6 +13,7 @@ import '../widgets/jm_browser_image.dart';
 import '../widgets/jm_pressable.dart';
 import '../widgets/jm_widgets.dart';
 import '../widgets/jm_refresh_indicator.dart';
+import 'community_pages.dart';
 import 'login_sheet.dart';
 
 class JmNovelsPage extends StatefulWidget {
@@ -839,6 +840,9 @@ class JmNovelDetailPage extends StatefulWidget {
 class _JmNovelDetailPageState extends State<JmNovelDetailPage> {
   JmNovelDetail? _detail;
   bool _loading = true;
+  bool _liked = false;
+  int _likeCount = 0;
+  bool _likeBusy = false;
   bool _favorite = false;
   bool _favoriteBusy = false;
   String? _error;
@@ -861,6 +865,8 @@ class _JmNovelDetailPageState extends State<JmNovelDetailPage> {
       if (!mounted) return;
       setState(() {
         _detail = detail;
+        _liked = detail.liked;
+        _likeCount = detail.likes;
         _favorite = detail.isFavorite;
         _loading = false;
       });
@@ -873,31 +879,42 @@ class _JmNovelDetailPageState extends State<JmNovelDetailPage> {
     }
   }
 
+  Future<JmAppController?> _loginAndRefreshDetail() async {
+    final controller = context.read<JmAppController>();
+    if (controller.isLoggedIn) return controller;
+    final loggedIn = await showJmLoginSheet(context);
+    if (!mounted || !loggedIn) return null;
+    try {
+      final refreshed = await controller.api.getNovel(widget.novel.id);
+      if (!mounted) return null;
+      setState(() {
+        _detail = refreshed;
+        _liked = refreshed.liked;
+        _likeCount = refreshed.likes;
+        _favorite = refreshed.isFavorite;
+      });
+      return controller;
+    } catch (error) {
+      if (mounted) showJmMessage(context, error.toString(), error: true);
+      return null;
+    }
+  }
+
   Future<void> _toggleFavorite() async {
     if (_favoriteBusy) return;
     final controller = context.read<JmAppController>();
-    if (!controller.isLoggedIn) {
-      final loggedIn = await showJmLoginSheet(context);
-      if (!mounted || !loggedIn) return;
-      try {
-        final refreshed = await controller.api.getNovel(widget.novel.id);
-        if (!mounted) return;
-        setState(() {
-          _detail = refreshed;
-          _favorite = refreshed.isFavorite;
-        });
-        if (_favorite) {
-          showJmMessage(context, '这本小说已在收藏夹');
-          return;
-        }
-      } catch (error) {
-        if (mounted) showJmMessage(context, error.toString(), error: true);
-        return;
-      }
+    final wasLoggedIn = controller.isLoggedIn;
+    final authenticated = await _loginAndRefreshDetail();
+    if (!mounted || authenticated == null) return;
+    if (!wasLoggedIn && _favorite) {
+      showJmMessage(context, '这本小说已在收藏夹');
+      return;
     }
     setState(() => _favoriteBusy = true);
     try {
-      final result = await controller.api.toggleNovelFavorite(widget.novel.id);
+      final result = await authenticated.api.toggleNovelFavorite(
+        widget.novel.id,
+      );
       if (!mounted) return;
       setState(() => _favorite = result.isFavorite);
       showJmMessage(context, result.message, error: !result.success);
@@ -905,6 +922,36 @@ class _JmNovelDetailPageState extends State<JmNovelDetailPage> {
       if (mounted) showJmMessage(context, error.toString(), error: true);
     } finally {
       if (mounted) setState(() => _favoriteBusy = false);
+    }
+  }
+
+  Future<void> _toggleLike() async {
+    if (_likeBusy) return;
+    final controller = context.read<JmAppController>();
+    final wasLoggedIn = controller.isLoggedIn;
+    final authenticated = await _loginAndRefreshDetail();
+    if (!mounted || authenticated == null) return;
+    if (!wasLoggedIn && _liked) {
+      showJmMessage(context, '你已点赞这本小说');
+      return;
+    }
+    setState(() => _likeBusy = true);
+    try {
+      final success = await authenticated.api.toggleLike(widget.novel.id);
+      if (!mounted) return;
+      if (!success) {
+        showJmMessage(context, '点赞失败，请稍后重试', error: true);
+        return;
+      }
+      setState(() {
+        _liked = !_liked;
+        _likeCount = (_likeCount + (_liked ? 1 : -1)).clamp(0, 1 << 31);
+      });
+      showJmMessage(context, _liked ? '已点赞' : '已取消点赞');
+    } catch (error) {
+      if (mounted) showJmMessage(context, error.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _likeBusy = false);
     }
   }
 
@@ -1040,6 +1087,42 @@ class _JmNovelDetailPageState extends State<JmNovelDetailPage> {
                                 : Icons.bookmark_border_rounded,
                           ),
                     label: Text(_favorite ? '已收藏' : '收藏'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('jm-novel-like'),
+                      onPressed: _likeBusy ? null : _toggleLike,
+                      icon: _likeBusy
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(
+                              _liked
+                                  ? Icons.thumb_up_rounded
+                                  : Icons.thumb_up_outlined,
+                            ),
+                      label: Text('点赞 $_likeCount'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('jm-novel-comments'),
+                      onPressed: () => showJmCommentsSheet(
+                        context,
+                        albumId: '',
+                        novelId: detail.id,
+                      ),
+                      icon: const Icon(Icons.chat_bubble_outline_rounded),
+                      label: Text('评论 ${detail.commentCount}'),
+                    ),
                   ),
                 ],
               ),

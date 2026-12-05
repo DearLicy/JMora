@@ -25,8 +25,9 @@
 | 专栏/博客 | 已完成 | `/blogs`、`/blog` | 列表、详情、标签、阅读统计 |
 | 讨论区 | 已完成 | `/forum` | 话题流、剧透遮罩、评论读取 |
 | 游戏库 | 已完成 | `/allgames`、`/game/<id>` | 分类、热门、外部官方入口；支持滚动分页、短列表加载更多、去重和失败重试 |
-| 小说 | 已完成 | `/novels`、`/search_novels`、`/novel`、`/novelchapters` | 详情、章节权限状态、文字阅读器；详情支持收藏/取消收藏 |
+| 小说 | 已完成 | `/novels`、`/search_novels`、`/novel`、`/novelchapters` | 详情、章节权限状态、文字阅读器；详情支持收藏/取消收藏、点赞/取消点赞 |
 | 小说收藏 | 已完成 | `/novel_favorites` | 访客登录提示、自定义收藏夹筛选、分页去重、失败暂停与手动重试、空状态和到底状态 |
+| 小说评论 | 已完成 | `/forum?mode=novel&nid=<id>`、`/comment` | 评论分页去重、加载更多失败暂停与重试、登录后发送、游客登录提示 |
 | 一番赏 | 已完成目录与详情 | `/bonus`、`/bonus_detail` | 抽奖写操作仍由官方 JCoin/登录规则控制 |
 | 影片 | 已完成 | `/videos`、`/videos/filter`、`/video` | 视频/写真使用当前标签类型请求详情；自定义 HLS/MP4 播放器，Web 内置 HLS.js 并自动升级 HTTPS 媒体地址 |
 | 通知 | 已完成 | `/notifications`、`/notifications/unreadCount` | 未读角标可在设置中关闭 |

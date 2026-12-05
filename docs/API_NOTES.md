@@ -122,6 +122,7 @@ GET  /notifications/unreadCount
 GET  /blogs
 GET  /blog
 GET  /forum
+POST /like
 GET  /allgames
 GET  /game/<id>
 GET  /novels
@@ -141,6 +142,8 @@ GET  /album_download_2
 ```
 
 `/novel_favorites` 使用 `page/folder_id/o` 读取 `{list,folder_list,total,count}`；收藏或取消收藏使用 POST 表单 `{nid}`。`/novel_favorites_folder` 在 APP 中是收藏夹编辑接口（POST），不是列表接口；小说收藏夹清单由 `/novel_favorites` 的 `folder_list` 返回，客户端当前不伪造收藏夹增删改。
+
+小说点赞与漫画共用 `/like` POST 表单 `{id}`；小说评论读取使用 `/forum?mode=novel&nid=<novel-id>&page=<page>`，发送评论使用 `/comment` 表单 `{comment,nid}`。
 
 `/blogs` 返回 `{list,count}`；`/forum` 在漫画详情中使用 `mode=comic&aid=<album-id>`，在小说详情中使用 `mode=novel&nid=<novel-id>`；`/week` 返回 `{categories,type}`，`/week/filter` 使用 `page/category/type`；`/allgames` 返回 `{games,hot_games,categories,games_total}`；`/novels` 返回 `{list,total}`；`/bonus` 返回 `{list,total,page,limit}`。
 

@@ -105,6 +105,7 @@ void main() {
       'tags': ['校园'],
       'total_views': '16649',
       'likes': '143',
+      'comment_total': '9',
       'is_favorite': true,
       'liked': '1',
       'serial_status': 'Ongoing',
@@ -117,6 +118,7 @@ void main() {
     expect(detail.plainDescription, '简介');
     expect(detail.isFavorite, isTrue);
     expect(detail.liked, isTrue);
+    expect(detail.commentCount, 9);
 
     final chapter = JmNovelChapterContent.fromJson({
       'ncid': 2153,

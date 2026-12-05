@@ -237,14 +237,20 @@ class _PagedNovelApi extends _FakeJmApi {
     this.failFavoritePageTwo = false,
     this.failInitialFavorites = false,
     this.emptyAllFavorites = false,
+    this.failCommentPageTwo = false,
   });
 
   bool failFavoritePageTwo;
   bool failInitialFavorites;
   bool emptyAllFavorites;
+  bool failCommentPageTwo;
   final List<int> requestedFavoritePages = [];
   final List<String> requestedFolderIds = [];
   final List<String> requestedNovelFavoriteIds = [];
+  final List<String> requestedLikeIds = [];
+  final List<int> requestedForumPages = [];
+  final List<String> requestedForumNovelIds = [];
+  final List<String> postedComments = [];
   int _favoriteToggleCount = 0;
 
   @override
@@ -352,6 +358,7 @@ class _PagedNovelApi extends _FakeJmApi {
       related: const [],
       views: 120,
       likes: 12,
+      commentCount: 3,
       isFavorite: _favoriteToggleCount.isOdd,
       liked: false,
       status: 'Ongoing',
@@ -369,6 +376,65 @@ class _PagedNovelApi extends _FakeJmApi {
       type: favorite ? JmFavoriteType.add : JmFavoriteType.remove,
       message: favorite ? '已加入收藏' : '已取消收藏',
     );
+  }
+
+  @override
+  Future<bool> toggleLike(String id) async {
+    requestedLikeIds.add(id);
+    return true;
+  }
+
+  @override
+  Future<JmForumPage> getForum({
+    int page = 1,
+    String mode = '',
+    String comicId = '',
+    String novelId = '',
+  }) async {
+    requestedForumPages.add(page);
+    requestedForumNovelIds.add(novelId);
+    if (page == 2 && failCommentPageTwo) {
+      throw const JmApiException('评论第二页读取失败');
+    }
+    final items = switch (page) {
+      1 => [
+        JmForumPost(
+          id: 'comment-1',
+          author: '读者一',
+          avatar: '',
+          contentHtml: '<p>第一条小说评论</p>',
+          date: '刚刚',
+          likes: 1,
+          levelName: 'Lv.1',
+          spoiler: false,
+        ),
+      ],
+      2 => [
+        JmForumPost(
+          id: 'comment-2',
+          author: '读者二',
+          avatar: '',
+          contentHtml: '<p>第二条小说评论</p>',
+          date: '刚刚',
+          likes: 2,
+          levelName: 'Lv.2',
+          spoiler: false,
+        ),
+      ],
+      _ => const <JmForumPost>[],
+    };
+    return JmForumPage(items: items, total: 2, page: page);
+  }
+
+  @override
+  Future<String> postComment({
+    required String content,
+    String albumId = '',
+    String novelId = '',
+    String replyTo = '',
+  }) async {
+    postedComments.add(content);
+    return '评论已发送';
   }
 }
 
@@ -718,6 +784,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('收藏'), findsOneWidget);
+    expect(find.text('点赞 12'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('jm-novel-like')));
+    await tester.pumpAndSettle();
+    expect(api.requestedLikeIds, ['novel-1']);
+    expect(find.text('点赞 13'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('jm-novel-like')));
+    await tester.pumpAndSettle();
+    expect(api.requestedLikeIds, ['novel-1', 'novel-1']);
+    expect(find.text('点赞 12'), findsOneWidget);
+
     await tester.tap(find.byKey(const ValueKey('jm-novel-favorite')));
     await tester.pumpAndSettle();
 
@@ -746,6 +822,106 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('登录禁漫账号'), findsOneWidget);
     expect(api.requestedNovelFavoriteIds, isEmpty);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jm-novel-like')));
+    await tester.pumpAndSettle();
+    expect(find.text('登录禁漫账号'), findsOneWidget);
+    expect(api.requestedLikeIds, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('novel comments load more and send a comment', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedNovelApi();
+    await tester.pumpWidget(
+      await _app(
+        JmNovelDetailPage(novel: _novelSummary('novel-comments', '评论小说')),
+        apiOverride: api,
+        initialValues: _novelLoggedInPreferences,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('jm-novel-comments')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('jm-comments-sheet')), findsOneWidget);
+    expect(find.text('第一条小说评论'), findsOneWidget);
+    expect(find.text('加载更多评论'), findsOneWidget);
+    expect(api.requestedForumNovelIds, ['novel-comments']);
+
+    await tester.tap(find.text('加载更多评论'));
+    await tester.pumpAndSettle();
+    expect(api.requestedForumPages, [1, 2]);
+    expect(find.text('第二条小说评论'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('jm-comment-input')),
+      '测试小说评论',
+    );
+    await tester.tap(find.byKey(const ValueKey('jm-comment-send')));
+    await tester.pumpAndSettle();
+    expect(api.postedComments, ['测试小说评论']);
+    expect(api.requestedForumPages, [1, 2, 1]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('novel comments pause on load-more failure and retry', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedNovelApi(failCommentPageTwo: true);
+    await tester.pumpWidget(
+      await _app(
+        JmNovelDetailPage(novel: _novelSummary('novel-comments', '评论小说')),
+        apiOverride: api,
+        initialValues: _novelLoggedInPreferences,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jm-novel-comments')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('加载更多评论'));
+    await tester.pumpAndSettle();
+    expect(find.text('加载失败，点此重试'), findsOneWidget);
+    expect(api.requestedForumPages, [1, 2]);
+
+    api.failCommentPageTwo = false;
+    await tester.tap(find.text('加载失败，点此重试'));
+    await tester.pumpAndSettle();
+    expect(api.requestedForumPages, [1, 2, 2]);
+    expect(find.text('第二条小说评论'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('novel comment sending prompts login for a guest', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedNovelApi();
+    await tester.pumpWidget(
+      await _app(
+        JmNovelDetailPage(novel: _novelSummary('novel-comments', '评论小说')),
+        apiOverride: api,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jm-novel-comments')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('jm-comment-input')),
+      '游客评论',
+    );
+    await tester.tap(find.byKey(const ValueKey('jm-comment-send')));
+    await tester.pumpAndSettle();
+    expect(find.text('登录禁漫账号'), findsOneWidget);
+    expect(api.postedComments, isEmpty);
     expect(tester.takeException(), isNull);
   });
 
