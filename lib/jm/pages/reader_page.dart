@@ -416,18 +416,25 @@ class _JmReaderPageState extends State<JmReaderPage> {
                   : _verticalFraction,
               horizontal: _horizontal,
               fitWidth: _fitWidth,
-              onProgressStart: () => setState(() => _controlsVisible = true),
+              onProgressStart: () {
+                _hideTimer?.cancel();
+                setState(() => _controlsVisible = true);
+              },
               onProgressChanged: (value) {
                 final count = read?.images.length ?? 0;
                 if (count <= 1) return;
                 _goToPage((value * (count - 1)).round() + 1);
               },
+              onProgressEnd: _scheduleHide,
               onToggleMode: () {
                 setState(() => _horizontal = !_horizontal);
                 if (_horizontal) _pages.jumpToPage(_page - 1);
                 _scheduleHide();
               },
-              onToggleFit: () => setState(() => _fitWidth = !_fitWidth),
+              onToggleFit: () {
+                setState(() => _fitWidth = !_fitWidth);
+                _scheduleHide();
+              },
               onSettings: _showSettings,
             ),
           ],
@@ -628,99 +635,121 @@ class JmReaderTopBar extends StatelessWidget {
     final pageLabel = total <= 0
         ? '-- / --'
         : '${page.clamp(1, total)} / $total';
-    return Align(
-      alignment: Alignment.topCenter,
-      child: IgnorePointer(
-        ignoring: !visible,
-        child: AnimatedOpacity(
-          opacity: visible ? 1 : 0,
-          duration: const Duration(milliseconds: 180),
-          child: Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.black.withValues(alpha: 0.86),
-                  Colors.black.withValues(alpha: 0.52),
-                  Colors.transparent,
-                ],
-                stops: const [0, 0.66, 1],
-              ),
-            ),
-            child: SafeArea(
-              bottom: false,
-              child: Center(
-                heightFactor: 1,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 920),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          key: const ValueKey('jm-reader-back'),
-                          onPressed: onBack,
-                          tooltip: '返回',
-                          icon: const Icon(
-                            Icons.arrow_back_ios_new_rounded,
-                            color: Colors.white,
-                            size: 19,
-                          ),
-                        ),
-                        const SizedBox(width: 2),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: IgnorePointer(
+            ignoring: !visible,
+            child: ExcludeSemantics(
+              excluding: !visible,
+              child: AnimatedSlide(
+                offset: visible ? Offset.zero : const Offset(0, -0.12),
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: AnimatedOpacity(
+                  opacity: visible ? 1 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: Container(
+                    key: const ValueKey('jm-reader-top-panel'),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.black.withValues(alpha: 0.9),
+                          Colors.black.withValues(alpha: 0.58),
+                          Colors.transparent,
+                        ],
+                        stops: const [0, 0.68, 1],
+                      ),
+                    ),
+                    child: SafeArea(
+                      bottom: false,
+                      child: Center(
+                        heightFactor: 1,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 920),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
+                            child: Row(
+                              children: [
+                                IconButton(
+                                  key: const ValueKey('jm-reader-back'),
+                                  onPressed: onBack,
+                                  tooltip: '返回',
+                                  icon: const Icon(
+                                    Icons.arrow_back_ios_new_rounded,
+                                    color: Colors.white,
+                                    size: 19,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                chapter.isEmpty
-                                    ? pageLabel
-                                    : '$chapter  ·  $pageLabel',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white60,
-                                  fontSize: 10.5,
+                                const SizedBox(width: 2),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                          shadows: [
+                                            Shadow(
+                                              color: Color(0x7A000000),
+                                              blurRadius: 12,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        chapter.isEmpty ? pageLabel : chapter,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (onChapters != null)
-                          IconButton(
-                            key: const ValueKey('jm-reader-chapters'),
-                            onPressed: onChapters,
-                            tooltip: '选择章节',
-                            icon: const Icon(
-                              Icons.menu_book_rounded,
-                              color: Colors.white,
-                              size: 19,
+                                if (onChapters != null)
+                                  IconButton(
+                                    key: const ValueKey('jm-reader-chapters'),
+                                    onPressed: onChapters,
+                                    tooltip: '选择章节',
+                                    icon: const Icon(
+                                      Icons.menu_book_rounded,
+                                      color: Colors.white,
+                                      size: 19,
+                                    ),
+                                  ),
+                                IconButton(
+                                  key: const ValueKey('jm-reader-settings'),
+                                  onPressed: onSettings,
+                                  tooltip: '阅读设置',
+                                  icon: const Icon(
+                                    Icons.tune_rounded,
+                                    color: Colors.white,
+                                    size: 20,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        IconButton(
-                          key: const ValueKey('jm-reader-settings'),
-                          onPressed: onSettings,
-                          tooltip: '阅读设置',
-                          icon: const Icon(
-                            Icons.tune_rounded,
-                            color: Colors.white,
-                            size: 20,
-                          ),
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -728,7 +757,7 @@ class JmReaderTopBar extends StatelessWidget {
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -744,6 +773,7 @@ class JmReaderBottomBar extends StatelessWidget {
     required this.fitWidth,
     required this.onProgressStart,
     required this.onProgressChanged,
+    required this.onProgressEnd,
     required this.onToggleMode,
     required this.onToggleFit,
     required this.onSettings,
@@ -757,6 +787,7 @@ class JmReaderBottomBar extends StatelessWidget {
   final bool fitWidth;
   final VoidCallback onProgressStart;
   final ValueChanged<double> onProgressChanged;
+  final VoidCallback onProgressEnd;
   final VoidCallback onToggleMode;
   final VoidCallback onToggleFit;
   final VoidCallback onSettings;
@@ -766,135 +797,269 @@ class JmReaderBottomBar extends StatelessWidget {
     final pageLabel = total <= 0
         ? '-- / --'
         : '${page.clamp(1, total)} / $total';
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: IgnorePointer(
-        ignoring: !visible,
-        child: AnimatedOpacity(
-          opacity: visible ? 1 : 0,
-          duration: const Duration(milliseconds: 180),
-          child: Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.bottomCenter,
-                end: Alignment.topCenter,
-                colors: [
-                  Colors.black.withValues(alpha: 0.88),
-                  Colors.black.withValues(alpha: 0.58),
-                  Colors.transparent,
-                ],
-                stops: const [0, 0.64, 1],
-              ),
+    final clampedProgress = total <= 1
+        ? 0.0
+        : progress.clamp(0.0, 1.0).toDouble();
+    final percent = total == 1 ? 100 : (clampedProgress * 100).round();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 760;
+        final dense = constraints.maxHeight < 600;
+        final progressControl = _ReaderProgress(
+          page: page,
+          total: total,
+          pageLabel: pageLabel,
+          percent: percent,
+          progress: clampedProgress,
+          dense: dense || wide,
+          onProgressStart: onProgressStart,
+          onProgressChanged: onProgressChanged,
+          onProgressEnd: onProgressEnd,
+        );
+        final tools = [
+          _ReaderTool(
+            key: const ValueKey('jm-reader-mode'),
+            icon: horizontal
+                ? Icons.view_agenda_rounded
+                : Icons.looks_two_rounded,
+            label: horizontal ? '切换纵向' : '切换翻页',
+            onTap: onToggleMode,
+            compact: wide,
+          ),
+          _ReaderTool(
+            key: const ValueKey('jm-reader-fit'),
+            icon: fitWidth
+                ? Icons.fit_screen_rounded
+                : Icons.fit_screen_outlined,
+            label: fitWidth ? '适应宽度' : '适应高度',
+            onTap: onToggleFit,
+            compact: wide,
+          ),
+          _ReaderTool(
+            key: const ValueKey('jm-reader-tool-settings'),
+            icon: Icons.tune_rounded,
+            label: '阅读设置',
+            onTap: onSettings,
+            compact: wide,
+          ),
+        ];
+        final panel = Container(
+          key: const ValueKey('jm-reader-bottom-panel'),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: const Color(0xF5101013),
+            borderRadius: wide
+                ? BorderRadius.circular(26)
+                : BorderRadius.vertical(top: Radius.circular(dense ? 20 : 24)),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.09),
+              width: 0.7,
             ),
-            child: SafeArea(
-              top: false,
-              child: Center(
-                heightFactor: 1,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 920),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 28, 12, 8),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.34),
+                blurRadius: 28,
+                offset: const Offset(0, -10),
+              ),
+            ],
+          ),
+          child: SafeArea(
+            top: false,
+            minimum: EdgeInsets.only(bottom: wide ? 0 : 4),
+            child: wide
+                ? Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      20,
+                      dense ? 10 : 13,
+                      16,
+                      dense ? 8 : 10,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(child: progressControl),
+                        const SizedBox(width: 18),
+                        Container(
+                          width: 1,
+                          height: 36,
+                          color: Colors.white.withValues(alpha: 0.09),
+                        ),
+                        const SizedBox(width: 8),
+                        for (var index = 0; index < tools.length; index++) ...[
+                          if (index > 0) const SizedBox(width: 2),
+                          tools[index],
+                        ],
+                      ],
+                    ),
+                  )
+                : Padding(
+                    padding: EdgeInsets.fromLTRB(16, dense ? 8 : 10, 16, 4),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.09),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.06),
-                                ),
-                              ),
-                              child: Text(
-                                pageLabel,
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: SliderTheme(
-                                data: SliderTheme.of(context).copyWith(
-                                  trackHeight: 2.5,
-                                  activeTrackColor: JmColors.accent,
-                                  inactiveTrackColor: Colors.white24,
-                                  thumbColor: Colors.white,
-                                  overlayColor: JmColors.accent.withValues(
-                                    alpha: 0.18,
-                                  ),
-                                  thumbShape: const RoundSliderThumbShape(
-                                    enabledThumbRadius: 4,
-                                  ),
-                                  overlayShape: const RoundSliderOverlayShape(
-                                    overlayRadius: 13,
-                                  ),
-                                ),
-                                child: Slider(
-                                  key: const ValueKey('jm-reader-progress'),
-                                  value: total <= 1
-                                      ? 0
-                                      : progress.clamp(0.0, 1.0),
-                                  onChangeStart: (_) => onProgressStart(),
-                                  onChanged: onProgressChanged,
-                                ),
-                              ),
-                            ),
-                          ],
+                        progressControl,
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                            vertical: dense ? 4 : 6,
+                          ),
+                          child: Divider(
+                            height: 1,
+                            thickness: 0.7,
+                            color: Colors.white.withValues(alpha: 0.08),
+                          ),
                         ),
-                        const SizedBox(height: 5),
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            Expanded(
-                              child: _ReaderTool(
-                                key: const ValueKey('jm-reader-mode'),
-                                icon: horizontal
-                                    ? Icons.view_agenda_rounded
-                                    : Icons.looks_two_rounded,
-                                label: horizontal ? '切换纵向' : '切换翻页',
-                                onTap: onToggleMode,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _ReaderTool(
-                                key: const ValueKey('jm-reader-fit'),
-                                icon: fitWidth
-                                    ? Icons.fit_screen_rounded
-                                    : Icons.fit_screen_outlined,
-                                label: fitWidth ? '适应宽度' : '适应高度',
-                                onTap: onToggleFit,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _ReaderTool(
-                                key: const ValueKey('jm-reader-tool-settings'),
-                                icon: Icons.tune_rounded,
-                                label: '阅读设置',
-                                onTap: onSettings,
-                              ),
-                            ),
+                            for (var index = 0; index < tools.length; index++)
+                              Expanded(child: tools[index]),
                           ],
                         ),
                       ],
+                    ),
+                  ),
+          ),
+        );
+        return Align(
+          alignment: Alignment.bottomCenter,
+          child: IgnorePointer(
+            ignoring: !visible,
+            child: ExcludeSemantics(
+              excluding: !visible,
+              child: AnimatedSlide(
+                offset: visible ? Offset.zero : const Offset(0, 0.16),
+                duration: const Duration(milliseconds: 240),
+                curve: Curves.easeOutCubic,
+                child: AnimatedOpacity(
+                  opacity: visible ? 1 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: Padding(
+                    padding: wide
+                        ? const EdgeInsets.fromLTRB(24, 0, 24, 20)
+                        : EdgeInsets.zero,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: wide ? 780 : double.infinity,
+                      ),
+                      child: panel,
                     ),
                   ),
                 ),
               ),
             ),
           ),
+        );
+      },
+    );
+  }
+}
+
+class _ReaderProgress extends StatelessWidget {
+  const _ReaderProgress({
+    required this.page,
+    required this.total,
+    required this.pageLabel,
+    required this.percent,
+    required this.progress,
+    required this.dense,
+    required this.onProgressStart,
+    required this.onProgressChanged,
+    required this.onProgressEnd,
+  });
+
+  final int page;
+  final int total;
+  final String pageLabel;
+  final int percent;
+  final double progress;
+  final bool dense;
+  final VoidCallback onProgressStart;
+  final ValueChanged<double> onProgressChanged;
+  final VoidCallback onProgressEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final slider = SliderTheme(
+      data: SliderTheme.of(context).copyWith(
+        trackHeight: 2.5,
+        activeTrackColor: Colors.white.withValues(alpha: 0.92),
+        inactiveTrackColor: Colors.white.withValues(alpha: 0.16),
+        disabledActiveTrackColor: Colors.white.withValues(alpha: 0.42),
+        disabledInactiveTrackColor: Colors.white.withValues(alpha: 0.12),
+        thumbColor: Colors.white,
+        disabledThumbColor: Colors.white54,
+        overlayColor: Colors.white.withValues(alpha: 0.12),
+        thumbShape: const RoundSliderThumbShape(
+          enabledThumbRadius: 5.5,
+          disabledThumbRadius: 4.5,
         ),
+        overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
       ),
+      child: Slider(
+        key: const ValueKey('jm-reader-progress'),
+        value: progress,
+        onChangeStart: total <= 1 ? null : (_) => onProgressStart(),
+        onChanged: total <= 1 ? null : onProgressChanged,
+        onChangeEnd: total <= 1 ? null : (_) => onProgressEnd(),
+      ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Semantics(
+              label: total <= 0 ? '阅读进度未知' : '第 $page 页，共 $total 页',
+              child: ExcludeSemantics(
+                child: RichText(
+                  key: const ValueKey('jm-reader-page-summary'),
+                  text: TextSpan(
+                    style: const TextStyle(
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                    children: [
+                      TextSpan(
+                        text: total <= 0
+                            ? pageLabel.split(' / ').first
+                            : '${page.clamp(1, total)}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          height: 1,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      TextSpan(
+                        text: total <= 0 ? '  /  --' : '  /  $total',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.52),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const Spacer(),
+            ExcludeSemantics(
+              child: Text(
+                '$percent%',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.48),
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: dense ? 34 : 40, child: slider),
+      ],
     );
   }
 }
@@ -905,42 +1070,75 @@ class _ReaderTool extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    required this.compact,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     return JmPressable(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
+      haptic: true,
+      borderRadius: BorderRadius.circular(18),
+      pressedOpacity: 0.56,
       semanticLabel: label,
-      child: Container(
-        height: 42,
-        padding: const EdgeInsets.symmetric(horizontal: 9),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: Colors.white70, size: 18),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: compact ? 44 : 52),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 10 : 6,
+            vertical: compact ? 7 : 5,
+          ),
+          child: compact
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      icon,
+                      color: Colors.white.withValues(alpha: 0.9),
+                      size: 20,
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.82),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      icon,
+                      color: Colors.white.withValues(alpha: 0.9),
+                      size: 22,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.8),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        height: 1.1,
+                      ),
+                    ),
+                  ],
+                ),
         ),
       ),
     );

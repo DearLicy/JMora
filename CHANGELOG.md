@@ -15,15 +15,19 @@ All notable changes to JMora are documented here.
 
 - 保存失败、未登录、等级不足或冷却期内不伪造成功状态，保留当前选择并显示明确提示。
 - 标签屏蔽请求不自动重试，避免写操作重复提交。
+- 修复阅读器顶部控制层被 `StackFit.expand` 拉伸到整屏、返回键和标题实际垂直居中在屏幕中部的问题；顶部栏现在贴边并按内容自适应高度。
+- 重构阅读器底部控制层：移除低对比描边胶囊和覆盖画页的大面积灰色渐变，改为深色圆角面板、独立页码/百分比层级、全宽进度条和三个至少 48dp 的原生式触控动作。
+- 阅读器底部控制层在手机上贴底铺满，在桌面端自动收为 780px 居中悬浮条；横屏和窄屏使用紧凑布局，不压缩触控区域。
 
 ### Verified
 
 - APK 静态分析确认 GET `/tag_block?action=form` 与 JSON POST `/tag_block` 的字段契约。
 - 模型回归覆盖 `tag_list`、`saved_tags`、等级/可编辑/冷却字段。
 - Widget 回归覆盖标签开关、保存成功、等级锁定和保存失败保留选择。
+- Widget 回归验证阅读器顶部栏贴边、底部面板无渐变、手机/横屏/桌面宽度无溢出，并检查三个阅读动作的触控高度。
 - `dart format --output=none --set-exit-if-changed lib test` 通过。
 - `flutter analyze --no-pub` 无问题。
-- `flutter test --no-pub` 112 项全部通过。
+- `flutter test --no-pub` 113 项全部通过。
 
 ## [0.8.11] - 2026-12-05
 

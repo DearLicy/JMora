@@ -620,6 +620,7 @@ void main() {
                 fitWidth: true,
                 onProgressStart: () {},
                 onProgressChanged: (_) {},
+                onProgressEnd: () {},
                 onToggleMode: () => mode++,
                 onToggleFit: () => fit++,
                 onSettings: () => settings++,
@@ -635,6 +636,28 @@ void main() {
     expect(find.byKey(const ValueKey('jm-reader-progress')), findsOneWidget);
     expect(find.byKey(const ValueKey('jm-reader-mode')), findsOneWidget);
     expect(
+      tester.getTopLeft(find.byKey(const ValueKey('jm-reader-back'))).dy,
+      lessThan(32),
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('jm-reader-top-panel'))).height,
+      lessThan(120),
+    );
+    expect(
+      find.byKey(const ValueKey('jm-reader-bottom-panel')),
+      findsOneWidget,
+    );
+    final bottomPanel = tester.widget<Container>(
+      find.byKey(const ValueKey('jm-reader-bottom-panel')),
+    );
+    final bottomDecoration = bottomPanel.decoration! as BoxDecoration;
+    expect(bottomDecoration.gradient, isNull);
+    expect(bottomDecoration.color, const Color(0xF5101013));
+    expect(
+      bottomDecoration.borderRadius,
+      const BorderRadius.vertical(top: Radius.circular(24)),
+    );
+    expect(
       Theme.of(
         tester.element(find.byKey(const ValueKey('jm-reader-settings'))),
       ).brightness,
@@ -649,10 +672,75 @@ void main() {
     expect(settings, 1);
     expect(mode, 1);
     expect(fit, 1);
-    expect(find.text('雨夜  ·  1 / 2'), findsOneWidget);
+    expect(find.text('雨夜'), findsOneWidget);
     expect(find.text('切换翻页'), findsOneWidget);
     expect(find.text('适应宽度'), findsOneWidget);
+    for (final key in const [
+      'jm-reader-mode',
+      'jm-reader-fit',
+      'jm-reader-tool-settings',
+    ]) {
+      expect(
+        tester.getSize(find.byKey(ValueKey(key))).height,
+        greaterThanOrEqualTo(48),
+      );
+    }
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reader bottom bar adapts without overflow on all app layouts', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final size in const [
+      Size(320, 568),
+      Size(844, 390),
+      Size(1440, 900),
+    ]) {
+      await tester.binding.setSurfaceSize(size);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildJmTheme(Brightness.dark),
+          home: Scaffold(
+            backgroundColor: Colors.black,
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: JmReaderBottomBar(
+                visible: true,
+                page: 18,
+                total: 50,
+                progress: 17 / 49,
+                horizontal: true,
+                fitWidth: false,
+                onProgressStart: () {},
+                onProgressChanged: (_) {},
+                onProgressEnd: () {},
+                onToggleMode: () {},
+                onToggleFit: () {},
+                onSettings: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull, reason: '$size');
+      expect(find.text('切换纵向'), findsOneWidget);
+      expect(find.text('适应高度'), findsOneWidget);
+      expect(find.text('35%'), findsOneWidget);
+      for (final key in const [
+        'jm-reader-mode',
+        'jm-reader-fit',
+        'jm-reader-tool-settings',
+      ]) {
+        expect(
+          tester.getSize(find.byKey(ValueKey(key))).height,
+          greaterThanOrEqualTo(44),
+          reason: '$size $key',
+        );
+      }
+    }
   });
 
   testWidgets('profile page is usable at phone width', (tester) async {
