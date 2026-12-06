@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../auth/jm_app_controller.dart';
 import '../layout/jm_layout.dart';
 import '../models/jm_extended_models.dart';
+import '../services/jm_novel_reader_store.dart';
 import '../utils/jm_format.dart';
 import '../widgets/jm_ui.dart';
 import '../theme/jm_theme.dart';
@@ -15,6 +16,7 @@ import '../widgets/jm_widgets.dart';
 import '../widgets/jm_refresh_indicator.dart';
 import 'community_pages.dart';
 import 'login_sheet.dart';
+import 'novel_reader_page.dart';
 
 class JmNovelsPage extends StatefulWidget {
   const JmNovelsPage({super.key, this.filter = ''});
@@ -1290,7 +1292,10 @@ class JmNovelDetailPage extends StatefulWidget {
 }
 
 class _JmNovelDetailPageState extends State<JmNovelDetailPage> {
+  static const _readerStore = JmNovelReaderStore();
+
   JmNovelDetail? _detail;
+  JmNovelReaderProgress? _readerProgress;
   bool _loading = true;
   bool _liked = false;
   int _likeCount = 0;
@@ -1314,9 +1319,14 @@ class _JmNovelDetailPageState extends State<JmNovelDetailPage> {
       final detail = await context.read<JmAppController>().api.getNovel(
         widget.novel.id,
       );
+      JmNovelReaderProgress? readerProgress;
+      try {
+        readerProgress = await _readerStore.readProgress(widget.novel.id);
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _detail = detail;
+        _readerProgress = readerProgress;
         _liked = detail.liked;
         _likeCount = detail.likes;
         _favorite = detail.isFavorite;
@@ -1338,9 +1348,14 @@ class _JmNovelDetailPageState extends State<JmNovelDetailPage> {
     if (!mounted || !loggedIn) return null;
     try {
       final refreshed = await controller.api.getNovel(widget.novel.id);
+      JmNovelReaderProgress? readerProgress;
+      try {
+        readerProgress = await _readerStore.readProgress(widget.novel.id);
+      } catch (_) {}
       if (!mounted) return null;
       setState(() {
         _detail = refreshed;
+        _readerProgress = readerProgress;
         _liked = refreshed.liked;
         _likeCount = refreshed.likes;
         _favorite = refreshed.isFavorite;
@@ -1407,7 +1422,51 @@ class _JmNovelDetailPageState extends State<JmNovelDetailPage> {
     }
   }
 
-  void _read(int index) {
+  int _firstReadableChapterIndex(JmNovelDetail detail) {
+    for (var index = 0; index < detail.chapters.length; index++) {
+      if (!detail.chapters[index].locked) return index;
+    }
+    return -1;
+  }
+
+  int _resumeChapterIndex(JmNovelDetail detail) {
+    final progress = _readerProgress;
+    if (progress != null) {
+      for (var index = 0; index < detail.chapters.length; index++) {
+        final chapter = detail.chapters[index];
+        if (chapter.id == progress.chapterId && !chapter.locked) return index;
+      }
+    }
+    return _firstReadableChapterIndex(detail);
+  }
+
+  bool _hasResumePoint(JmNovelDetail detail) {
+    final progress = _readerProgress;
+    if (progress == null) return false;
+    return detail.chapters.any(
+      (chapter) => chapter.id == progress.chapterId && !chapter.locked,
+    );
+  }
+
+  JmNovelChapter? _lastReadChapter(JmNovelDetail detail) {
+    final progress = _readerProgress;
+    if (progress == null) return null;
+    for (final chapter in detail.chapters) {
+      if (chapter.id == progress.chapterId) return chapter;
+    }
+    return null;
+  }
+
+  Future<void> _refreshReaderProgress() async {
+    JmNovelReaderProgress? progress;
+    try {
+      progress = await _readerStore.readProgress(widget.novel.id);
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _readerProgress = progress);
+  }
+
+  Future<void> _read(int index, {bool resumeSavedPosition = false}) async {
     final detail = _detail;
     if (detail == null) return;
     final chapter = detail.chapters[index];
@@ -1415,12 +1474,16 @@ class _JmNovelDetailPageState extends State<JmNovelDetailPage> {
       showJmMessage(context, '该章节需要登录或由官方账号购买后阅读', error: true);
       return;
     }
-    Navigator.of(context).push(
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            JmNovelReaderPage(novel: detail, initialChapterIndex: index),
+        builder: (_) => JmNovelReaderPage(
+          novel: detail,
+          initialChapterIndex: index,
+          resumeSavedPosition: resumeSavedPosition,
+        ),
       ),
     );
+    if (mounted) await _refreshReaderProgress();
   }
 
   @override
@@ -1439,7 +1502,9 @@ class _JmNovelDetailPageState extends State<JmNovelDetailPage> {
       );
     }
     final detail = _detail!;
-    final firstChapter = detail.chapters.isEmpty ? -1 : 0;
+    final resumeIndex = _resumeChapterIndex(detail);
+    final hasResumePoint = _hasResumePoint(detail);
+    final lastReadChapter = _lastReadChapter(detail);
     return Scaffold(
       appBar: AppBar(title: const Text('小说详情')),
       body: SafeArea(
@@ -1516,11 +1581,19 @@ class _JmNovelDetailPageState extends State<JmNovelDetailPage> {
                 children: [
                   Expanded(
                     child: FilledButton.icon(
-                      onPressed: firstChapter < 0
+                      key: const ValueKey('jm-novel-read'),
+                      onPressed: resumeIndex < 0
                           ? null
-                          : () => _read(firstChapter),
-                      icon: const Icon(Icons.auto_stories_rounded),
-                      label: const Text('开始阅读'),
+                          : () => _read(
+                              resumeIndex,
+                              resumeSavedPosition: hasResumePoint,
+                            ),
+                      icon: Icon(
+                        hasResumePoint
+                            ? Icons.play_circle_outline_rounded
+                            : Icons.auto_stories_rounded,
+                      ),
+                      label: Text(hasResumePoint ? '继续阅读' : '开始阅读'),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -1607,7 +1680,9 @@ class _JmNovelDetailPageState extends State<JmNovelDetailPage> {
               const SizedBox(height: 26),
               JmSectionHeader(
                 title: '章节',
-                subtitle: '共 ${detail.chapters.length} 章 · 权限由官方账号决定',
+                subtitle: lastReadChapter == null
+                    ? '共 ${detail.chapters.length} 章 · 权限由官方账号决定'
+                    : '共 ${detail.chapters.length} 章 · 上次读到 ${lastReadChapter.title}',
               ),
               const SizedBox(height: 10),
               Container(
@@ -1686,277 +1761,6 @@ class _NovelMeta extends StatelessWidget {
           const SizedBox(width: 4),
           Text(text, style: TextStyle(color: muted, fontSize: 10)),
         ],
-      ),
-    );
-  }
-}
-
-class JmNovelReaderPage extends StatefulWidget {
-  const JmNovelReaderPage({
-    super.key,
-    required this.novel,
-    required this.initialChapterIndex,
-  });
-
-  final JmNovelDetail novel;
-  final int initialChapterIndex;
-
-  @override
-  State<JmNovelReaderPage> createState() => _JmNovelReaderPageState();
-}
-
-class _JmNovelReaderPageState extends State<JmNovelReaderPage> {
-  late int _index = widget.initialChapterIndex;
-  JmNovelChapterContent? _content;
-  bool _loading = true;
-  String? _error;
-  double _fontSize = 17;
-  bool _dark = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _dark = context.read<JmThemeController>().isDark;
-    _load();
-  }
-
-  Future<void> _load() async {
-    final chapters = widget.novel.chapters;
-    if (chapters.isEmpty) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final content = await context.read<JmAppController>().api.getNovelChapter(
-        novelId: widget.novel.id,
-        chapterId: chapters[_index].id,
-      );
-      if (!mounted) return;
-      setState(() {
-        _content = content;
-        _loading = false;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = error.toString();
-      });
-    }
-  }
-
-  Future<void> _switchChapter(int next) async {
-    final chapters = widget.novel.chapters;
-    if (next < 0 || next >= chapters.length) return;
-    if (chapters[next].locked) {
-      showJmMessage(context, '该章节需要官方账号权限', error: true);
-      return;
-    }
-    setState(() => _index = next);
-    await _load();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final background = _dark
-        ? const Color(0xFF101012)
-        : const Color(0xFFF7F4EF);
-    final foreground = _dark
-        ? const Color(0xFFE9E6DF)
-        : const Color(0xFF292522);
-    final chapter = widget.novel.chapters.isEmpty
-        ? null
-        : widget.novel.chapters[_index];
-    return Scaffold(
-      backgroundColor: background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.maybePop(context),
-                    icon: Icon(
-                      Icons.arrow_back_ios_new_rounded,
-                      color: foreground,
-                      size: 19,
-                    ),
-                  ),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        Text(
-                          widget.novel.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: foreground,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          chapter?.title ?? '',
-                          style: TextStyle(
-                            color: foreground.withValues(alpha: 0.45),
-                            fontSize: 10,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => setState(() => _dark = !_dark),
-                    icon: Icon(
-                      _dark
-                          ? Icons.light_mode_rounded
-                          : Icons.dark_mode_rounded,
-                      color: foreground,
-                      size: 19,
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => _showFontSheet(),
-                    icon: Icon(
-                      Icons.text_fields_rounded,
-                      color: foreground,
-                      size: 19,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: _loading
-                  ? const JmLoading(label: '正在载入章节')
-                  : _error != null
-                  ? JmErrorState(message: _error!, onRetry: _load)
-                  : _content == null || _content!.plainText.isEmpty
-                  ? const JmEmptyState(title: '这一章暂时没有内容')
-                  : SelectionArea(
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(24, 18, 24, 100),
-                        children: [
-                          Text(
-                            _content!.title,
-                            style: TextStyle(
-                              color: foreground,
-                              fontSize: 24,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                          for (final paragraph
-                              in _content!.plainText
-                                  .split(RegExp(r'\n{2,}'))
-                                  .map((item) => item.trim())
-                                  .where((item) => item.isNotEmpty))
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 14),
-                              child: Text(
-                                paragraph,
-                                style: TextStyle(
-                                  color: foreground.withValues(alpha: 0.88),
-                                  fontSize: _fontSize,
-                                  height: 1.9,
-                                  letterSpacing: 0.2,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-            ),
-          ],
-        ),
-      ),
-      bottomSheet: _loading
-          ? null
-          : SafeArea(
-              top: false,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
-                decoration: BoxDecoration(
-                  color: background.withValues(alpha: 0.96),
-                  border: Border(
-                    top: BorderSide(color: foreground.withValues(alpha: 0.08)),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    TextButton.icon(
-                      onPressed: _index > 0
-                          ? () => _switchChapter(_index - 1)
-                          : null,
-                      icon: const Icon(Icons.chevron_left_rounded, size: 18),
-                      label: const Text('上一章'),
-                    ),
-                    const Spacer(),
-                    Text(
-                      '${_index + 1} / ${widget.novel.chapters.length}',
-                      style: TextStyle(
-                        color: foreground.withValues(alpha: 0.45),
-                        fontSize: 10.5,
-                      ),
-                    ),
-                    const Spacer(),
-                    TextButton.icon(
-                      onPressed: _index + 1 < widget.novel.chapters.length
-                          ? () => _switchChapter(_index + 1)
-                          : null,
-                      label: const Text('下一章'),
-                      icon: const Icon(Icons.chevron_right_rounded, size: 18),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-    );
-  }
-
-  Future<void> _showFontSheet() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setSheetState) => Padding(
-          padding: const EdgeInsets.fromLTRB(22, 8, 22, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                '文字大小',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  const Text('A', style: TextStyle(fontSize: 12)),
-                  Expanded(
-                    child: Slider(
-                      value: _fontSize,
-                      min: 14,
-                      max: 24,
-                      divisions: 10,
-                      onChanged: (value) {
-                        setState(() => _fontSize = value);
-                        setSheetState(() {});
-                      },
-                    ),
-                  ),
-                  const Text(
-                    'A',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

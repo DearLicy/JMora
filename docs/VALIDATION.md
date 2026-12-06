@@ -610,3 +610,18 @@ flutter test --no-pub                                     -> 112 tests passed
 - `dart format --output=none --set-exit-if-changed lib test` 通过。
 - `flutter analyze --no-pub` 无问题。
 - `flutter test --no-pub` 135 项全部通过。
+
+## 0.8.16 原生小说阅读器
+
+- 新增独立 `JmNovelReaderPage`，顶部/底部控制层通过正文点击切换，4 秒后自动隐藏；指针移动阈值避免滚动或长按选择误触。
+- 新增目录底部面板，覆盖当前章节、NEW、需登录和需购买状态；240 章目录在 320×568、1.6 倍字体下可滚动且无布局异常。
+- 新增 `JmNovelReaderStore`，按小说 ID 保存章节 ID、章节序号和滚动比例；详情页按上次章节显示“继续阅读”，并在切后台、滚动、切章和退出时保存。
+- 新增浅色、护眼、深色主题和字号、行距、段间距设置，修改立即预览并通过 SharedPreferences 持久化。
+- 正文按单换行/段落解析，长段落在句读处拆分；桌面正文限制约 860px 舒适阅读宽度，手机和横屏保持自适应间距。
+- `test/jm_novel_reader_test.dart` 共 17 项测试，覆盖成功、失败重试、空章节、锁定目录、首尾边界、目录切章、设置持久化、章节/滚动恢复、滚动保存、沉浸控制层、返回保存、长目录、320×568、844×390、1440×900 和 1.6 倍字体。
+- 同一组 17 项测试在 VM 与 Flutter Web Chrome 平台均通过。
+- 临时 Widget 截图检查 390×844 手机与 1440×900 桌面布局，确认桌面正文居中限宽；检查后删除临时测试和截图。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，89 个文件无变更。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 152 项全部通过。
+- 未在本机生成 APK/IPA；五端产物继续交给 GitHub Actions。

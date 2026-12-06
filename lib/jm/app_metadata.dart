@@ -1,15 +1,15 @@
 abstract final class JmAppMetadata {
-  static const String version = '0.8.15';
-  static const String build = '33';
+  static const String version = '0.8.16';
+  static const String build = '34';
   static const String versionLabel = 'v$version ($build)';
-  static const String releaseTitle = '影片系列与续播版';
+  static const String releaseTitle = '原生小说阅读器版';
   static const List<String> releaseNotes = [
-    '影片详情新增官方视频系列入口，切换系列时替换当前详情页，避免连续观看堆积重复路由。',
-    '视频播放进度按影片 ID 本地保存，暂停、拖动、退出、切后台和定时播放时自动更新，再次打开显示续播位置。',
-    '接近结尾或刚开头时自动清理过期进度，避免下次从片尾或无效位置继续。',
-    '视频续播提示、系列卡片和详情页均保持手机、桌面、Web 和放大字体布局。',
-    '图集浏览器、阅读器、标签屏蔽及全部既有功能继续保留。',
-    '版本提升到 0.8.15+33，五端产物继续由 GitHub Actions 构建。',
+    '小说阅读器重构为独立沉浸页面：点击正文显示或隐藏控制层，4 秒后自动隐藏，支持文本选择且不与滚动、返回按钮抢手势。',
+    '新增完整目录面板，标出当前章节、NEW 与需登录/需购买章节；超长目录可滚动并自动定位当前阅读位置。',
+    '按小说保存章节 ID、章节序号与滚动比例，详情页显示“继续阅读”，切后台、滚动、切换章节和退出时自动保存。',
+    '新增浅色、护眼、深色三套阅读主题，以及字号、行距和段间距设置；所有偏好立即预览并持久化。',
+    '正文改为按行/段落解析并增加桌面舒适阅读宽度，顶部与底部控制层使用手机悬浮条和桌面居中布局。',
+    '加载失败、空章节、锁定章节和首尾章节边界均有明确状态；版本提升到 0.8.16+34。',
   ];
   static const String githubOwner = 'DearLicy';
   static const String githubRepo = 'JMora';
