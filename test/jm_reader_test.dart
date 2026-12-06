@@ -125,6 +125,8 @@ Future<JmPreferencesController> _pumpReader(
   Size size = const Size(390, 844),
   double textScale = 1,
   String readId = 'read-1',
+  bool preloadImages = false,
+  JmReaderPreloadImages? imagePreloader,
 }) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -170,7 +172,8 @@ Future<JmPreferencesController> _pumpReader(
           chapters: chapters,
           initialPage: initialPage,
           imageBuilder: _variableHeightImage,
-          preloadImages: false,
+          preloadImages: preloadImages,
+          imagePreloader: imagePreloader,
         ),
       ),
     ),
@@ -288,6 +291,100 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('paged reader double tap zooms and page changes reset it', (
+    tester,
+  ) async {
+    await _pumpReader(tester, mode: 'paged');
+    final surface = find.byKey(const ValueKey('jm-reader-zoom-page-0'));
+    final center = tester.getCenter(surface);
+
+    await tester.tapAt(center);
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tapAt(center);
+    await tester.pump(const Duration(milliseconds: 280));
+    expect(find.byKey(const ValueKey('jm-reader-zoom')), findsOneWidget);
+    expect(find.text('2.5x'), findsOneWidget);
+    expect(_topBar(tester).page, 1);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(_topBar(tester).page, 2);
+    expect(find.byKey(const ValueKey('jm-reader-zoom')), findsNothing);
+
+    final nextSurface = find.byKey(const ValueKey('jm-reader-zoom-page-1'));
+    final nextCenter = tester.getCenter(nextSurface);
+    await tester.tapAt(nextCenter);
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tapAt(nextCenter);
+    await tester.pump(const Duration(milliseconds: 280));
+    expect(find.text('2.5x'), findsOneWidget);
+
+    await tester.tapAt(nextCenter);
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tapAt(nextCenter);
+    await tester.pump(const Duration(milliseconds: 280));
+    expect(find.byKey(const ValueKey('jm-reader-zoom')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('single taps still turn pages after zoom surface is added', (
+    tester,
+  ) async {
+    await _pumpReader(tester, mode: 'paged');
+    final size = tester.getSize(
+      find.byKey(const ValueKey('jm-reader-zoom-page-0')),
+    );
+
+    await tester.tapAt(Offset(size.width - 18, size.height / 2));
+    await tester.pump(const Duration(milliseconds: 360));
+    await tester.pumpAndSettle();
+    expect(_topBar(tester).page, 2);
+
+    await tester.tapAt(const Offset(24, 300));
+    await tester.pump(const Duration(milliseconds: 360));
+    await tester.pumpAndSettle();
+    expect(_topBar(tester).page, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('paged reader supports pinch zoom and resets on mode switch', (
+    tester,
+  ) async {
+    await _pumpReader(tester, mode: 'paged');
+    final surface = find.byKey(const ValueKey('jm-reader-zoom-page-0'));
+    final center = tester.getCenter(surface);
+    final first = await tester.startGesture(
+      center - const Offset(28, 0),
+      pointer: 1,
+    );
+    final second = await tester.startGesture(
+      center + const Offset(28, 0),
+      pointer: 2,
+    );
+    await tester.pump();
+    await first.moveTo(center - const Offset(90, 0));
+    await second.moveTo(center + const Offset(90, 0));
+    await tester.pump(const Duration(milliseconds: 80));
+    await first.up();
+    await second.up();
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('jm-reader-zoom')), findsOneWidget);
+    final viewer = tester.widget<InteractiveViewer>(
+      find.byType(InteractiveViewer),
+    );
+    expect(
+      viewer.transformationController!.value.getMaxScaleOnAxis(),
+      greaterThan(1.5),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('jm-reader-mode')));
+    await tester.pumpAndSettle();
+    expect(_bottomBar(tester).horizontal, isFalse);
+    expect(find.byKey(const ValueKey('jm-reader-zoom')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('vertical page labels follow laid-out bounds, not scroll ratio', (
     tester,
   ) async {
@@ -331,6 +428,33 @@ void main() {
       find.byKey(const ValueKey('jm-reader-previous-chapter')),
     );
     expect(previousAfterSwitch.onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('near the chapter end the next chapter is prefetched once', (
+    tester,
+  ) async {
+    final api = _ReaderApi();
+    final preloaded = <String>[];
+    await _pumpReader(
+      tester,
+      api: api,
+      mode: 'paged',
+      initialPage: 4,
+      preloadImages: true,
+      imagePreloader: (context, urls, limit) async {
+        preloaded.addAll(urls);
+      },
+    );
+
+    expect(api.requestedIds, containsAllInOrder(['read-1', 'read-2']));
+    expect(preloaded, contains('second-page-1'));
+    expect(preloaded, contains('second-page-2'));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(_topBar(tester).page, 5);
+    expect(api.requestedIds.where((id) => id == 'read-2').length, 1);
     expect(tester.takeException(), isNull);
   });
 

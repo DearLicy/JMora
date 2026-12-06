@@ -668,3 +668,16 @@ flutter test --no-pub                                     -> 112 tests passed
 - `flutter analyze --no-pub` 无问题。
 - `flutter test --no-pub` 192 项全部通过。
 - 未在本机生成 APK/IPA/Web zip；五端正式产物继续交给 GitHub Actions。
+
+## 0.8.20 漫画阅读器缩放与下一话预取
+
+- 新增 `JmZoomableImage` 阅读画布，横向模式支持双击在点击位置放大 2.5 倍、双指 1–4 倍连续缩放，再次双击恢复原始比例。
+- 缩放倍率显示在原生底部控制栏；翻页、纵横模式切换、画幅适配切换和章节替换都会复位 Transform。
+- 单指点击通过独立 Pointer Listener 记录位置，单击左右区域翻页、中央区域切换控制栏，避免缩放手势抢占原生点击。
+- 接近章节末尾两页时自动预取下一话 `getRead` 数据与最多 6 张图片；同一章节只预取一次，遵循预加载开关，失败不阻塞当前章节。
+- `test/jm_reader_test.dart` 扩展为 14 项，覆盖双击、双指、倍率、复位、单击翻页、模式同步、章节边界、下一话预取、键盘和四端布局。
+- 同一组 14 项测试在 VM 与 Flutter Web Chrome 平台均通过。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，98 个文件无变更。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 196 项全部通过。
+- 未在本机生成 APK/IPA/Web zip；五端正式产物继续交给 GitHub Actions。

@@ -15,11 +15,18 @@ import '../widgets/jm_pressable.dart';
 import '../widgets/jm_scrambled_image.dart';
 import '../widgets/jm_ui.dart';
 import '../widgets/jm_widgets.dart';
+import '../widgets/jm_zoomable_image.dart';
 
 final ThemeData _readerTheme = buildJmTheme(Brightness.dark);
 
 typedef JmReaderImageBuilder =
     Widget Function(BuildContext context, JmImagePage image, BoxFit fit);
+typedef JmReaderPreloadImages =
+    Future<void> Function(
+      BuildContext context,
+      Iterable<String> urls,
+      int limit,
+    );
 
 class JmReaderPage extends StatefulWidget {
   const JmReaderPage({
@@ -33,6 +40,7 @@ class JmReaderPage extends StatefulWidget {
     this.initialPage = 1,
     this.imageBuilder,
     this.preloadImages = true,
+    this.imagePreloader,
   });
 
   final String readId;
@@ -44,6 +52,7 @@ class JmReaderPage extends StatefulWidget {
   final int initialPage;
   final JmReaderImageBuilder? imageBuilder;
   final bool preloadImages;
+  final JmReaderPreloadImages? imagePreloader;
 
   @override
   State<JmReaderPage> createState() => _JmReaderPageState();
@@ -59,10 +68,13 @@ class _JmReaderPageState extends State<JmReaderPage> {
   late int _preloadLimit;
   bool _controlsVisible = true;
   late int _page = widget.initialPage < 1 ? 1 : widget.initialPage;
+  double _zoomScale = 1;
+  int _zoomResetToken = 0;
   Timer? _hideTimer;
   final _verticalProgress = ValueNotifier<double>(0);
   final _itemScroll = ItemScrollController();
   final _itemPositions = ItemPositionsListener.create();
+  final Set<String> _prefetchedChapterIds = {};
   late final _pages = PageController(initialPage: _page - 1);
   late final List<JmChapter> _orderedChapters;
   int _verticalJumpAttempts = 0;
@@ -250,6 +262,8 @@ class _JmReaderPageState extends State<JmReaderPage> {
     final count = _read?.images.length ?? 0;
     setState(() {
       _horizontal = horizontal;
+      _zoomScale = 1;
+      _zoomResetToken++;
       if (visiblePage != null) _page = visiblePage.clamp(1, count).toInt();
       if (!horizontal) {
         _verticalProgress.value = count <= 1 ? 0 : (_page - 1) / (count - 1);
@@ -267,19 +281,28 @@ class _JmReaderPageState extends State<JmReaderPage> {
     _scheduleHide();
   }
 
-  void _handleSurfaceTap(TapUpDetails details) {
-    final width = MediaQuery.sizeOf(context).width;
+  void _handleSurfaceTap(Offset localPosition, double width) {
     if (_horizontal && _tapToTurn) {
-      if (details.localPosition.dx < width * 0.24) {
+      if (localPosition.dx < width * 0.24) {
         _goToPage(_page - 1);
         return;
       }
-      if (details.localPosition.dx > width * 0.76) {
+      if (localPosition.dx > width * 0.76) {
         _goToPage(_page + 1);
         return;
       }
     }
     _toggleControls();
+  }
+
+  void _handleZoomChanged(double scale) {
+    final next = scale.clamp(1.0, 4.0);
+    if ((next - _zoomScale).abs() < 0.02) return;
+    setState(() {
+      _zoomScale = next;
+      _controlsVisible = true;
+    });
+    _scheduleHide();
   }
 
   int? _verticalPageUnderAnchor() {
@@ -548,21 +571,17 @@ class _JmReaderPageState extends State<JmReaderPage> {
             body: Stack(
               fit: StackFit.expand,
               children: [
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTapUp: _handleSurfaceTap,
-                  child: _loading
-                      ? const Center(
-                          child: CircularProgressIndicator(
-                            color: JmColors.accent,
-                          ),
-                        )
-                      : _error != null
-                      ? _ReaderError(message: _error!, onRetry: _load)
-                      : read == null
-                      ? const _ReaderError(message: '没有可阅读的画页')
-                      : _buildContent(read),
-                ),
+                _loading
+                    ? const Center(
+                        child: CircularProgressIndicator(
+                          color: JmColors.accent,
+                        ),
+                      )
+                    : _error != null
+                    ? _ReaderError(message: _error!, onRetry: _load)
+                    : read == null
+                    ? const _ReaderError(message: '没有可阅读的画页')
+                    : _buildContent(read),
                 JmReaderTopBar(
                   visible: _controlsVisible,
                   title: widget.title,
@@ -591,48 +610,64 @@ class _JmReaderPageState extends State<JmReaderPage> {
   }
 
   Widget _buildContent(JmReadData read) {
-    if (_horizontal) {
-      return PageView.builder(
-        controller: _pages,
-        itemCount: read.images.length,
-        onPageChanged: (index) {
-          setState(() => _page = index + 1);
-          unawaited(_rememberPage(_page));
-          unawaited(_warmAround(_page));
-          _scheduleHide();
-        },
-        itemBuilder: (context, index) {
-          return InteractiveViewer(
-            minScale: 1,
-            maxScale: 4,
-            child: SizedBox.expand(
-              child: _buildImage(
-                read.images[index],
-                _fitWidth ? BoxFit.fitWidth : BoxFit.contain,
-              ),
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (_horizontal) {
+          return PageView.builder(
+            controller: _pages,
+            itemCount: read.images.length,
+            onPageChanged: (index) {
+              setState(() {
+                _page = index + 1;
+                _zoomScale = 1;
+                _zoomResetToken++;
+              });
+              unawaited(_rememberPage(_page));
+              unawaited(_warmAround(_page));
+              _scheduleHide();
+            },
+            itemBuilder: (context, index) {
+              return JmZoomableImage(
+                key: ValueKey('jm-reader-zoom-page-$index'),
+                resetToken: _zoomResetToken,
+                onTapPosition: (position) {
+                  _handleSurfaceTap(position, constraints.maxWidth);
+                },
+                onZoomChanged: _handleZoomChanged,
+                child: SizedBox.expand(
+                  child: _buildImage(
+                    read.images[index],
+                    _fitWidth ? BoxFit.fitWidth : BoxFit.contain,
+                  ),
+                ),
+              );
+            },
           );
-        },
-      );
-    }
-    return ScrollablePositionedList.builder(
-      key: const ValueKey('jm-reader-vertical-list'),
-      itemScrollController: _itemScroll,
-      itemPositionsListener: _itemPositions,
-      physics: const BouncingScrollPhysics(
-        parent: AlwaysScrollableScrollPhysics(),
-      ),
-      padding: const EdgeInsets.only(bottom: 24),
-      itemCount: read.images.length,
-      itemBuilder: (context, index) {
-        return Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: _fitWidth ? 0 : 10,
-            vertical: 1,
-          ),
-          child: _buildImage(
-            read.images[index],
-            _fitWidth ? BoxFit.fitWidth : BoxFit.contain,
+        }
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (_) => _toggleControls(),
+          child: ScrollablePositionedList.builder(
+            key: const ValueKey('jm-reader-vertical-list'),
+            itemScrollController: _itemScroll,
+            itemPositionsListener: _itemPositions,
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            padding: const EdgeInsets.only(bottom: 24),
+            itemCount: read.images.length,
+            itemBuilder: (context, index) {
+              return Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: _fitWidth ? 0 : 10,
+                  vertical: 1,
+                ),
+                child: _buildImage(
+                  read.images[index],
+                  _fitWidth ? BoxFit.fitWidth : BoxFit.contain,
+                ),
+              );
+            },
           ),
         );
       },
@@ -680,6 +715,7 @@ class _JmReaderPageState extends State<JmReaderPage> {
               : verticalProgress,
           horizontal: _horizontal,
           fitWidth: _fitWidth,
+          zoomScale: _zoomScale,
           onProgressStart: () {
             _hideTimer?.cancel();
             setState(() => _controlsVisible = true);
@@ -692,7 +728,11 @@ class _JmReaderPageState extends State<JmReaderPage> {
           onToggleMode: () => _setReaderMode(!_horizontal),
           onToggleFit: () {
             final next = !_fitWidth;
-            setState(() => _fitWidth = next);
+            setState(() {
+              _fitWidth = next;
+              _zoomScale = 1;
+              _zoomResetToken++;
+            });
             unawaited(
               context.read<JmPreferencesController>().setReaderFitWidth(next),
             );
@@ -721,11 +761,42 @@ class _JmReaderPageState extends State<JmReaderPage> {
     final radius = (_preloadLimit / 2).ceil();
     final start = (page - radius).clamp(1, read.images.length);
     final end = (page + radius).clamp(1, read.images.length);
-    await preloadJmImages(
-      context,
+    await _preloadUrls(
       read.images.sublist(start - 1, end).map((image) => image.url),
       limit: _preloadLimit,
     );
+    if (mounted) _prefetchNextChapter(page);
+  }
+
+  Future<void> _preloadUrls(Iterable<String> urls, {required int limit}) {
+    final preloader = widget.imagePreloader;
+    if (preloader != null) return preloader(context, urls, limit);
+    return preloadJmImages(context, urls, limit: limit);
+  }
+
+  void _prefetchNextChapter(int page) {
+    final read = _read;
+    final next = _nextChapter;
+    if (!widget.preloadImages || read == null || next == null) return;
+    final threshold = (read.images.length - 2).clamp(1, read.images.length);
+    if (page < threshold || !_prefetchedChapterIds.add(next.id)) return;
+    unawaited(_performNextChapterPrefetch(next));
+  }
+
+  Future<void> _performNextChapterPrefetch(JmChapter chapter) async {
+    try {
+      final read = await context.read<JmAppController>().api.getRead(
+        chapter.id,
+      );
+      if (!mounted || read.images.isEmpty) return;
+      final limit = _preloadLimit.clamp(2, 6).toInt();
+      await _preloadUrls(
+        read.images.take(limit).map((image) => image.url),
+        limit: limit,
+      );
+    } catch (_) {
+      _prefetchedChapterIds.remove(chapter.id);
+    }
   }
 
   Future<void> _rememberPage(int page) async {
@@ -815,6 +886,7 @@ class _JmReaderPageState extends State<JmReaderPage> {
           initialPage: 1,
           imageBuilder: widget.imageBuilder,
           preloadImages: widget.preloadImages,
+          imagePreloader: widget.imagePreloader,
         ),
       ),
     );
@@ -837,6 +909,7 @@ class _JmReaderPageState extends State<JmReaderPage> {
           initialPage: 1,
           imageBuilder: widget.imageBuilder,
           preloadImages: widget.preloadImages,
+          imagePreloader: widget.imagePreloader,
         ),
       ),
     );
@@ -1048,6 +1121,7 @@ class JmReaderBottomBar extends StatelessWidget {
     required this.progress,
     required this.horizontal,
     required this.fitWidth,
+    this.zoomScale = 1,
     required this.onProgressStart,
     required this.onProgressChanged,
     required this.onProgressEnd,
@@ -1062,6 +1136,7 @@ class JmReaderBottomBar extends StatelessWidget {
   final double progress;
   final bool horizontal;
   final bool fitWidth;
+  final double zoomScale;
   final VoidCallback onProgressStart;
   final ValueChanged<double> onProgressChanged;
   final VoidCallback onProgressEnd;
@@ -1088,6 +1163,7 @@ class JmReaderBottomBar extends StatelessWidget {
           pageLabel: pageLabel,
           percent: percent,
           progress: clampedProgress,
+          zoomScale: zoomScale,
           dense: dense || wide,
           onProgressStart: onProgressStart,
           onProgressChanged: onProgressChanged,
@@ -1237,6 +1313,7 @@ class _ReaderProgress extends StatelessWidget {
     required this.pageLabel,
     required this.percent,
     required this.progress,
+    required this.zoomScale,
     required this.dense,
     required this.onProgressStart,
     required this.onProgressChanged,
@@ -1248,6 +1325,7 @@ class _ReaderProgress extends StatelessWidget {
   final String pageLabel;
   final int percent;
   final double progress;
+  final double zoomScale;
   final bool dense;
   final VoidCallback onProgressStart;
   final ValueChanged<double> onProgressChanged;
@@ -1333,6 +1411,31 @@ class _ReaderProgress extends StatelessWidget {
                 ),
               ),
             ),
+            if (zoomScale > 1.01) ...[
+              const SizedBox(width: 8),
+              DecoratedBox(
+                key: const ValueKey('jm-reader-zoom'),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.09),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  child: Text(
+                    '${zoomScale.toStringAsFixed(1)}x',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
         SizedBox(height: dense ? 34 : 40, child: slider),
