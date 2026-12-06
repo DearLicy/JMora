@@ -2,6 +2,33 @@
 
 All notable changes to JMora are documented here.
 
+## [0.8.26] - 2026-12-06
+
+### Added
+
+- 首页新增“继续观看”横向轨道，展示本机最近视频历史。
+- 首页视频卡片支持自动续播、进度/剩余时长和单条移除。
+
+### Changed
+
+- 移动端“继续观看”位于快捷入口与精选推荐之间，桌面端位于快捷入口与编辑精选之间。
+- 首页刷新会同步重读视频历史；影片页、个人中心和首页共享 `JmVideoHistoryStore`。
+- 继续阅读与继续观看保持独立轨道，避免阅读和视频内容互相混淆。
+
+### Fixed
+
+- 修复首页只能恢复漫画/小说/专栏、无法快速恢复最近视频的问题。
+- 修复桌面首页缺少视频历史入口的问题。
+- 修复首页移除观看记录后轨道不能立即消失的问题。
+
+### Verified
+
+- 新增移动端首页继续观看、桌面端继续观看与移除测试。
+- 相关测试在 VM 与 Flutter Web Chrome 平台均通过。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，103 个文件无变更。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 215 项全部通过。
+
 ## [0.8.25] - 2026-12-06
 
 ### Added

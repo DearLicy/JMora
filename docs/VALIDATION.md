@@ -745,3 +745,16 @@ flutter test --no-pub                                     -> 112 tests passed
 - `flutter analyze --no-pub` 无问题。
 - `flutter test --no-pub` 213 项全部通过。
 - 未在本机生成 APK/IPA/Web zip；五端正式产物继续交给 GitHub Actions。
+
+## 0.8.26 首页继续观看
+
+- 首页读取 `JmVideoHistoryStore`，在移动端和桌面端分别渲染独立“继续观看”横向轨道。
+- 视频卡片复用 `JmVideoHistoryCard`，点击进入详情并自动续播，支持单条移除。
+- 继续阅读与继续观看保持独立轨道，不会将漫画/小说/专栏历史与视频历史混合。
+- 首页刷新、打开详情返回后都会同步重新读取观看历史。
+- 新增移动端首页继续观看、桌面端继续观看与移除测试。
+- 相关测试在 VM 与 Flutter Web Chrome 平台均通过。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，103 个文件无变更。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 215 项全部通过。
+- 未在本机生成 APK/IPA/Web zip；五端正式产物继续交给 GitHub Actions。

@@ -1611,6 +1611,80 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('home shows local video continue watching and removes it', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final entry = JmVideoHistoryEntry(
+      contentId: 'home-video',
+      title: '首页继续观看',
+      poster: '',
+      videoType: 'movie',
+      position: const Duration(seconds: 45),
+      duration: const Duration(minutes: 2),
+      updatedAt: 1,
+    );
+    await tester.pumpWidget(
+      await _app(
+        const JmHomePage(),
+        initialValues: {
+          JmVideoHistoryStore.storageKey: jsonEncode([entry.toJson()]),
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, -520),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('继续观看'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('jm-movie-history-home-video')),
+      findsOneWidget,
+    );
+    expect(find.text('首页继续观看'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('jm-movie-history-remove-home-video')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('继续观看'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('desktop home exposes the video continue rail', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final entry = JmVideoHistoryEntry(
+      contentId: 'desktop-home-video',
+      title: '桌面继续观看',
+      poster: '',
+      videoType: 'video',
+      position: const Duration(seconds: 55),
+      duration: const Duration(minutes: 3),
+      updatedAt: 2,
+    );
+    await tester.pumpWidget(
+      await _app(
+        const JmHomePage(),
+        initialValues: {
+          JmVideoHistoryStore.storageKey: jsonEncode([entry.toJson()]),
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('继续观看'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('jm-movie-history-desktop-home-video')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('detail more menu exposes real secondary actions', (
     tester,
   ) async {

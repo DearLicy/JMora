@@ -7,21 +7,31 @@ import '../auth/jm_app_controller.dart';
 import '../auth/jm_preferences_controller.dart';
 import '../layout/jm_layout.dart';
 import '../models/jm_models.dart';
+import '../models/jm_movie_models.dart' show JmMovieSummary;
 import '../services/jm_image_preload.dart';
+import '../services/jm_video_history_store.dart';
 import '../theme/jm_theme.dart';
+import '../utils/jm_format.dart';
 import '../widgets/jm_feature_strip.dart';
 import '../widgets/jm_pressable.dart';
 import '../widgets/jm_refresh_indicator.dart';
 import '../widgets/jm_ui.dart';
+import '../widgets/jm_video_history_card.dart';
 import '../widgets/jm_widgets.dart';
 import 'detail_page.dart';
+import 'movie_detail_page.dart';
 import 'notifications_page.dart';
 import 'reading_history_resume.dart';
 import 'routes_sheet.dart';
 import 'search_page.dart';
 
 class JmHomePage extends StatefulWidget {
-  const JmHomePage({super.key});
+  const JmHomePage({
+    super.key,
+    this.videoHistoryStore = const JmVideoHistoryStore(),
+  });
+
+  final JmVideoHistoryStore videoHistoryStore;
 
   @override
   State<JmHomePage> createState() => _JmHomePageState();
@@ -32,6 +42,7 @@ class _JmHomePageState extends State<JmHomePage>
   final _scroll = ScrollController();
   List<JmPromoteSection> _sections = const [];
   List<JmComicSummary> _latest = const [];
+  List<JmVideoHistoryEntry> _videoHistory = const [];
   String? _error;
   bool _loading = true;
   bool _loadingMore = false;
@@ -48,6 +59,7 @@ class _JmHomePageState extends State<JmHomePage>
     super.initState();
     _scroll.addListener(_onScroll);
     _load();
+    unawaited(_loadVideoHistory());
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadUnread());
   }
 
@@ -60,6 +72,7 @@ class _JmHomePageState extends State<JmHomePage>
   }
 
   Future<void> _load({bool silent = false}) async {
+    unawaited(_loadVideoHistory());
     if (!silent) {
       setState(() {
         _loading = true;
@@ -89,6 +102,40 @@ class _JmHomePageState extends State<JmHomePage>
         _error = error.toString();
       });
     }
+  }
+
+  Future<void> _loadVideoHistory() async {
+    final history = await widget.videoHistoryStore.readAll();
+    if (!mounted) return;
+    setState(() => _videoHistory = history);
+  }
+
+  Future<void> _openVideoHistory(JmVideoHistoryEntry entry) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => JmMovieDetailPage(
+          id: entry.contentId,
+          videoType: entry.videoType,
+          summary: JmMovieSummary(
+            id: entry.contentId,
+            title: entry.title,
+            photo: entry.poster,
+            date: '',
+            views: 0,
+            videoType: entry.videoType,
+            duration: jmDurationLabel(entry.duration.inSeconds),
+            description: '',
+          ),
+          autoPlay: true,
+        ),
+      ),
+    );
+    if (mounted) await _loadVideoHistory();
+  }
+
+  Future<void> _removeVideoHistory(JmVideoHistoryEntry entry) async {
+    await widget.videoHistoryStore.remove(entry.contentId);
+    await _loadVideoHistory();
   }
 
   void _onScroll() {
@@ -254,6 +301,15 @@ class _JmHomePageState extends State<JmHomePage>
             const SliverToBoxAdapter(
               child: JmPrimaryShortcutStrip(horizontalPadding: 28),
             ),
+            if (_videoHistory.isNotEmpty)
+              SliverToBoxAdapter(
+                child: _ContinueWatchingRail(
+                  items: _videoHistory.take(6).toList(growable: false),
+                  horizontalPadding: 28,
+                  onTap: _openVideoHistory,
+                  onRemove: _removeVideoHistory,
+                ),
+              ),
             if (promoted.isNotEmpty)
               SliverToBoxAdapter(
                 child: Padding(
@@ -415,6 +471,14 @@ class _JmHomePageState extends State<JmHomePage>
                               .take(6)
                               .toList(growable: false),
                           onTap: _continueReading,
+                        ),
+                      ),
+                    if (_videoHistory.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: _ContinueWatchingRail(
+                          items: _videoHistory.take(6).toList(growable: false),
+                          onTap: _openVideoHistory,
+                          onRemove: _removeVideoHistory,
                         ),
                       ),
                     if (featured.isNotEmpty) ...[
@@ -750,6 +814,59 @@ class _ContinueReadingRail extends StatelessWidget {
                     ],
                   ),
                 ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ContinueWatchingRail extends StatelessWidget {
+  const _ContinueWatchingRail({
+    required this.items,
+    required this.onTap,
+    required this.onRemove,
+    this.horizontalPadding = 16,
+  });
+
+  final List<JmVideoHistoryEntry> items;
+  final ValueChanged<JmVideoHistoryEntry> onTap;
+  final ValueChanged<JmVideoHistoryEntry> onRemove;
+  final double horizontalPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            22,
+            horizontalPadding,
+            12,
+          ),
+          child: const JmSectionHeading(
+            title: '继续观看',
+            subtitle: '电影、视频与写真从上次位置继续',
+          ),
+        ),
+        SizedBox(
+          height: 168,
+          child: ListView.separated(
+            padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (context, index) {
+              final item = items[index];
+              return JmVideoHistoryCard(
+                entry: item,
+                onTap: () => onTap(item),
+                onRemove: () => onRemove(item),
               );
             },
           ),
