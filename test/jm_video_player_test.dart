@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jmora/jm/pages/video_player_page.dart';
+import 'package:jmora/jm/services/jm_video_history_store.dart';
 import 'package:jmora/jm/services/jm_video_preferences_store.dart';
 import 'package:jmora/jm/services/jm_video_progress_store.dart';
 import 'package:jmora/jm/theme/jm_theme.dart';
@@ -495,6 +496,31 @@ void main() {
     expect(clearStore.clears, contains('video-2'));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('video playback writes a resumable recent-history entry', (
+    tester,
+  ) async {
+    final controller = _FakeVideoController()
+      ..currentPosition = const Duration(seconds: 50)
+      ..totalDuration = const Duration(seconds: 120);
+    await _pumpPlayer(
+      tester,
+      controller,
+      contentId: 'video-history-1',
+      videoType: 'cos',
+    );
+    await tester.tap(find.byKey(const ValueKey('jm-video-play')));
+    await tester.pumpAndSettle();
+
+    final history = await const JmVideoHistoryStore().readAll();
+    expect(history, hasLength(1));
+    expect(history.single.contentId, 'video-history-1');
+    expect(history.single.title, '测试影片');
+    expect(history.single.videoType, 'cos');
+    expect(history.single.position, const Duration(seconds: 50));
+    expect(history.single.progress, closeTo(50 / 120, 0.001));
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Future<void> _pumpPlayer(
@@ -504,6 +530,7 @@ Future<void> _pumpPlayer(
   String fullUrl = '',
   double textScale = 1,
   String contentId = '',
+  String videoType = 'movie',
   JmVideoProgressStore progressStore = const JmVideoProgressStore(),
 }) async {
   await tester.binding.setSurfaceSize(size);
@@ -522,6 +549,7 @@ Future<void> _pumpPlayer(
         title: '测试影片',
         fullUrl: fullUrl,
         contentId: contentId,
+        videoType: videoType,
         progressStore: progressStore,
         controllerFactory: () => controller,
       ),

@@ -95,6 +95,7 @@ class _JmMovieDetailPageState extends State<JmMovieDetailPage> {
         poster: detail.video.photo,
         fullUrl: detail.fullUrl,
         contentId: detail.video.id.isEmpty ? widget.id : detail.video.id,
+        videoType: widget.videoType,
         nextEpisodeTitle: nextEpisode?.title ?? '',
       );
       final decision = await Navigator.of(context).push<JmVideoPlayerDecision>(

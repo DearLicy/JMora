@@ -20,6 +20,7 @@ import 'package:jmora/jm/pages/movie_detail_page.dart';
 import 'package:jmora/jm/pages/novel_pages.dart';
 import 'package:jmora/jm/pages/search_page.dart';
 import 'package:jmora/jm/pages/video_player_page.dart';
+import 'package:jmora/jm/services/jm_video_history_store.dart';
 import 'package:jmora/jm/theme/jm_theme.dart';
 
 const _comic = JmComicSummary(
@@ -205,6 +206,18 @@ class _MovieSeriesApi extends _FakeJmApi {
       duration: '02:00',
       description: '系列影片',
     );
+  }
+}
+
+class _FailingMoviesApi extends _FakeJmApi {
+  @override
+  Future<JmMoviePage> getMovies(
+    int page, {
+    String videoType = 'movie',
+    String searchQuery = '',
+    String subCategory = '',
+  }) async {
+    throw const JmApiException('影片列表暂时不可用');
   }
 }
 
@@ -702,6 +715,84 @@ void main() {
     expect(find.text('影片'), findsOneWidget);
     expect(find.text('电影'), findsOneWidget);
     expect(find.text('雨夜电影'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('movies page resumes recent viewing and can remove an entry', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final entry = JmVideoHistoryEntry(
+      contentId: 'history-video',
+      title: '继续观看测试',
+      poster: '',
+      videoType: 'video',
+      position: const Duration(seconds: 40),
+      duration: const Duration(minutes: 2),
+      updatedAt: 1,
+    );
+    await tester.pumpWidget(
+      await _app(
+        const JmMoviesPage(),
+        initialValues: {
+          JmVideoHistoryStore.storageKey: jsonEncode([entry.toJson()]),
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('jm-movie-history-section')),
+      findsOneWidget,
+    );
+    expect(find.text('继续观看'), findsOneWidget);
+    expect(find.text('继续观看测试'), findsOneWidget);
+    expect(find.textContaining('已看 33%'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(
+      find.byKey(const ValueKey('jm-movie-history-remove-history-video')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('jm-movie-history-section')),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('recent video history remains usable when the list is offline', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final entry = JmVideoHistoryEntry(
+      contentId: 'offline-video',
+      title: '离线继续观看',
+      poster: '',
+      videoType: 'movie',
+      position: const Duration(seconds: 40),
+      duration: const Duration(minutes: 2),
+      updatedAt: 1,
+    );
+    await tester.pumpWidget(
+      await _app(
+        const JmMoviesPage(),
+        apiOverride: _FailingMoviesApi(),
+        initialValues: {
+          JmVideoHistoryStore.storageKey: jsonEncode([entry.toJson()]),
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('jm-movie-history-section')),
+      findsOneWidget,
+    );
+    expect(find.text('离线继续观看'), findsOneWidget);
+    expect(find.textContaining('影片列表暂时不可用'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

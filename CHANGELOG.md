@@ -2,6 +2,33 @@
 
 All notable changes to JMora are documented here.
 
+## [0.8.24] - 2026-12-06
+
+### Added
+
+- 新增 `JmVideoHistoryStore`，保存视频观看标题、封面、类型、播放位置、总时长和更新时间。
+- 视频页新增“继续观看”横向历史卡片，可直接打开对应详情并自动续播。
+- 历史卡片支持单条移除，最多保留 30 条，按最近观看时间倒序。
+
+### Changed
+
+- 视频播放器在保存续播进度的同时更新本机观看历史。
+- 影片列表加载结构改为 CustomScrollView，继续观看记录位于列表上方。
+- 影片列表加载失败时，本机继续观看记录仍保留展示并可恢复。
+
+### Fixed
+
+- 修复影片缺少本机观看历史、无法从首页或影片页快速继续观看的问题。
+- 修复影片列表离线时本机观看历史被整体隐藏的问题。
+- 修复接近结尾、片头或极短进度会被留在“继续观看”列表的问题。
+
+### Verified
+
+- `test/jm_video_history_store_test.dart` 3 项、播放器历史写入 1 项和影片页历史/离线测试 2 项全部通过。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，102 个文件无变更。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 212 项全部通过。
+
 ## [0.8.23] - 2026-12-06
 
 ### Added

@@ -7,6 +7,7 @@ import '../api/jm_api.dart';
 import '../layout/jm_layout.dart';
 import '../models/jm_movie_models.dart';
 import '../services/jm_image_preload.dart';
+import '../services/jm_video_history_store.dart';
 import '../theme/jm_theme.dart';
 import '../utils/jm_format.dart';
 import '../widgets/jm_pressable.dart';
@@ -16,7 +17,12 @@ import 'movie_detail_page.dart';
 import '../widgets/jm_refresh_indicator.dart';
 
 class JmMoviesPage extends StatefulWidget {
-  const JmMoviesPage({super.key});
+  const JmMoviesPage({
+    super.key,
+    this.historyStore = const JmVideoHistoryStore(),
+  });
+
+  final JmVideoHistoryStore historyStore;
 
   @override
   State<JmMoviesPage> createState() => _JmMoviesPageState();
@@ -35,6 +41,7 @@ class _JmMoviesPageState extends State<JmMoviesPage>
   String _type = 'movie';
   String _query = '';
   List<JmMovieSummary> _items = const [];
+  List<JmVideoHistoryEntry> _history = const [];
   int _page = 1;
   int _total = 0;
   bool _loading = true;
@@ -49,6 +56,7 @@ class _JmMoviesPageState extends State<JmMoviesPage>
     super.initState();
     _scroll.addListener(_onScroll);
     _load();
+    unawaited(_loadHistory());
   }
 
   @override
@@ -91,6 +99,16 @@ class _JmMoviesPageState extends State<JmMoviesPage>
         _error = error.toString();
       });
     }
+  }
+
+  Future<void> _loadHistory() async {
+    final history = await widget.historyStore.readAll();
+    if (!mounted) return;
+    setState(() => _history = history);
+  }
+
+  Future<void> _refreshAll() async {
+    await Future.wait([_load(), _loadHistory()]);
   }
 
   Future<void> _warmImages() async {
@@ -138,6 +156,47 @@ class _JmMoviesPageState extends State<JmMoviesPage>
     _load();
   }
 
+  Future<void> _openMovie(
+    JmMovieSummary movie, {
+    bool resume = false,
+    String? typeOverride,
+  }) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => JmMovieDetailPage(
+          id: movie.id,
+          videoType:
+              typeOverride ??
+              (movie.videoType.isEmpty ? _type : movie.videoType),
+          summary: movie,
+          autoPlay: resume,
+        ),
+      ),
+    );
+    if (mounted) unawaited(_loadHistory());
+  }
+
+  Future<void> _removeHistory(String contentId) async {
+    await widget.historyStore.remove(contentId);
+    await _loadHistory();
+  }
+
+  Future<void> _openHistory(JmVideoHistoryEntry entry) async {
+    await _openMovie(
+      JmMovieSummary(
+        id: entry.contentId,
+        title: entry.title,
+        photo: entry.poster,
+        date: '',
+        views: 0,
+        videoType: entry.videoType,
+        duration: jmDurationLabel(entry.duration.inSeconds),
+        description: '',
+      ),
+      resume: true,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -156,7 +215,7 @@ class _JmMoviesPageState extends State<JmMoviesPage>
                   JmRoundIconButton(
                     icon: Icons.refresh_rounded,
                     semanticLabel: '刷新影片',
-                    onTap: _loading ? () {} : _load,
+                    onTap: _loading ? () {} : _refreshAll,
                   ),
                 ],
               ),
@@ -202,53 +261,282 @@ class _JmMoviesPageState extends State<JmMoviesPage>
               Expanded(
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
-                    : _error != null
-                    ? JmErrorState(message: _error!, onRetry: _load)
-                    : _items.isEmpty
-                    ? const JmEmptyState(title: '没有找到影片')
                     : JmRefreshIndicator(
-                        onRefresh: _load,
-                        child: GridView.builder(
+                        onRefresh: _refreshAll,
+                        child: CustomScrollView(
                           controller: _scroll,
                           physics: const BouncingScrollPhysics(
                             parent: AlwaysScrollableScrollPhysics(),
                           ),
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
-                          gridDelegate: jmComicGridDelegate(
-                            maxCrossAxisExtent: 280,
-                            crossAxisSpacing: 12,
-                            mainAxisSpacing: 16,
-                            childAspectRatio: 0.72,
-                          ),
-                          itemCount: _items.length + (_loadingMore ? 2 : 0),
-                          itemBuilder: (context, index) {
-                            if (index >= _items.length) {
-                              return const Center(
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                          slivers: [
+                            if (_history.isNotEmpty)
+                              SliverToBoxAdapter(
+                                child: _MovieHistorySection(
+                                  entries: _history,
+                                  onOpen: _openHistory,
+                                  onRemove: _removeHistory,
                                 ),
-                              );
-                            }
-                            final movie = _items[index];
-                            return _MovieCard(
-                              movie: movie,
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => JmMovieDetailPage(
-                                    id: movie.id,
-                                    videoType: _type,
-                                    summary: movie,
+                              ),
+                            if (_error != null)
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 32),
+                                  child: JmErrorState(
+                                    message: _error!,
+                                    onRetry: _refreshAll,
+                                  ),
+                                ),
+                              )
+                            else if (_items.isEmpty)
+                              const SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: EdgeInsets.only(top: 40),
+                                  child: JmEmptyState(title: '没有找到影片'),
+                                ),
+                              )
+                            else
+                              SliverPadding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  8,
+                                  16,
+                                  36,
+                                ),
+                                sliver: SliverGrid(
+                                  gridDelegate: jmComicGridDelegate(
+                                    maxCrossAxisExtent: 280,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 16,
+                                    childAspectRatio: 0.72,
+                                  ),
+                                  delegate: SliverChildBuilderDelegate(
+                                    (context, index) {
+                                      if (index >= _items.length) {
+                                        return const Center(
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        );
+                                      }
+                                      final movie = _items[index];
+                                      return _MovieCard(
+                                        movie: movie,
+                                        onTap: () => _openMovie(
+                                          movie,
+                                          typeOverride: _type,
+                                        ),
+                                      );
+                                    },
+                                    childCount:
+                                        _items.length + (_loadingMore ? 2 : 0),
                                   ),
                                 ),
                               ),
-                            );
-                          },
+                          ],
                         ),
                       ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _MovieHistorySection extends StatelessWidget {
+  const _MovieHistorySection({
+    required this.entries,
+    required this.onOpen,
+    required this.onRemove,
+  });
+
+  final List<JmVideoHistoryEntry> entries;
+  final ValueChanged<JmVideoHistoryEntry> onOpen;
+  final ValueChanged<String> onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      key: const ValueKey('jm-movie-history-section'),
+      padding: const EdgeInsets.only(top: 6, bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    '继续观看',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                  ),
+                ),
+                Text(
+                  '${entries.length} 部',
+                  style: const TextStyle(
+                    color: JmColors.muted,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            height: 168,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: entries.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (context, index) {
+                final entry = entries[index];
+                return _MovieHistoryCard(
+                  entry: entry,
+                  onTap: () => onOpen(entry),
+                  onRemove: () => onRemove(entry.contentId),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MovieHistoryCard extends StatelessWidget {
+  const _MovieHistoryCard({
+    required this.entry,
+    required this.onTap,
+    required this.onRemove,
+  });
+
+  final JmVideoHistoryEntry entry;
+  final VoidCallback onTap;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final remaining = entry.duration - entry.position;
+    final percent = (entry.progress * 100).round();
+    return SizedBox(
+      width: 228,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: JmPressable(
+              key: ValueKey('jm-movie-history-${entry.contentId}'),
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(16),
+              semanticLabel: '继续观看 ${entry.title}，已看 $percent%',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          JmCoverImage(
+                            url: entry.poster,
+                            title: entry.title,
+                            radius: 0,
+                          ),
+                          const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Colors.transparent, Color(0xA6000000)],
+                                stops: [0.45, 1],
+                              ),
+                            ),
+                          ),
+                          const Center(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Color(0x99000000),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Padding(
+                                padding: EdgeInsets.all(8),
+                                child: Icon(
+                                  Icons.play_arrow_rounded,
+                                  color: Colors.white,
+                                  size: 24,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: 9,
+                            right: 9,
+                            bottom: 9,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(99),
+                              child: LinearProgressIndicator(
+                                minHeight: 3,
+                                value: entry.progress,
+                                color: JmColors.accent,
+                                backgroundColor: Colors.white.withValues(
+                                  alpha: 0.28,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    entry.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '已看 $percent% · 剩余 ${jmDurationLabel(remaining.inSeconds)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: JmColors.muted,
+                      fontSize: 9.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            top: 6,
+            right: 6,
+            child: Material(
+              color: Colors.black.withValues(alpha: 0.54),
+              shape: const CircleBorder(),
+              child: IconButton(
+                key: ValueKey('jm-movie-history-remove-${entry.contentId}'),
+                onPressed: onRemove,
+                tooltip: '移除观看记录',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(
+                  Icons.close_rounded,
+                  color: Colors.white,
+                  size: 16,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

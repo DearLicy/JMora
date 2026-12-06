@@ -720,3 +720,15 @@ flutter test --no-pub                                     -> 112 tests passed
 - `flutter analyze --no-pub` 无问题。
 - `flutter test --no-pub` 206 项全部通过。
 - 未在本机生成 APK/IPA/Web zip；五端正式产物继续交给 GitHub Actions。
+
+## 0.8.24 视频观看历史
+
+- 新增 `JmVideoHistoryEntry` 与 `JmVideoHistoryStore`：保存内容 ID、标题、封面、类型、播放位置、总时长和更新时间，最多 30 条并按最近观看倒序。
+- 播放器保存续播进度时同步写入观看历史；已看完、片头和接近结尾的记录自动移除。
+- 影片页使用 CustomScrollView，顶部展示“继续观看”卡片，点击可进入详情并自动续播，支持单条移除。
+- 影片列表加载失败时，本地继续观看历史仍然保留展示和恢复入口。
+- `test/jm_video_history_store_test.dart` 3 项、播放器历史写入 1 项和影片页历史/离线测试 2 项全部通过。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，102 个文件无变更。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 212 项全部通过。
+- 未在本机生成 APK/IPA/Web zip；五端正式产物继续交给 GitHub Actions。

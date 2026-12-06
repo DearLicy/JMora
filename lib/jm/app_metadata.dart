@@ -1,14 +1,15 @@
 abstract final class JmAppMetadata {
-  static const String version = '0.8.23';
-  static const String build = '41';
+  static const String version = '0.8.24';
+  static const String build = '42';
   static const String versionLabel = 'v$version ($build)';
-  static const String releaseTitle = '影片系列连续播放版';
+  static const String releaseTitle = '继续观看视频版';
   static const List<String> releaseNotes = [
-    '视频播放完成后，如果存在后续系列，会在重播按钮下方直接显示下一集标题和原生下一集按钮。',
-    '选择下一集后播放器返回系列决策，影片详情自动替换到下一集并继续自动播放，无需返回列表重新查找。',
-    '当前影片没有任何可播放地址时会显示明确提示，不再出现点击播放无响应。',
-    '新增播放器结束态、下一集结果回传、系列详情替换和自动播放串联测试，并保持倍速、静音、横屏与五端布局验证通过。',
-    '版本提升到 0.8.23+41，五端产物继续由 GitHub Actions 构建。',
+    '影片页新增本机“继续观看”历史，播放器会记录进度、封面、标题和类型，最多保留 30 条。',
+    '影片页顶部展示继续观看横滑卡片，点击直接进入对应详情并自动继续播放，支持单条移除。',
+    '观看记录在影片列表离线或加载失败时仍然可用，不会因为网络问题丢失本地恢复入口。',
+    '只保留可恢复进度，已看完、片头或接近结尾的记录会自动清理。',
+    '新增历史存储、播放器写入、影片页展示、离线可用与移除测试，并保持系列连续播放和播放偏好验证。',
+    '版本提升到 0.8.24+42，五端产物继续由 GitHub Actions 构建。',
   ];
   static const String githubOwner = 'DearLicy';
   static const String githubRepo = 'JMora';

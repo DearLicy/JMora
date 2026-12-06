@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/jm_theme.dart';
 import '../services/jm_video_preferences_store.dart';
+import '../services/jm_video_history_store.dart';
 import '../services/jm_video_progress_store.dart';
 import '../services/jm_web_relay.dart';
 import '../utils/jm_format.dart';
@@ -25,10 +26,12 @@ class JmVideoPlayerPage extends StatefulWidget {
     this.poster = '',
     this.fullUrl = '',
     this.contentId = '',
+    this.videoType = 'movie',
     this.nextEpisodeTitle = '',
     this.controllerFactory,
     this.progressStore = const JmVideoProgressStore(),
     this.preferencesStore = const JmVideoPreferencesStore(),
+    this.historyStore = const JmVideoHistoryStore(),
   });
 
   final String url;
@@ -36,10 +39,12 @@ class JmVideoPlayerPage extends StatefulWidget {
   final String poster;
   final String fullUrl;
   final String contentId;
+  final String videoType;
   final String nextEpisodeTitle;
   final JmVideoController Function()? controllerFactory;
   final JmVideoProgressStore progressStore;
   final JmVideoPreferencesStore preferencesStore;
+  final JmVideoHistoryStore historyStore;
 
   @override
   State<JmVideoPlayerPage> createState() => _JmVideoPlayerPageState();
@@ -193,6 +198,9 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage>
     unawaited(
       _persistProgress(contentId, controller.position, controller.duration),
     );
+    unawaited(
+      _persistHistory(contentId, controller.position, controller.duration),
+    );
   }
 
   Future<void> _persistProgress(
@@ -204,6 +212,31 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage>
       await widget.progressStore.save(contentId, position, duration);
     } catch (_) {
       // 播放进度保存失败不打断视频。
+    }
+  }
+
+  Future<void> _persistHistory(
+    String contentId,
+    Duration position,
+    Duration duration,
+  ) async {
+    try {
+      final entry = JmVideoHistoryEntry(
+        contentId: contentId,
+        title: widget.title.trim().isEmpty ? contentId : widget.title.trim(),
+        poster: widget.poster,
+        videoType: widget.videoType,
+        position: position,
+        duration: duration,
+        updatedAt: DateTime.now().millisecondsSinceEpoch,
+      );
+      if (!entry.resumable) {
+        await widget.historyStore.remove(contentId);
+      } else {
+        await widget.historyStore.save(entry);
+      }
+    } catch (_) {
+      // 最近观看写入失败不打断视频播放。
     }
   }
 
