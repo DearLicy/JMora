@@ -522,6 +522,7 @@ class _JmReaderPageState extends State<JmReaderPage> {
   }
 
   Future<void> _rememberPage(int page) async {
+    final total = _read?.images.length ?? 0;
     await context.read<JmAppController>().saveReadingPosition(
       albumId: widget.albumId,
       readId: widget.readId,
@@ -529,6 +530,7 @@ class _JmReaderPageState extends State<JmReaderPage> {
       albumTitle: widget.albumTitle,
       coverUrl: widget.coverUrl,
       page: page,
+      progress: total <= 0 ? 0 : page / total,
     );
   }
 

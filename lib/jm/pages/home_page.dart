@@ -16,7 +16,7 @@ import '../widgets/jm_ui.dart';
 import '../widgets/jm_widgets.dart';
 import 'detail_page.dart';
 import 'notifications_page.dart';
-import 'reader_page.dart';
+import 'reading_history_resume.dart';
 import 'routes_sheet.dart';
 import 'search_page.dart';
 
@@ -161,20 +161,7 @@ class _JmHomePageState extends State<JmHomePage>
   }
 
   void _continueReading(JmReadingPosition item) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => JmReaderPage(
-          readId: item.readId,
-          albumId: item.albumId,
-          title: item.chapterTitle.isEmpty
-              ? item.albumTitle
-              : item.chapterTitle,
-          albumTitle: item.albumTitle,
-          coverUrl: item.coverUrl,
-          initialPage: item.page,
-        ),
-      ),
-    );
+    unawaited(openJmReadingHistoryEntry(context, item));
   }
 
   Widget _buildDesktop(BuildContext context) {
@@ -698,9 +685,7 @@ class _ContinueReadingRail extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(
-                              item.albumTitle.isEmpty
-                                  ? 'JM${item.albumId}'
-                                  : item.albumTitle,
+                              item.displayTitle,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -711,9 +696,7 @@ class _ContinueReadingRail extends StatelessWidget {
                             ),
                             const SizedBox(height: 5),
                             Text(
-                              item.chapterTitle.isEmpty
-                                  ? '第${item.page}页'
-                                  : '${item.chapterTitle} · 第${item.page}页',
+                              item.progressLabel,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -724,6 +707,27 @@ class _ContinueReadingRail extends StatelessWidget {
                             const SizedBox(height: 9),
                             Row(
                               children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: JmColors.accent.withValues(
+                                      alpha: 0.1,
+                                    ),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    item.kindLabel,
+                                    style: const TextStyle(
+                                      color: JmColors.accent,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                const Spacer(),
                                 const Icon(
                                   Icons.play_circle_fill_rounded,
                                   color: JmColors.accent,
@@ -731,7 +735,7 @@ class _ContinueReadingRail extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 5),
                                 Text(
-                                  '继续阅读',
+                                  '继续',
                                   style: TextStyle(
                                     color: context.jmOnSurface,
                                     fontSize: 10.5,

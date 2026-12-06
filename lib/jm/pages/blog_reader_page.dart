@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../auth/jm_app_controller.dart';
 import '../models/jm_extended_models.dart';
+import '../models/jm_models.dart';
 import '../services/jm_article_content.dart';
 import '../services/jm_article_reader_store.dart';
 import '../theme/jm_theme.dart';
@@ -77,6 +78,7 @@ class _JmBlogDetailPageState extends State<JmBlogDetailPage>
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
       unawaited(_saveProgressNow());
+      unawaited(_rememberHistory());
     }
   }
 
@@ -160,6 +162,7 @@ class _JmBlogDetailPageState extends State<JmBlogDetailPage>
         _inlineImages = parsed.images;
         _loading = false;
       });
+      unawaited(_rememberHistory());
       _restoreScrollAfterLayout(_pendingRestoreFraction);
       _pendingRestoreFraction = 0;
       unawaited(_saveProgressNow());
@@ -169,6 +172,7 @@ class _JmBlogDetailPageState extends State<JmBlogDetailPage>
         _loading = false;
         _error = error.toString();
       });
+      if (_blocks.isNotEmpty) unawaited(_rememberHistory());
       _restoreScrollAfterLayout(_pendingRestoreFraction);
       _pendingRestoreFraction = 0;
     }
@@ -229,11 +233,31 @@ class _JmBlogDetailPageState extends State<JmBlogDetailPage>
     } catch (_) {}
   }
 
+  Future<void> _rememberHistory() async {
+    if (_blog.id.isEmpty) return;
+    try {
+      await context.read<JmAppController>().saveReadingEntry(
+        JmReadingPosition(
+          kind: JmReadingKind.article,
+          albumId: _blog.id,
+          readId: '',
+          chapterTitle: '',
+          albumTitle: _blog.title,
+          coverUrl: _blog.cover,
+          page: 1,
+          progress: _currentScrollFraction(),
+          updatedAt: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
+    } catch (_) {}
+  }
+
   Future<void> _closeReader() async {
     if (_closing) return;
     _closing = true;
     _saveTimer?.cancel();
     await _saveProgressNow();
+    await _rememberHistory();
     if (!mounted) return;
     setState(() => _allowPop = true);
     await WidgetsBinding.instance.endOfFrame;

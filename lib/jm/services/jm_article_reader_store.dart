@@ -126,6 +126,13 @@ class JmArticleReaderStore {
     );
   }
 
+  Future<void> clearProgress(String blogId) async {
+    final id = blogId.trim();
+    if (id.isEmpty) return;
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.remove(_progressKey(id));
+  }
+
   Future<JmArticleReaderSettings?> readSettings() async {
     final preferences = await SharedPreferences.getInstance();
     final raw = preferences.getString(_settingsKey);

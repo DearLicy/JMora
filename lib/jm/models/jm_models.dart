@@ -804,44 +804,106 @@ class JmFavoriteResult {
   bool get isFavorite => type != JmFavoriteType.remove;
 }
 
+enum JmReadingKind { comic, novel, article }
+
 class JmReadingPosition {
   const JmReadingPosition({
+    this.kind = JmReadingKind.comic,
     required this.albumId,
     required this.readId,
     required this.chapterTitle,
     this.albumTitle = '',
     this.coverUrl = '',
     required this.page,
+    this.progress = 0,
     required this.updatedAt,
   });
 
+  final JmReadingKind kind;
   final String albumId;
   final String readId;
   final String chapterTitle;
   final String albumTitle;
   final String coverUrl;
   final int page;
+  final double progress;
   final int updatedAt;
 
-  factory JmReadingPosition.fromJson(Map<String, dynamic> json) {
+  String get contentKey => '${kind.name}:$albumId';
+
+  String get displayTitle => albumTitle.isEmpty ? 'JM$albumId' : albumTitle;
+
+  String get kindLabel => switch (kind) {
+    JmReadingKind.comic => '漫画',
+    JmReadingKind.novel => '小说',
+    JmReadingKind.article => '专栏',
+  };
+
+  String get progressLabel {
+    final percent = (progress.clamp(0, 1) * 100).round();
+    return switch (kind) {
+      JmReadingKind.comic =>
+        chapterTitle.isEmpty ? '第 $page 页' : '$chapterTitle · 第 $page 页',
+      JmReadingKind.novel =>
+        chapterTitle.isEmpty ? '已读 $percent%' : '$chapterTitle · $percent%',
+      JmReadingKind.article => percent <= 0 ? '继续阅读' : '已读 $percent%',
+    };
+  }
+
+  bool sameContent(JmReadingPosition other) => contentKey == other.contentKey;
+
+  JmReadingPosition copyWith({
+    JmReadingKind? kind,
+    String? albumId,
+    String? readId,
+    String? chapterTitle,
+    String? albumTitle,
+    String? coverUrl,
+    int? page,
+    double? progress,
+    int? updatedAt,
+  }) {
     return JmReadingPosition(
+      kind: kind ?? this.kind,
+      albumId: albumId ?? this.albumId,
+      readId: readId ?? this.readId,
+      chapterTitle: chapterTitle ?? this.chapterTitle,
+      albumTitle: albumTitle ?? this.albumTitle,
+      coverUrl: coverUrl ?? this.coverUrl,
+      page: page ?? this.page,
+      progress: progress ?? this.progress,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  factory JmReadingPosition.fromJson(Map<String, dynamic> json) {
+    final kind = switch (jmText(json['kind']).toLowerCase()) {
+      'novel' => JmReadingKind.novel,
+      'article' => JmReadingKind.article,
+      _ => JmReadingKind.comic,
+    };
+    return JmReadingPosition(
+      kind: kind,
       albumId: jmText(json['albumId']),
       readId: jmText(json['readId']),
       chapterTitle: jmText(json['chapterTitle']),
       albumTitle: jmText(json['albumTitle']),
       coverUrl: jmText(json['coverUrl']),
       page: jmInt(json['page'], 1),
+      progress: jmDouble(json['progress']).clamp(0, 1).toDouble(),
       updatedAt: jmInt(json['updatedAt']),
     );
   }
 
   Map<String, dynamic> toJson() => {
+    'kind': kind.name,
     'albumId': albumId,
     'readId': readId,
     'chapterTitle': chapterTitle,
     'albumTitle': albumTitle,
     'coverUrl': coverUrl,
     'page': page,
+    'progress': progress,
     'updatedAt': updatedAt,
   };
 }

@@ -15,6 +15,7 @@ import '../utils/jm_format.dart';
 import '../widgets/jm_browser_image.dart';
 import '../widgets/jm_comic_folder_manager.dart';
 import '../widgets/jm_pressable.dart';
+import '../widgets/jm_reading_history_tile.dart';
 import '../widgets/jm_refresh_indicator.dart';
 import '../widgets/jm_ui.dart';
 import '../widgets/jm_widgets.dart';
@@ -29,7 +30,7 @@ import 'games_page.dart';
 import 'login_sheet.dart';
 import 'notifications_page.dart';
 import 'novel_pages.dart';
-import 'reader_page.dart';
+import 'reading_history_resume.dart';
 import 'routes_sheet.dart';
 import 'settings_page.dart';
 import 'tasks_page.dart';
@@ -374,33 +375,6 @@ class _JmProfilePageState extends State<JmProfilePage>
   }
 
   Future<void> _openItem(JmComicSummary comic) async {
-    final controller = context.read<JmAppController>();
-    if (_tab == 2) {
-      JmReadingPosition? position;
-      for (final item in controller.readingHistory) {
-        if (item.albumId == comic.id) {
-          position = item;
-          break;
-        }
-      }
-      if (position != null) {
-        await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => JmReaderPage(
-              readId: position!.readId,
-              albumId: position.albumId,
-              title: position.chapterTitle.isEmpty
-                  ? position.albumTitle
-                  : position.chapterTitle,
-              albumTitle: position.albumTitle,
-              coverUrl: position.coverUrl,
-              initialPage: position.page,
-            ),
-          ),
-        );
-        return;
-      }
-    }
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => JmDetailPage(
@@ -411,6 +385,12 @@ class _JmProfilePageState extends State<JmProfilePage>
       ),
     );
   }
+
+  Future<void> _openReadingEntry(JmReadingPosition item) =>
+      openJmReadingHistoryEntry(context, item);
+
+  Future<void> _removeReadingEntry(JmReadingPosition item) =>
+      context.read<JmAppController>().removeReadingEntry(item);
 
   @override
   Widget build(BuildContext context) {
@@ -469,6 +449,8 @@ class _JmProfilePageState extends State<JmProfilePage>
       onLoadMore: () => unawaited(_loadMoreLibrary(manual: true)),
       onRetry: () => _loadLibrary(force: true),
       onOpen: _openItem,
+      onOpenHistory: _openReadingEntry,
+      onRemoveHistory: _removeReadingEntry,
     );
     final services = _ServicesSection(
       loggedIn: loggedIn,
@@ -921,6 +903,8 @@ class _LibrarySection extends StatelessWidget {
     required this.onLoadMore,
     required this.onRetry,
     required this.onOpen,
+    required this.onOpenHistory,
+    required this.onRemoveHistory,
   });
 
   final bool loggedIn;
@@ -940,6 +924,8 @@ class _LibrarySection extends StatelessWidget {
   final VoidCallback onLoadMore;
   final VoidCallback onRetry;
   final ValueChanged<JmComicSummary> onOpen;
+  final ValueChanged<JmReadingPosition> onOpenHistory;
+  final ValueChanged<JmReadingPosition> onRemoveHistory;
 
   @override
   Widget build(BuildContext context) {
@@ -967,7 +953,9 @@ class _LibrarySection extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 14),
-        if (!loggedIn)
+        if (selectedTab == 2)
+          _historySection(context)
+        else if (!loggedIn)
           JmPanel(
             padding: const EdgeInsets.fromLTRB(18, 22, 18, 22),
             child: Column(
@@ -1068,19 +1056,10 @@ class _LibrarySection extends StatelessWidget {
                 ),
                 itemBuilder: (context, index) {
                   final comic = items[index];
-                  JmReadingPosition? position;
-                  if (selectedTab == 2) {
-                    for (final item in readingHistory) {
-                      if (item.albumId == comic.id) {
-                        position = item;
-                        break;
-                      }
-                    }
-                  }
                   return _LibraryCard(
                     key: ValueKey('jm-profile-card-$selectedTab-${comic.id}'),
                     comic: comic,
-                    position: position,
+                    position: null,
                     heroTag: 'jm-profile-$selectedTab-${comic.id}',
                     onTap: () => onOpen(comic),
                   );
@@ -1095,6 +1074,45 @@ class _LibrarySection extends StatelessWidget {
             error: loadMoreError,
             hasMore: hasMore,
             onLoadMore: onLoadMore,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _historySection(BuildContext context) {
+    if (readingHistory.isEmpty) {
+      return JmPanel(
+        padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 18),
+        child: Column(
+          children: [
+            Icon(Icons.history_rounded, color: context.jmMuted, size: 28),
+            const SizedBox(height: 10),
+            const Text(
+              '还没有阅读记录',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              '打开漫画、小说或专栏后，会在这里保留最近阅读位置。',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: context.jmMuted, fontSize: 10.5),
+            ),
+          ],
+        ),
+      );
+    }
+    return Column(
+      children: [
+        for (var index = 0; index < readingHistory.length; index++) ...[
+          if (index > 0) const SizedBox(height: 10),
+          JmReadingHistoryTile(
+            key: ValueKey(
+              'jm-profile-history-${readingHistory[index].contentKey}',
+            ),
+            item: readingHistory[index],
+            onTap: () => onOpenHistory(readingHistory[index]),
+            onRemove: () => onRemoveHistory(readingHistory[index]),
           ),
         ],
       ],

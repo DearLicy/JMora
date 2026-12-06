@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../auth/jm_app_controller.dart';
 import '../models/jm_extended_models.dart';
+import '../models/jm_models.dart';
 import '../services/jm_novel_reader_store.dart';
 import '../theme/jm_theme.dart';
 import '../widgets/jm_pressable.dart';
@@ -94,6 +95,7 @@ class _JmNovelReaderPageState extends State<JmNovelReaderPage>
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
       unawaited(_saveProgressNow());
+      unawaited(_rememberHistory());
     }
   }
 
@@ -185,6 +187,7 @@ class _JmNovelReaderPageState extends State<JmNovelReaderPage>
         _loading = false;
         _scrollProgress = 0;
       });
+      unawaited(_rememberHistory());
       _restoreScrollPositionAfterLayout();
       _scheduleHide();
     } catch (error) {
@@ -233,6 +236,28 @@ class _JmNovelReaderPageState extends State<JmNovelReaderPage>
           chapterId: chapter.id,
           chapterIndex: _index,
           scrollFraction: fraction,
+          updatedAt: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _rememberHistory() async {
+    final chapter = _chapter;
+    if (chapter == null || chapter.id.isEmpty || widget.novel.id.isEmpty) {
+      return;
+    }
+    try {
+      await context.read<JmAppController>().saveReadingEntry(
+        JmReadingPosition(
+          kind: JmReadingKind.novel,
+          albumId: widget.novel.id,
+          readId: chapter.id,
+          chapterTitle: chapter.title,
+          albumTitle: widget.novel.title,
+          coverUrl: widget.novel.cover,
+          page: _index + 1,
+          progress: _currentScrollFraction(),
           updatedAt: DateTime.now().millisecondsSinceEpoch,
         ),
       );
@@ -310,6 +335,7 @@ class _JmNovelReaderPageState extends State<JmNovelReaderPage>
     _hideTimer?.cancel();
     _saveTimer?.cancel();
     await _saveProgressNow();
+    await _rememberHistory();
     if (!mounted) return;
     setState(() => _allowPop = true);
     await WidgetsBinding.instance.endOfFrame;

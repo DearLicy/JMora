@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api/jm_api.dart';
 import '../auth/jm_preferences_controller.dart';
 import '../models/jm_models.dart';
+import '../services/jm_article_reader_store.dart';
+import '../services/jm_novel_reader_store.dart';
 
 class JmAppController extends ChangeNotifier {
   JmAppController(this.preferences, this.api) {
@@ -23,6 +25,8 @@ class JmAppController extends ChangeNotifier {
   static const _imageSourceKey = 'jm_image_source';
   static const _readingPrefix = 'jm_reading_';
   static const _readingHistoryKey = 'jm_reading_history_v1';
+  static const _novelReaderStore = JmNovelReaderStore();
+  static const _articleReaderStore = JmArticleReaderStore();
 
   bool _booting = true;
   String? _bootError;
@@ -245,47 +249,94 @@ class JmAppController extends ChangeNotifier {
     String albumTitle = '',
     String coverUrl = '',
     int page = 1,
+    double progress = 0,
   }) async {
     if (albumId.isEmpty || readId.isEmpty) return;
-    final position = JmReadingPosition(
+    await saveReadingEntry(
+      JmReadingPosition(
+        kind: JmReadingKind.comic,
+        albumId: albumId,
+        readId: readId,
+        chapterTitle: chapterTitle,
+        albumTitle: albumTitle,
+        coverUrl: coverUrl,
+        page: page,
+        progress: progress,
+        updatedAt: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+  }
+
+  Future<void> saveReadingEntry(JmReadingPosition position) async {
+    final albumId = position.albumId.trim();
+    if (albumId.isEmpty) return;
+    final normalized = position.copyWith(
       albumId: albumId,
-      readId: readId,
-      chapterTitle: chapterTitle,
-      albumTitle: albumTitle,
-      coverUrl: coverUrl,
-      page: page,
-      updatedAt: DateTime.now().millisecondsSinceEpoch,
+      progress: position.progress.clamp(0, 1).toDouble(),
+      updatedAt: position.updatedAt > 0
+          ? position.updatedAt
+          : DateTime.now().millisecondsSinceEpoch,
     );
     await preferences.setString(
-      '$_readingPrefix$albumId',
-      jsonEncode(position.toJson()),
+      _positionKey(normalized.kind, albumId),
+      jsonEncode(normalized.toJson()),
     );
     final next = <JmReadingPosition>[
-      position,
-      ..._readingHistory.where((item) => item.albumId != albumId),
+      normalized,
+      ..._readingHistory.where((item) => !item.sameContent(normalized)),
     ];
     _readingHistory = next.take(50).toList(growable: false);
     await _persistReadingHistory();
     notifyListeners();
   }
 
+  String _positionKey(JmReadingKind kind, String albumId) =>
+      kind == JmReadingKind.comic
+      ? '$_readingPrefix$albumId'
+      : '$_readingPrefix${kind.name}_$albumId';
+
   Future<void> clearReadingPosition(String albumId) async {
     await preferences.remove('$_readingPrefix$albumId');
   }
 
   Future<void> removeReadingHistory(String albumId) async {
-    _readingHistory = _readingHistory
-        .where((item) => item.albumId != albumId)
-        .toList(growable: false);
+    JmReadingPosition? comic;
+    for (final item in _readingHistory) {
+      if (item.kind == JmReadingKind.comic && item.albumId == albumId) {
+        comic = item;
+        break;
+      }
+    }
+    if (comic != null) {
+      await removeReadingEntry(comic);
+      return;
+    }
     await preferences.remove('$_readingPrefix$albumId');
+    notifyListeners();
+  }
+
+  Future<void> removeReadingEntry(JmReadingPosition position) async {
+    _readingHistory = _readingHistory
+        .where((item) => !item.sameContent(position))
+        .toList(growable: false);
+    await preferences.remove(_positionKey(position.kind, position.albumId));
+    if (position.kind == JmReadingKind.novel) {
+      await _novelReaderStore.clearProgress(position.albumId);
+    } else if (position.kind == JmReadingKind.article) {
+      await _articleReaderStore.clearProgress(position.albumId);
+    }
     await _persistReadingHistory();
     notifyListeners();
   }
 
   Future<void> clearReadingHistory() async {
-    final ids = _readingHistory.map((item) => item.albumId).toSet();
-    for (final id in ids) {
-      await preferences.remove('$_readingPrefix$id');
+    for (final item in _readingHistory) {
+      await preferences.remove(_positionKey(item.kind, item.albumId));
+      if (item.kind == JmReadingKind.novel) {
+        await _novelReaderStore.clearProgress(item.albumId);
+      } else if (item.kind == JmReadingKind.article) {
+        await _articleReaderStore.clearProgress(item.albumId);
+      }
     }
     _readingHistory = const [];
     await preferences.remove(_readingHistoryKey);
@@ -300,10 +351,13 @@ class JmAppController extends ChangeNotifier {
     }
     try {
       final decoded = jsonDecode(raw);
-      _readingHistory = (decoded is List ? decoded : const [])
-          .map((item) => JmReadingPosition.fromJson(jmMap(item)))
-          .where((item) => item.albumId.isNotEmpty)
-          .toList(growable: false);
+      final history =
+          (decoded is List ? decoded : const [])
+              .map((item) => JmReadingPosition.fromJson(jmMap(item)))
+              .where((item) => item.albumId.isNotEmpty)
+              .toList(growable: false)
+            ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      _readingHistory = history.take(50).toList(growable: false);
     } catch (_) {
       _readingHistory = const [];
     }

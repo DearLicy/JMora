@@ -640,3 +640,18 @@ flutter test --no-pub                                     -> 112 tests passed
 - `flutter analyze --no-pub` 无问题。
 - `flutter test --no-pub` 170 项全部通过。
 - 未在本机生成 APK/IPA；五端产物继续交给 GitHub Actions。
+
+## 0.8.18 统一阅读历史
+
+- `JmReadingPosition` 新增 `kind` 与 `progress`，旧版漫画 JSON 缺少类型时默认迁移为漫画，历史按最后阅读时间倒序并最多保留 50 条。
+- 漫画、小说和专栏现在写入同一份最近阅读；首页继续阅读、个人中心最近阅读和最近阅读页共享该数据。
+- 新增共享恢复入口：漫画直接进入阅读器，小说先请求详情并定位保存章节，专栏直接打开完整图文详情页。
+- 新增原生历史卡片，显示类型、封面、标题、章节/百分比、进度条、相对时间和单条移除；游客可查看本机历史。
+- 单条删除和清空历史会同步清理漫画、小说与专栏对应的本机进度，避免历史已删除但阅读器仍从旧位置恢复。
+- `test/jm_reading_history_test.dart` 共 12 项测试，覆盖旧数据迁移、三种内容去重与持久化、模块进度清理、小说/专栏写入、滚动进度、历史恢复、游客个人中心和多端布局。
+- 同一组 12 项测试在 VM 与 Flutter Web Chrome 平台均通过。
+- 临时 Widget 截图检查 390×844 手机与 1440×900 桌面历史列表，检查后删除临时测试和截图。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，96 个文件无变更。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 182 项全部通过。
+- 未在本机生成 APK/IPA；五端产物继续交给 GitHub Actions。

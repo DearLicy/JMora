@@ -1,7 +1,7 @@
 name: jmora
 description: JMora - 基于 Dramora 设计语言的禁漫第三方客户端。
 publish_to: 'none'
-version: 0.8.17+35
+version: 0.8.18+36
 
 environment:
   sdk: ^3.9.0
