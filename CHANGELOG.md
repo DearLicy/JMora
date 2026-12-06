@@ -2,6 +2,34 @@
 
 All notable changes to JMora are documented here.
 
+## [0.8.23] - 2026-12-06
+
+### Added
+
+- 视频播放结束时新增“下一集”原生按钮，显示后续系列标题。
+- 播放器通过 `JmVideoPlayerDecision.nextEpisode` 将下一集选择回传影片详情。
+- 下一集详情支持自动播放标记，替换当前详情后继续打开播放器。
+
+### Changed
+
+- 影片详情根据 `videoSeries` 当前条目查找下一集，并只向播放器暴露真实后续标题。
+- 下一集播放走详情替换而不是叠加新播放器路由，返回路径仍保持简洁。
+- 当前条目、全量地址均为空时，播放按钮会明确提示“当前影片没有可播放地址”。
+
+### Fixed
+
+- 修复系列视频播放完成后只能重播、无法直接进入下一集的问题。
+- 修复系列连续播放需要多次返回和重新查找详情的问题。
+- 修复没有可播放地址时点击播放按钮静默无响应的问题。
+
+### Verified
+
+- `test/jm_video_player_test.dart` 14 项、偏好存储 3 项与系列详情串联 1 项全部通过。
+- 视频播放器 14 项与系列详情测试在 VM 与 Flutter Web Chrome 平台均通过。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，100 个文件无变更。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 206 项全部通过。
+
 ## [0.8.22] - 2026-12-06
 
 ### Added

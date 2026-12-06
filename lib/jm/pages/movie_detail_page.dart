@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -11,17 +13,24 @@ import '../widgets/jm_widgets.dart';
 import 'detail_page.dart';
 import 'video_player_page.dart';
 
+typedef JmMoviePlayerBuilder =
+    Widget Function(BuildContext context, JmVideoPlayerPage player);
+
 class JmMovieDetailPage extends StatefulWidget {
   const JmMovieDetailPage({
     super.key,
     required this.id,
     required this.videoType,
     this.summary,
+    this.autoPlay = false,
+    this.playerBuilder,
   });
 
   final String id;
   final String videoType;
   final JmMovieSummary? summary;
+  final bool autoPlay;
+  final JmMoviePlayerBuilder? playerBuilder;
 
   @override
   State<JmMovieDetailPage> createState() => _JmMovieDetailPageState();
@@ -31,6 +40,7 @@ class _JmMovieDetailPageState extends State<JmMovieDetailPage> {
   JmMovieDetail? _detail;
   bool _loading = true;
   String? _error;
+  bool _autoPlayTriggered = false;
 
   @override
   void initState() {
@@ -53,6 +63,14 @@ class _JmMovieDetailPageState extends State<JmMovieDetailPage> {
         _detail = detail;
         _loading = false;
       });
+      if (widget.autoPlay &&
+          !_autoPlayTriggered &&
+          (detail.videoSrc.isNotEmpty || detail.fullUrl.isNotEmpty)) {
+        _autoPlayTriggered = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_play());
+        });
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -65,15 +83,41 @@ class _JmMovieDetailPageState extends State<JmMovieDetailPage> {
   Future<void> _play() async {
     final detail = _detail;
     if (detail == null) return;
+    if (detail.videoSrc.isEmpty && detail.fullUrl.isEmpty) {
+      showJmMessage(context, '当前影片没有可播放地址', error: true);
+      return;
+    }
+    final nextEpisode = _nextEpisode(detail);
     if (detail.videoSrc.isNotEmpty) {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => JmVideoPlayerPage(
-            url: detail.videoSrc,
-            title: detail.video.title,
-            poster: detail.video.photo,
-            fullUrl: detail.fullUrl,
-            contentId: detail.video.id.isEmpty ? widget.id : detail.video.id,
+      final player = JmVideoPlayerPage(
+        url: detail.videoSrc,
+        title: detail.video.title,
+        poster: detail.video.photo,
+        fullUrl: detail.fullUrl,
+        contentId: detail.video.id.isEmpty ? widget.id : detail.video.id,
+        nextEpisodeTitle: nextEpisode?.title ?? '',
+      );
+      final decision = await Navigator.of(context).push<JmVideoPlayerDecision>(
+        MaterialPageRoute<JmVideoPlayerDecision>(
+          builder: (routeContext) =>
+              widget.playerBuilder?.call(routeContext, player) ?? player,
+        ),
+      );
+      if (!mounted ||
+          decision != JmVideoPlayerDecision.nextEpisode ||
+          nextEpisode == null) {
+        return;
+      }
+      unawaited(
+        Navigator.of(context).pushReplacement<void, void>(
+          MaterialPageRoute<void>(
+            builder: (_) => JmMovieDetailPage(
+              id: nextEpisode.id,
+              videoType: widget.videoType,
+              summary: nextEpisode,
+              autoPlay: true,
+              playerBuilder: widget.playerBuilder,
+            ),
           ),
         ),
       );
@@ -82,6 +126,15 @@ class _JmMovieDetailPageState extends State<JmMovieDetailPage> {
     if (detail.fullUrl.isNotEmpty) {
       await _openExternal(detail.fullUrl);
     }
+  }
+
+  JmMovieSummary? _nextEpisode(JmMovieDetail detail) {
+    final series = detail.videoSeries;
+    if (series.length < 2) return null;
+    var index = series.indexWhere((item) => item.id == detail.video.id);
+    if (index < 0) index = series.indexWhere((item) => item.id == widget.id);
+    if (index < 0 || index + 1 >= series.length) return null;
+    return series[index + 1];
   }
 
   Future<void> _openExternal(String value) async {

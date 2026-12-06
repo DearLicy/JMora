@@ -707,3 +707,16 @@ flutter test --no-pub                                     -> 112 tests passed
 - `flutter analyze --no-pub` 无问题。
 - `flutter test --no-pub` 204 项全部通过。
 - 未在本机生成 APK/IPA/Web zip；五端正式产物继续交给 GitHub Actions。
+
+## 0.8.23 影片系列连续播放
+
+- 播放器结束态在重播操作下显示下一集标题与原生按钮，只在 `videoSeries` 中存在真实后续条目时出现。
+- 新增 `JmVideoPlayerDecision.nextEpisode` 结果协议；播放器退出时回传选择，由影片详情替换到下一集。
+- 下一集详情支持 `autoPlay`，加载成功后自动打开播放器，形成连续观看闭环。
+- 系列当前条目、完整版地址均为空时，播放按钮显示“当前影片没有可播放地址”。
+- `test/jm_video_player_test.dart` 14 项、视频偏好存储 3 项和系列详情自动播放 1 项全部通过。
+- 视频播放器 14 项与系列详情测试在 VM 与 Flutter Web Chrome 平台均通过。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，100 个文件无变更。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 206 项全部通过。
+- 未在本机生成 APK/IPA/Web zip；五端正式产物继续交给 GitHub Actions。

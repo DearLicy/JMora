@@ -15,6 +15,8 @@ import '../widgets/jm_pressable.dart';
 import '../widgets/jm_video_controller.dart';
 import '../widgets/jm_widgets.dart';
 
+enum JmVideoPlayerDecision { nextEpisode }
+
 class JmVideoPlayerPage extends StatefulWidget {
   const JmVideoPlayerPage({
     super.key,
@@ -23,6 +25,7 @@ class JmVideoPlayerPage extends StatefulWidget {
     this.poster = '',
     this.fullUrl = '',
     this.contentId = '',
+    this.nextEpisodeTitle = '',
     this.controllerFactory,
     this.progressStore = const JmVideoProgressStore(),
     this.preferencesStore = const JmVideoPreferencesStore(),
@@ -33,6 +36,7 @@ class JmVideoPlayerPage extends StatefulWidget {
   final String poster;
   final String fullUrl;
   final String contentId;
+  final String nextEpisodeTitle;
   final JmVideoController Function()? controllerFactory;
   final JmVideoProgressStore progressStore;
   final JmVideoPreferencesStore preferencesStore;
@@ -227,6 +231,12 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage>
     _saveProgress();
     _scheduleHide();
     if (mounted) setState(() {});
+  }
+
+  void _openNextEpisode() {
+    if (!mounted || widget.nextEpisodeTitle.isEmpty) return;
+    _saveProgress();
+    Navigator.pop(context, JmVideoPlayerDecision.nextEpisode);
   }
 
   Future<void> _toggleMute() async {
@@ -462,21 +472,34 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage>
               ),
             if (readyController != null)
               Center(
-                child: ExcludeSemantics(
-                  excluding: !showCenterAction,
-                  child: IgnorePointer(
-                    ignoring: !showCenterAction,
-                    child: AnimatedOpacity(
-                      key: const ValueKey('jm-video-center-opacity'),
-                      duration: const Duration(milliseconds: 180),
-                      opacity: showCenterAction ? 1 : 0,
-                      child: _CenterActionButton(
-                        completed: completed,
-                        playing: playing,
-                        onTap: _togglePlay,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ExcludeSemantics(
+                      excluding: !showCenterAction,
+                      child: IgnorePointer(
+                        ignoring: !showCenterAction,
+                        child: AnimatedOpacity(
+                          key: const ValueKey('jm-video-center-opacity'),
+                          duration: const Duration(milliseconds: 180),
+                          opacity: showCenterAction ? 1 : 0,
+                          child: _CenterActionButton(
+                            completed: completed,
+                            playing: playing,
+                            onTap: _togglePlay,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                    if (completed && widget.nextEpisodeTitle.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 14),
+                        child: _NextEpisodeButton(
+                          title: widget.nextEpisodeTitle,
+                          onTap: _openNextEpisode,
+                        ),
+                      ),
+                  ],
                 ),
               ),
             if (readyController != null && buffering && playing)
@@ -974,6 +997,73 @@ class _CenterActionButton extends StatelessWidget {
               color: Colors.white,
               size: 32,
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NextEpisodeButton extends StatelessWidget {
+  const _NextEpisodeButton({required this.title, required this.onTap});
+
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xE61A1A1E),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
+      ),
+      child: JmPressable(
+        key: const ValueKey('jm-video-next-episode'),
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        pressedOpacity: 0.62,
+        semanticLabel: '下一集，$title',
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.skip_next_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 220),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      '下一集',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.68),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),

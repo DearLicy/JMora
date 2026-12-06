@@ -31,7 +31,7 @@
 | 小说评论 | 已完成 | `/forum?mode=novel&nid=<id>`、`/comment`、`/comment_delete` | 评论分页去重、楼中楼展开、定向回复、本人评论删除、加载更多失败暂停与重试、登录后发送、游客登录提示 |
 | 创作库 | 已完成只读浏览 | `/creator_author`、`/creator_work`、`/creator_author_work`、`/creator_work_info`、`/creator_work_info_detail` | 作者/创作分段、来源筛选、分页失败暂停与重试；作者主页、赞助入口、语言/来源筛选、作品正文、图片沉浸浏览和相关作品 |
 | 一番赏 | 已完成目录、详情与抽取 | `/bonus`、`/bonus_detail`、`/bonus_draw` | 单抽/十连确认、序号结果、余额/库存刷新；不自动重试写请求 |
-| 影片 | 已完成偏好与横屏增强 | `/videos`、`/videos/filter`、`/video` | 视频/写真使用当前标签类型请求详情；详情展示官方视频系列并支持替换跳转；自定义 HLS/MP4 播放器支持缓冲进度、全局倍速/静音偏好、移动端横竖屏切换、双击 10 秒跳转、结束重播和按影片 ID 续播，Web 内置 HLS.js 并自动升级 HTTPS 媒体地址 |
+| 影片 | 已完成系列连续播放 | `/videos`、`/videos/filter`、`/video` | 视频/写真使用当前标签类型请求详情；详情展示官方视频系列；自定义 HLS/MP4 播放器支持缓冲进度、全局倍速/静音偏好、移动端横竖屏切换、双击 10 秒跳转、结束重播、下一集直达与自动继续和按影片 ID 续播，Web 内置 HLS.js 并自动升级 HTTPS 媒体地址 |
 | 通知 | 已完成 | `/notifications`、`/notifications/unreadCount` | 未读角标可在设置中关闭 |
 | 任务 | 已完成四分区与写操作 | `/tasks?type=&filter=`、`/tasks` POST、`/coin` | 称号切换、徽章购买确认、JCoin/EXP 进度；写操作只使用官方字段 |
 | 标签屏蔽 | 已完成编辑 | `/tag_block` GET/POST JSON | 等级 8、冷却时间、逐标签开关；失败不伪造成功 |

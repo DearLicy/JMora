@@ -19,6 +19,7 @@ import 'package:jmora/jm/pages/movies_page.dart';
 import 'package:jmora/jm/pages/movie_detail_page.dart';
 import 'package:jmora/jm/pages/novel_pages.dart';
 import 'package:jmora/jm/pages/search_page.dart';
+import 'package:jmora/jm/pages/video_player_page.dart';
 import 'package:jmora/jm/theme/jm_theme.dart';
 
 const _comic = JmComicSummary(
@@ -172,14 +173,15 @@ class _MovieSeriesApi extends _FakeJmApi {
     String videoType = 'movie',
   }) async {
     requestedIds.add(id);
-    final current = _seriesSummary(
-      id,
-      id == '200' ? '主线影片' : '续作 A',
-      videoType,
-    );
+    final series = [
+      _seriesSummary('200', '主线影片', videoType),
+      _seriesSummary('201', '续作 A', videoType),
+      _seriesSummary('202', '续作 B', videoType),
+    ];
+    final current = series.firstWhere((item) => item.id == id);
     return JmMovieDetail(
       video: current,
-      videoSrc: '',
+      videoSrc: 'http://cdn.example.com/$id/index.m3u8',
       fullUrl: '',
       factory: '',
       characters: '',
@@ -187,11 +189,7 @@ class _MovieSeriesApi extends _FakeJmApi {
       tags: const [],
       description: '系列影片详情',
       relatedVideos: const [],
-      videoSeries: [
-        current,
-        _seriesSummary('201', '续作 A', videoType),
-        _seriesSummary('202', '续作 B', videoType),
-      ],
+      videoSeries: series,
       originalManga: const [],
     );
   }
@@ -760,6 +758,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.requestedIds, ['200', '201']);
     expect(find.text('续作 A'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('movie player receives the next series title and can auto-play', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _MovieSeriesApi();
+    final playedTitles = <String>[];
+    await tester.pumpWidget(
+      await _app(
+        JmMovieDetailPage(
+          id: '200',
+          videoType: 'movie',
+          playerBuilder: (context, player) {
+            playedTitles.add(player.nextEpisodeTitle);
+            return Scaffold(
+              body: Center(
+                child: FilledButton(
+                  key: const ValueKey('finish-next-episode'),
+                  onPressed: () {
+                    Navigator.pop(context, JmVideoPlayerDecision.nextEpisode);
+                  },
+                  child: Text(player.nextEpisodeTitle),
+                ),
+              ),
+            );
+          },
+        ),
+        apiOverride: api,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('播放影片'));
+    await tester.pumpAndSettle();
+    expect(playedTitles, ['续作 A']);
+    expect(find.text('续作 A'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('finish-next-episode')));
+    await tester.pumpAndSettle();
+    expect(api.requestedIds, ['200', '201']);
+    expect(playedTitles, ['续作 A', '续作 B']);
+    expect(find.text('续作 B'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

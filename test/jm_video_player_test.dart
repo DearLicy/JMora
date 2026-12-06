@@ -404,6 +404,61 @@ void main() {
     }
   });
 
+  testWidgets(
+    'completed video offers the next episode and returns a decision',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final controller = _FakeVideoController();
+      JmVideoPlayerDecision? decision;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildJmTheme(Brightness.dark),
+          home: Builder(
+            builder: (context) => Center(
+              child: FilledButton(
+                key: const ValueKey('open-video'),
+                onPressed: () async {
+                  decision = await Navigator.of(context)
+                      .push<JmVideoPlayerDecision>(
+                        MaterialPageRoute<JmVideoPlayerDecision>(
+                          builder: (_) => JmVideoPlayerPage(
+                            url: 'https://example.com/video.m3u8',
+                            title: '当前影片',
+                            nextEpisodeTitle: '续作 A',
+                            controllerFactory: () => controller,
+                          ),
+                        ),
+                      );
+                },
+                child: const Text('打开视频'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('open-video')));
+      await tester.pumpAndSettle();
+
+      controller
+        ..completed = true
+        ..playing = false
+        ..emit();
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(
+        find.byKey(const ValueKey('jm-video-next-episode')),
+        findsOneWidget,
+      );
+      expect(find.text('续作 A'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('jm-video-next-episode')));
+      await tester.pumpAndSettle();
+      expect(decision, JmVideoPlayerDecision.nextEpisode);
+      expect(find.byKey(const ValueKey('open-video')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('video progress is saved on pause and near-end progress clears', (
     tester,
   ) async {
