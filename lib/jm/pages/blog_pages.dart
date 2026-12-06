@@ -11,6 +11,7 @@ import '../widgets/jm_browser_image.dart';
 import '../widgets/jm_pressable.dart';
 import '../widgets/jm_widgets.dart';
 import '../widgets/jm_refresh_indicator.dart';
+import 'blog_reader_page.dart';
 
 class JmBlogsPage extends StatefulWidget {
   const JmBlogsPage({super.key});
@@ -27,6 +28,7 @@ class _JmBlogsPageState extends State<JmBlogsPage> {
   bool _loading = true;
   bool _loadingMore = false;
   String? _error;
+  String? _loadMoreError;
 
   @override
   void initState() {
@@ -45,6 +47,7 @@ class _JmBlogsPageState extends State<JmBlogsPage> {
 
   void _onScroll() {
     if (!_scroll.hasClients) return;
+    if (_loadingMore || _loadMoreError != null) return;
     if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 520) {
       unawaited(_load());
     }
@@ -56,10 +59,12 @@ class _JmBlogsPageState extends State<JmBlogsPage> {
     if (!reset && _total > 0 && _items.length >= _total) return;
     setState(() {
       if (reset) {
-        _loading = true;
+        _loading = _items.isEmpty;
         _error = null;
+        _loadMoreError = null;
       } else {
         _loadingMore = true;
+        _loadMoreError = null;
       }
     });
     try {
@@ -68,26 +73,37 @@ class _JmBlogsPageState extends State<JmBlogsPage> {
       );
       if (!mounted) return;
       setState(() {
-        _items = reset
+        final added = reset
             ? result.items
-            : [
-                ..._items,
-                ...result.items.where(
-                  (item) => !_items.any((old) => old.id == item.id),
-                ),
-              ];
+            : result.items
+                  .where((item) => !_items.any((old) => old.id == item.id))
+                  .toList(growable: false);
+        _items = reset ? result.items : [..._items, ...added];
         _page = next;
-        _total = result.total;
+        _total = !reset && result.items.isEmpty ? _items.length : result.total;
         _loading = false;
         _loadingMore = false;
+        _error = null;
+        _loadMoreError = null;
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _loadingMore = false;
-        _error = error.toString();
-      });
+      if (reset) {
+        setState(() {
+          _loading = false;
+          _error = _items.isEmpty ? error.toString() : null;
+          _loadMoreError = _items.isEmpty ? null : error.toString();
+        });
+        if (_items.isNotEmpty) {
+          showJmMessage(context, '刷新失败：${error.toString()}', error: true);
+        }
+      } else {
+        setState(() {
+          _loading = false;
+          _loadingMore = false;
+          _loadMoreError = error.toString();
+        });
+      }
     }
   }
 
@@ -134,16 +150,23 @@ class _JmBlogsPageState extends State<JmBlogsPage> {
                     controller: _scroll,
                     padding: const EdgeInsets.fromLTRB(20, 6, 20, 44),
                     physics: const AlwaysScrollableScrollPhysics(),
-                    itemCount: _items.length + (_loadingMore ? 1 : 0),
+                    itemCount:
+                        _items.length +
+                        (_loadingMore || _loadMoreError != null ? 1 : 0),
                     separatorBuilder: (_, _) => const SizedBox(height: 14),
                     itemBuilder: (context, index) {
                       if (index >= _items.length) {
-                        return const Padding(
-                          padding: EdgeInsets.all(18),
-                          child: Center(child: CircularProgressIndicator()),
+                        return _BlogListFooter(
+                          loading: _loadingMore,
+                          error: _loadMoreError,
+                          onRetry: () {
+                            setState(() => _loadMoreError = null);
+                            unawaited(_load());
+                          },
                         );
                       }
                       return _BlogCard(
+                        key: ValueKey('jm-blog-card-${_items[index].id}'),
                         blog: _items[index],
                         onTap: () => _open(_items[index]),
                       );
@@ -157,7 +180,7 @@ class _JmBlogsPageState extends State<JmBlogsPage> {
 }
 
 class _BlogCard extends StatelessWidget {
-  const _BlogCard({required this.blog, required this.onTap});
+  const _BlogCard({super.key, required this.blog, required this.onTap});
 
   final JmBlog blog;
   final VoidCallback onTap;
@@ -166,6 +189,7 @@ class _BlogCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurface.withValues(alpha: 0.5);
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
     return Material(
       color: theme.colorScheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(22),
@@ -173,105 +197,163 @@ class _BlogCard extends StatelessWidget {
       child: JmPressable(
         onTap: onTap,
         borderRadius: BorderRadius.circular(22),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (blog.cover.isNotEmpty)
-              SizedBox(
-                width: 132,
-                height: 156,
-                child: JmBrowserImage(
-                  url: blog.cover,
-                  fit: BoxFit.cover,
-                  placeholder: const ColoredBox(color: JmColors.surfaceHigh),
-                ),
-              ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 13),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        if (blog.category.isNotEmpty)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: JmColors.accent.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              blog.category,
-                              style: const TextStyle(
-                                color: JmColors.accent,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        const Spacer(),
-                        Text(
-                          blog.date,
-                          style: TextStyle(color: muted, fontSize: 10),
-                        ),
-                      ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final stacked = constraints.maxWidth < 430 || textScale > 1.2;
+            final cover = blog.cover.isEmpty
+                ? null
+                : JmBrowserImage(
+                    url: blog.cover,
+                    fit: BoxFit.cover,
+                    placeholder: ColoredBox(
+                      color: theme.colorScheme.surfaceContainerHigh,
                     ),
-                    const SizedBox(height: 9),
-                    Text(
-                      blog.title,
-                      maxLines: 2,
+                  );
+            final details = _details(context, muted, stacked: stacked);
+            if (stacked) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (cover != null)
+                    AspectRatio(aspectRatio: 16 / 8.8, child: cover),
+                  details,
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (cover != null)
+                  SizedBox(width: 138, height: 158, child: cover),
+                Expanded(child: details),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _details(BuildContext context, Color muted, {required bool stacked}) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 13),
+      child: Column(
+        mainAxisSize: stacked ? MainAxisSize.min : MainAxisSize.max,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (blog.category.isNotEmpty)
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: JmColors.accent.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      blog.category,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 17,
-                        height: 1.28,
-                        fontWeight: FontWeight.w800,
+                        color: JmColors.accent,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 7),
-                    Text(
-                      blog.excerpt,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: muted,
-                        fontSize: 11.5,
-                        height: 1.55,
-                      ),
-                    ),
-                    const Spacer(),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.person_outline_rounded,
-                          size: 14,
-                          color: muted,
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            blog.author,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: muted, fontSize: 10.5),
-                          ),
-                        ),
-                        _Metric(
-                          icon: Icons.visibility_outlined,
-                          value: blog.views,
-                        ),
-                        const SizedBox(width: 9),
-                        _Metric(
-                          icon: Icons.favorite_border_rounded,
-                          value: blog.likes,
-                        ),
-                      ],
-                    ),
-                  ],
+                  ),
                 ),
+              const Spacer(),
+              if (blog.date.isNotEmpty)
+                Text(blog.date, style: TextStyle(color: muted, fontSize: 10)),
+            ],
+          ),
+          const SizedBox(height: 9),
+          Text(
+            blog.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 17,
+              height: 1.28,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            blog.excerpt,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: muted, fontSize: 11.5, height: 1.55),
+          ),
+          if (stacked) const SizedBox(height: 13) else const Spacer(),
+          Wrap(
+            spacing: 14,
+            runSpacing: 7,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _Metric(icon: Icons.person_outline_rounded, label: blog.author),
+              _Metric(icon: Icons.visibility_outlined, value: blog.views),
+              _Metric(icon: Icons.favorite_border_rounded, value: blog.likes),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BlogListFooter extends StatelessWidget {
+  const _BlogListFooter({
+    required this.loading,
+    required this.error,
+    required this.onRetry,
+  });
+
+  final bool loading;
+  final String? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) {
+      return const Padding(
+        padding: EdgeInsets.all(18),
+        child: Center(
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.2),
+          ),
+        ),
+      );
+    }
+    return JmPressable(
+      key: const ValueKey('jm-blog-load-more-retry'),
+      onTap: onRetry,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(
+          children: [
+            const Icon(Icons.refresh_rounded, color: JmColors.accent, size: 20),
+            const SizedBox(height: 5),
+            Text(
+              error == null ? '继续加载' : '加载失败，点此重试',
+              style: TextStyle(
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.68),
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ],
@@ -281,150 +363,12 @@ class _BlogCard extends StatelessWidget {
   }
 }
 
-class JmBlogDetailPage extends StatelessWidget {
-  const JmBlogDetailPage({super.key, required this.blog});
-
-  final JmBlog blog;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.5);
-    final paragraphs = blog.plainContent
-        .split(RegExp(r'\n{2,}'))
-        .map((item) => item.trim())
-        .where((item) => item.isNotEmpty)
-        .toList(growable: false);
-    return Scaffold(
-      appBar: AppBar(title: const Text('JM 专栏')),
-      body: SafeArea(
-        top: false,
-        child: JmContentFrame(
-          maxWidth: 920,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 48),
-            children: [
-              Text(
-                blog.title,
-                style: const TextStyle(
-                  fontSize: 30,
-                  height: 1.2,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.6,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  ClipOval(
-                    child: SizedBox(
-                      width: 36,
-                      height: 36,
-                      child: blog.avatar.isEmpty
-                          ? ColoredBox(
-                              color: theme.colorScheme.surfaceContainerHigh,
-                              child: const Icon(Icons.person_rounded, size: 18),
-                            )
-                          : JmBrowserImage(
-                              url: blog.avatar,
-                              placeholder: ColoredBox(
-                                color: theme.colorScheme.surfaceContainerHigh,
-                                child: const Icon(
-                                  Icons.person_rounded,
-                                  size: 18,
-                                ),
-                              ),
-                            ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      blog.author,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  Text(blog.date, style: TextStyle(color: muted, fontSize: 11)),
-                ],
-              ),
-              if (blog.cover.isNotEmpty) ...[
-                const SizedBox(height: 22),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(24),
-                  child: AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: JmBrowserImage(
-                      url: blog.cover,
-                      fit: BoxFit.cover,
-                      placeholder: const ColoredBox(
-                        color: JmColors.surfaceHigh,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 24),
-              for (final paragraph in paragraphs)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: SelectableText(
-                    paragraph,
-                    style: TextStyle(
-                      fontSize: 15,
-                      height: 1.85,
-                      color: theme.colorScheme.onSurface.withValues(
-                        alpha: 0.86,
-                      ),
-                    ),
-                  ),
-                ),
-              if (blog.tags.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: blog.tags
-                      .where((tag) => tag.isNotEmpty)
-                      .map((tag) => JmTagChip(text: tag))
-                      .toList(growable: false),
-                ),
-              ],
-              const SizedBox(height: 28),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Row(
-                  children: [
-                    _Metric(icon: Icons.visibility_outlined, value: blog.views),
-                    const SizedBox(width: 18),
-                    _Metric(
-                      icon: Icons.chat_bubble_outline_rounded,
-                      value: blog.comments,
-                    ),
-                    const SizedBox(width: 18),
-                    _Metric(
-                      icon: Icons.favorite_border_rounded,
-                      value: blog.likes,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _Metric extends StatelessWidget {
-  const _Metric({required this.icon, required this.value});
+  const _Metric({required this.icon, this.value, this.label});
 
   final IconData icon;
-  final int value;
+  final int? value;
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
@@ -436,7 +380,14 @@ class _Metric extends StatelessWidget {
       children: [
         Icon(icon, size: 13, color: muted),
         const SizedBox(width: 3),
-        Text('$value', style: TextStyle(color: muted, fontSize: 10.5)),
+        Flexible(
+          child: Text(
+            label ?? '${value ?? 0}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: muted, fontSize: 10.5),
+          ),
+        ),
       ],
     );
   }

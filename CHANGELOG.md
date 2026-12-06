@@ -2,6 +2,35 @@
 
 All notable changes to JMora are documented here.
 
+## [0.8.17] - 2026-12-06
+
+### Added
+
+- 专栏详情改用 `getBlog(id)` 请求完整 `/blog?id=` 内容，优先展示列表中的可读预览，再替换为完整正文。
+- 新增 `JmArticleContentParser`，按原顺序解析文本段落与 `<img>` 内嵌图片，支持 `data-src`、`data-original`、协议相对 URL 和相对图床路径。
+- 新增 `JmBlogDetailPage` 原生长文阅读器，支持浅色、护眼、深色主题，字号、行距持久化，滚动比例续读和下拉刷新。
+- 内嵌图片支持点击进入现有沉浸式图集浏览器；封面与正文图片共用原图查看能力。
+- 新增 `JmArticleReaderStore`，按专栏 ID 保存滚动进度，在滚动、切后台、返回和销毁时写入。
+- 专栏列表新增分页去重、失败暂停、手动重试和响应式卡片；320px 大字体下自动从左右布局改为上下堆叠。
+
+### Fixed
+
+- 修复专栏详情从未请求 `/blog`，导致只能看到列表摘要的问题。
+- 修复正文内嵌图片被纯文本转换完全丢弃的问题。
+- 修复完整内容请求失败时详情页没有重试入口、空白或丢失预览正文的问题。
+- 修复长文没有阅读进度、字体设置和桌面舒适行宽的问题。
+- 过滤专栏 HTML 中的脚本、样式、注释、`data:` 占位图和 `javascript:` 等不安全图片地址。
+
+### Verified
+
+- 新增 `test/jm_blog_reader_test.dart` 共 17 项测试，覆盖图文解析、安全过滤、完整内容拉取、失败保留预览、图集跳转、空态、设置持久化、续读、返回保存、分页重试、320×568、844×390、1440×900 和 1.6 倍字体。
+- 新增 1 项 `/blogs` 与 `/blog` 请求参数契约测试。
+- 专栏 17 项测试在 VM 与 Flutter Web Chrome 平台均通过。
+- 临时 Widget 截图检查 390×844 手机与 1440×900 桌面长文布局，检查后删除临时测试和截图。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，93 个文件无变更。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 170 项全部通过。
+
 ## [0.8.16] - 2026-12-06
 
 ### Added

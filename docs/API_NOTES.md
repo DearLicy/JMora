@@ -170,7 +170,7 @@ GET  /album_download_2
 
 `/creator_author` 和 `/creator_work` 的列表主体在 `data.data.content`（网页/APP 包装不同，客户端同时兼容直接 `data.content`）；作者页作品列表在 `related_works`；作品详情正文、`images[]` 和 `total_page` 直接位于 `data`。作者头像、背景和作品图片均通过 `imageHost + path` 还原，正文按纯文本展示，图片按 `page` 排序。
 
-`/blogs` 返回 `{list,count}`；`/forum` 在漫画详情中使用 `mode=comic&aid=<album-id>`，在小说详情中使用 `mode=novel&nid=<novel-id>`；`/week` 返回 `{categories,type}`，`/week/filter` 使用 `page/category/type`；`/allgames` 返回 `{games,hot_games,categories,games_total}`；`/novels` 返回 `{list,total}`；`/bonus` 返回 `{list,total,page,limit}`。
+`/blogs` 返回 `{list,count}`，列表项可能只带摘要；专栏详情必须再请求 `/blog?id=<blog-id>` 获取完整 `content`、图片和统计信息。`/forum` 在漫画详情中使用 `mode=comic&aid=<album-id>`，在小说详情中使用 `mode=novel&nid=<novel-id>`；`/week` 返回 `{categories,type}`，`/week/filter` 使用 `page/category/type`；`/allgames` 返回 `{games,hot_games,categories,games_total}`；`/novels` 返回 `{list,total}`；`/bonus` 返回 `{list,total,page,limit}`。
 
 `/comment` 的表单字段为 `comment`、`aid`（漫画）或 `nid`（小说），回复时附加主评论的 `comment_id`。`/forum` 的主评论可在 `replys[]` 返回楼中楼，每项包含 `CID`、`nickname`、`photo`、`content`、`addtime` 和 `expinfo`。实际发送仍受官方登录态、验证码和站点规则约束。
 

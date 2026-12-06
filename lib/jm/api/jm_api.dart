@@ -963,8 +963,7 @@ class JmApi {
     );
     final info = jmMap(data['info']).isEmpty ? data : jmMap(data['info']);
     final blog = JmBlog.fromJson(info, imageHost: _imageHost);
-    if (blog.id.isEmpty) throw const JmApiException('专栏内容为空');
-    return blog;
+    return blog.id.isEmpty ? blog.copyWith(id: id) : blog;
   }
 
   Future<JmForumPage> getForum({

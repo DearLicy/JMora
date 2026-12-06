@@ -133,6 +133,36 @@ class JmBlog {
     return '${text.substring(0, 120)}…';
   }
 
+  JmBlog copyWith({
+    String? id,
+    String? title,
+    String? author,
+    String? avatar,
+    String? cover,
+    String? category,
+    List<String>? tags,
+    String? contentHtml,
+    String? date,
+    int? views,
+    int? comments,
+    int? likes,
+  }) {
+    return JmBlog(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      author: author ?? this.author,
+      avatar: avatar ?? this.avatar,
+      cover: cover ?? this.cover,
+      category: category ?? this.category,
+      tags: tags ?? this.tags,
+      contentHtml: contentHtml ?? this.contentHtml,
+      date: date ?? this.date,
+      views: views ?? this.views,
+      comments: comments ?? this.comments,
+      likes: likes ?? this.likes,
+    );
+  }
+
   factory JmBlog.fromJson(Map<String, dynamic> json, {String imageHost = ''}) {
     final category = jmMap(json['category']);
     return JmBlog(

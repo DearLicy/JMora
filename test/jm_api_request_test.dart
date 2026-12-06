@@ -99,6 +99,43 @@ void main() {
     expect(detail['id'], '1100557');
   });
 
+  test('blog endpoints preserve page and article id', () async {
+    final requests = <RequestOptions>[];
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          requests.add(options);
+          final path = options.uri.path;
+          handler.resolve(
+            Response<Map<String, dynamic>>(
+              requestOptions: options,
+              statusCode: 200,
+              data: {
+                'code': 200,
+                'data': path.endsWith('/blogs')
+                    ? {'list': <dynamic>[], 'count': 0}
+                    : {'title': '测试专栏', 'content': '<p>正文</p>'},
+              },
+            ),
+          );
+        },
+      ),
+    );
+    final api = JmApi(dio: dio, publicDio: dio);
+    api.setRouteHost('api.example.test');
+
+    await api.getBlogs(page: 3);
+    expect(requests.last.uri.path, endsWith('/blogs'));
+    expect(requests.last.uri.queryParameters['page'], '3');
+
+    final blog = await api.getBlog('2230');
+    expect(requests.last.uri.path, endsWith('/blog'));
+    expect(requests.last.uri.queryParameters['id'], '2230');
+    expect(blog.id, '2230');
+    expect(blog.plainContent, '正文');
+  });
+
   test('comic favorite folder edits match the APP form contract', () async {
     final requests = <RequestOptions>[];
     final dio = Dio();

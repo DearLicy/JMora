@@ -625,3 +625,18 @@ flutter test --no-pub                                     -> 112 tests passed
 - `flutter analyze --no-pub` 无问题。
 - `flutter test --no-pub` 152 项全部通过。
 - 未在本机生成 APK/IPA；五端产物继续交给 GitHub Actions。
+
+## 0.8.17 原生专栏阅读器
+
+- 修复专栏详情只使用列表摘要、从未请求完整 `/blog?id=` 的问题；进入详情后先展示可用预览，再替换为完整正文。
+- 新增原生图文解析器，保持段落与内嵌图片顺序，支持 `src`、`data-src`、`data-original`、协议相对地址和相对图床路径，并过滤脚本、样式、注释、`data:` 占位图及不安全协议。
+- 新增 `JmBlogDetailPage`，支持浅色、护眼、深色主题，字号/行距持久化，下拉刷新，阅读进度线，以及按专栏 ID 保存和恢复滚动比例。
+- 正文图片和封面均可点击进入现有沉浸式图集；完整正文请求失败时保留列表预览并提供重试。
+- 专栏列表新增分页失败暂停、手动重试和 320px 大字体上下堆叠卡片。
+- `test/jm_blog_reader_test.dart` 共 17 项测试，覆盖解析顺序、安全过滤、完整拉取、失败预览、图集跳转、空态、设置、续读、返回保存、分页重试和多端布局。
+- 同一组 17 项测试在 VM 与 Flutter Web Chrome 平台均通过；另新增 1 项 `/blogs` 与 `/blog` 请求参数契约测试。
+- 临时 Widget 截图检查 390×844 手机与 1440×900 桌面长文布局，检查后删除临时测试和截图。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，93 个文件无变更。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 170 项全部通过。
+- 未在本机生成 APK/IPA；五端产物继续交给 GitHub Actions。
