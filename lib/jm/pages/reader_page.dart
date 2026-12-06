@@ -70,6 +70,9 @@ class _JmReaderPageState extends State<JmReaderPage> {
   late int _page = widget.initialPage < 1 ? 1 : widget.initialPage;
   double _zoomScale = 1;
   int _zoomResetToken = 0;
+  int? _focusPage;
+  double _focusZoomScale = 1;
+  int _focusZoomResetToken = 0;
   Timer? _hideTimer;
   final _verticalProgress = ValueNotifier<double>(0);
   final _itemScroll = ItemScrollController();
@@ -156,8 +159,37 @@ class _JmReaderPageState extends State<JmReaderPage> {
   }
 
   void _closeReader() {
+    if (_focusPage != null) {
+      _closeFocusPage();
+      return;
+    }
     unawaited(_rememberPage(_page));
     Navigator.maybePop(context);
+  }
+
+  void _openFocusPage(int page) {
+    final count = _read?.images.length ?? 0;
+    if (count == 0) return;
+    final next = page.clamp(1, count);
+    setState(() {
+      _focusPage = next;
+      _focusZoomScale = 1;
+      _focusZoomResetToken++;
+      _controlsVisible = false;
+    });
+    _hideTimer?.cancel();
+    unawaited(_warmAround(next));
+  }
+
+  void _closeFocusPage() {
+    if (_focusPage == null) return;
+    setState(() {
+      _focusPage = null;
+      _focusZoomScale = 1;
+      _focusZoomResetToken++;
+      _controlsVisible = true;
+    });
+    _scheduleHide();
   }
 
   void _scheduleReaderPositionSync({bool animate = false}) {
@@ -244,6 +276,7 @@ class _JmReaderPageState extends State<JmReaderPage> {
   }
 
   void _goToPage(int page, {bool animate = true}) {
+    if (_focusPage != null) return;
     final count = _read?.images.length ?? 0;
     if (count == 0) return;
     final next = page.clamp(1, count);
@@ -303,6 +336,12 @@ class _JmReaderPageState extends State<JmReaderPage> {
       _controlsVisible = true;
     });
     _scheduleHide();
+  }
+
+  void _handleFocusZoomChanged(double scale) {
+    final next = scale.clamp(1.0, 4.0);
+    if ((next - _focusZoomScale).abs() < 0.02) return;
+    setState(() => _focusZoomScale = next);
   }
 
   int? _verticalPageUnderAnchor() {
@@ -566,42 +605,50 @@ class _JmReaderPageState extends State<JmReaderPage> {
         },
         child: Focus(
           autofocus: true,
-          child: Scaffold(
-            backgroundColor: Colors.black,
-            body: Stack(
-              fit: StackFit.expand,
-              children: [
-                _loading
-                    ? const Center(
-                        child: CircularProgressIndicator(
-                          color: JmColors.accent,
-                        ),
-                      )
-                    : _error != null
-                    ? _ReaderError(message: _error!, onRetry: _load)
-                    : read == null
-                    ? const _ReaderError(message: '没有可阅读的画页')
-                    : _buildContent(read),
-                JmReaderTopBar(
-                  visible: _controlsVisible,
-                  title: widget.title,
-                  chapter: read?.name ?? '',
-                  page: _page,
-                  total: read?.images.length ?? 0,
-                  onBack: _closeReader,
-                  onSettings: _showSettings,
-                  onChapters: widget.chapters.isEmpty ? null : _showChapters,
-                  onPreviousChapter: !_hasChapterContext
-                      ? null
-                      : () => unawaited(_switchChapter(-1)),
-                  onNextChapter: !_hasChapterContext
-                      ? null
-                      : () => unawaited(_switchChapter(1)),
-                  hasPreviousChapter: _previousChapter != null,
-                  hasNextChapter: _nextChapter != null,
-                ),
-                _buildBottomBar(read),
-              ],
+          child: PopScope<void>(
+            canPop: _focusPage == null,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop && _focusPage != null) _closeFocusPage();
+            },
+            child: Scaffold(
+              backgroundColor: Colors.black,
+              body: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _loading
+                      ? const Center(
+                          child: CircularProgressIndicator(
+                            color: JmColors.accent,
+                          ),
+                        )
+                      : _error != null
+                      ? _ReaderError(message: _error!, onRetry: _load)
+                      : read == null
+                      ? const _ReaderError(message: '没有可阅读的画页')
+                      : _buildContent(read),
+                  JmReaderTopBar(
+                    visible: _controlsVisible,
+                    title: widget.title,
+                    chapter: read?.name ?? '',
+                    page: _page,
+                    total: read?.images.length ?? 0,
+                    onBack: _closeReader,
+                    onSettings: _showSettings,
+                    onChapters: widget.chapters.isEmpty ? null : _showChapters,
+                    onPreviousChapter: !_hasChapterContext
+                        ? null
+                        : () => unawaited(_switchChapter(-1)),
+                    onNextChapter: !_hasChapterContext
+                        ? null
+                        : () => unawaited(_switchChapter(1)),
+                    hasPreviousChapter: _previousChapter != null,
+                    hasNextChapter: _nextChapter != null,
+                  ),
+                  _buildBottomBar(read),
+                  if (read != null && _focusPage != null)
+                    _buildFocusOverlay(read),
+                ],
+              ),
             ),
           ),
         ),
@@ -657,14 +704,18 @@ class _JmReaderPageState extends State<JmReaderPage> {
             padding: const EdgeInsets.only(bottom: 24),
             itemCount: read.images.length,
             itemBuilder: (context, index) {
-              return Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: _fitWidth ? 0 : 10,
-                  vertical: 1,
-                ),
-                child: _buildImage(
-                  read.images[index],
-                  _fitWidth ? BoxFit.fitWidth : BoxFit.contain,
+              return GestureDetector(
+                key: ValueKey('jm-reader-vertical-page-$index'),
+                onDoubleTap: () => _openFocusPage(index + 1),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: _fitWidth ? 0 : 10,
+                    vertical: 1,
+                  ),
+                  child: _buildImage(
+                    read.images[index],
+                    _fitWidth ? BoxFit.fitWidth : BoxFit.contain,
+                  ),
                 ),
               );
             },
@@ -741,6 +792,117 @@ class _JmReaderPageState extends State<JmReaderPage> {
           onSettings: _showSettings,
         );
       },
+    );
+  }
+
+  Widget _buildFocusOverlay(JmReadData read) {
+    final index = (_focusPage! - 1).clamp(0, read.images.length - 1);
+    return Positioned.fill(
+      child: Material(
+        key: const ValueKey('jm-reader-focus-overlay'),
+        color: Colors.black,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            JmZoomableImage(
+              key: const ValueKey('jm-reader-focus-surface'),
+              resetToken: _focusZoomResetToken,
+              onZoomChanged: _handleFocusZoomChanged,
+              child: SizedBox.expand(
+                child: _buildImage(read.images[index], BoxFit.contain),
+              ),
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black87,
+                      Colors.black45,
+                      Colors.transparent,
+                    ],
+                    stops: [0, 0.72, 1],
+                  ),
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 4, 16, 18),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          key: const ValueKey('jm-reader-focus-close'),
+                          onPressed: _closeFocusPage,
+                          tooltip: '退出沉浸查看',
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '第 ${index + 1} / ${read.images.length} 页',
+                                key: const ValueKey('jm-reader-focus-page'),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '双指或双击缩放画页',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.62),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (_focusZoomScale > 1.01)
+                          DecoratedBox(
+                            key: const ValueKey('jm-reader-focus-zoom'),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              child: Text(
+                                '${_focusZoomScale.toStringAsFixed(1)}x',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

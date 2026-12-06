@@ -1,14 +1,14 @@
 abstract final class JmAppMetadata {
-  static const String version = '0.8.20';
-  static const String build = '38';
+  static const String version = '0.8.21';
+  static const String build = '39';
   static const String versionLabel = 'v$version ($build)';
-  static const String releaseTitle = '沉浸缩放与智能预取版';
+  static const String releaseTitle = '纵向沉浸缩放版';
   static const List<String> releaseNotes = [
-    '横向漫画阅读新增双击 2.5 倍聚焦缩放与双指 1–4 倍缩放，缩放倍率显示在原生底部控制栏，翻页、切换模式和切换画页适配时自动复位。',
-    '重构阅读器手势层，单击左右区域翻页、单击中间显示控制栏仍保持可用，缩放不再吞掉原生单指操作。',
-    '临近章节末尾时自动预取下一话接口和最多 6 张画页，仅预取一次并遵循用户预加载开关；下一话打开时可更快进入阅读。',
-    '新增 14 项漫画阅读器专项回归，覆盖双击、双指缩放、缩放复位、单击翻页、模式同步、章节边界、下一话预取和四端布局。',
-    '版本提升到 0.8.20+38，五端产物继续由 GitHub Actions 构建。',
+    '纵向漫画阅读默认支持双击画页进入沉浸查看层，在独立黑色画布中双击 2.5 倍聚焦缩放或双指 1–4 倍缩放。',
+    '沉浸查看层显示当前页数、总页数和实时缩放倍率，关闭按钮、Esc 与系统返回都会优先退出查看层，不会误退出整个阅读器。',
+    '查看层沿用当前章节画页切片和预加载机制，退出后恢复阅读控制栏与当前纵向阅读位置。',
+    '新增 16 项漫画阅读器专项回归，覆盖横向缩放、纵向沉浸查看、返回分层、模式同步、章节预取、键盘和四端布局。',
+    '版本提升到 0.8.21+39，五端产物继续由 GitHub Actions 构建。',
   ];
   static const String githubOwner = 'DearLicy';
   static const String githubRepo = 'JMora';

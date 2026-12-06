@@ -385,6 +385,97 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'vertical double tap opens a zoomable page and escape closes it',
+    (tester) async {
+      await _pumpReader(tester, mode: 'vertical');
+      final page = find.byKey(const ValueKey('jm-reader-vertical-page-0'));
+      final center = tester.getCenter(page);
+
+      await tester.tapAt(center);
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tapAt(center);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.byKey(const ValueKey('jm-reader-focus-overlay')),
+        findsOneWidget,
+      );
+      expect(find.text('第 1 / 5 页'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('jm-reader-focus-close')),
+        findsOneWidget,
+      );
+
+      final surface = find.byKey(const ValueKey('jm-reader-focus-surface'));
+      final surfaceCenter = tester.getCenter(surface);
+      await tester.tapAt(surfaceCenter);
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tapAt(surfaceCenter);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.byKey(const ValueKey('jm-reader-focus-zoom')),
+        findsOneWidget,
+      );
+      expect(find.text('2.5x'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('jm-reader-focus-overlay')),
+        findsNothing,
+      );
+      expect(find.byType(JmReaderPage), findsOneWidget);
+      expect(_topBar(tester).page, 1);
+
+      await tester.tapAt(center);
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tapAt(center);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.byKey(const ValueKey('jm-reader-focus-overlay')),
+        findsOneWidget,
+      );
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('jm-reader-focus-overlay')),
+        findsNothing,
+      );
+      expect(find.byType(JmReaderPage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('vertical focus layer closes from its native button', (
+    tester,
+  ) async {
+    await _pumpReader(
+      tester,
+      mode: 'vertical',
+      initialPage: 2,
+      size: const Size(320, 568),
+      textScale: 1.6,
+    );
+    final page = find.byKey(const ValueKey('jm-reader-vertical-page-1'));
+    final rect = tester.getRect(page);
+    final tapPoint = Offset(rect.center.dx, rect.bottom - 18);
+    await tester.tapAt(tapPoint);
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tapAt(tapPoint);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('第 2 / 5 页'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('jm-reader-focus-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('jm-reader-focus-overlay')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('jm-reader-vertical-list')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('vertical page labels follow laid-out bounds, not scroll ratio', (
     tester,
   ) async {

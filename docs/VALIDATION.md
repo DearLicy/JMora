@@ -681,3 +681,16 @@ flutter test --no-pub                                     -> 112 tests passed
 - `flutter analyze --no-pub` 无问题。
 - `flutter test --no-pub` 196 项全部通过。
 - 未在本机生成 APK/IPA/Web zip；五端正式产物继续交给 GitHub Actions。
+
+## 0.8.21 纵向沉浸缩放与返回分层
+
+- 纵向阅读画页支持双击进入独立沉浸查看层，复用当前章节的正常画页、切片 ID 和图片构建器，避免显示未还原的原始切片。
+- 查看层支持双击 2.5 倍、双指 1–4 倍缩放，并显示当前页、总页数和实时倍率。
+- 关闭按钮、`Esc`、Android 系统返回和 iOS 返回手势通过 `PopScope` 优先关闭查看层；再次返回才退出阅读器。
+- 进入查看层会暂停主控制栏自动隐藏，退出后恢复控制栏并重新开始 4 秒隐藏计时。
+- `test/jm_reader_test.dart` 扩展为 16 项，覆盖横向缩放、纵向沉浸查看、倍率、关闭按钮、Esc、系统返回、章节预取、键盘与四端布局。
+- 同一组 16 项测试在 VM 与 Flutter Web Chrome 平台均通过。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，98 个文件无变更。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 198 项全部通过。
+- 未在本机生成 APK/IPA/Web zip；五端正式产物继续交给 GitHub Actions。
