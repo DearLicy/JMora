@@ -50,6 +50,7 @@ class JmVideoController extends ChangeNotifier {
   bool get hasError => _error != null;
   String? get errorDescription => _error;
   bool get isPlaying => _playing;
+  bool get isCompleted => _ended;
   bool get isBuffering => _buffering;
   Duration get bufferedPosition {
     final video = _video;
@@ -68,7 +69,7 @@ class JmVideoController extends ChangeNotifier {
   double get aspectRatio => _aspectRatio;
   Duration get position => _position;
   Duration get duration => _duration;
-  double get volume => _volume;
+  double get volume => (_video?.muted ?? false) ? 0 : _volume;
 
   Future<void> initialize() async {
     _viewType = 'jmora-hls-${_nextId++}';
@@ -234,8 +235,11 @@ class JmVideoController extends ChangeNotifier {
     if (video == null) return;
     try {
       if (userInitiated) {
-        _autoplayMuted = false;
-        video.muted = false;
+        if (_autoplayMuted) {
+          _autoplayMuted = false;
+          video.muted = false;
+        }
+        if (_volume > 0) video.volume = _volume;
       }
       await video.play().toDart;
     } catch (_) {
@@ -244,6 +248,7 @@ class JmVideoController extends ChangeNotifier {
         _autoplayMuted = true;
         video.muted = true;
         await video.play().toDart;
+        notifyListeners();
       } catch (_) {
         // 自动播放被浏览器拦截时，保留封面和手动播放入口。
       }
@@ -268,8 +273,10 @@ class JmVideoController extends ChangeNotifier {
     final video = _video;
     if (video != null) {
       video.volume = _volume;
-      video.muted = _autoplayMuted && _volume <= 0;
+      video.muted = _volume <= 0;
     }
+    _autoplayMuted = false;
+    notifyListeners();
   }
 
   Future<void> setPlaybackSpeed(double speed) async {

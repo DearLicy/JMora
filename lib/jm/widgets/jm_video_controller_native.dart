@@ -26,6 +26,7 @@ class JmVideoController extends ChangeNotifier {
 
   bool get isReady => _controller?.value.isInitialized ?? false;
   bool get isPlaying => _controller?.value.isPlaying ?? false;
+  bool get isCompleted => _controller?.value.isCompleted ?? false;
   bool get isBuffering => _controller?.value.isBuffering ?? false;
 
   Duration get bufferedPosition {

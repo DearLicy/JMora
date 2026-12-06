@@ -19,12 +19,14 @@ class JmVideoPlayerPage extends StatefulWidget {
     required this.title,
     this.poster = '',
     this.fullUrl = '',
+    this.controllerFactory,
   });
 
   final String url;
   final String title;
   final String poster;
   final String fullUrl;
+  final JmVideoController Function()? controllerFactory;
 
   @override
   State<JmVideoPlayerPage> createState() => _JmVideoPlayerPageState();
@@ -35,11 +37,15 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
 
   JmVideoController? _controller;
   Timer? _hideTimer;
+  Timer? _seekFeedbackTimer;
   bool _loading = true;
   String? _error;
   bool _controlsVisible = true;
   bool _seeking = false;
   double _seekValue = 0;
+  Offset? _doubleTapPosition;
+  String? _seekFeedback;
+  bool _seekFeedbackForward = true;
 
   @override
   void initState() {
@@ -50,6 +56,8 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
   }
 
   JmVideoController _createController() {
+    final factory = widget.controllerFactory;
+    if (factory != null) return factory();
     return JmVideoController(
       url: jmRelayUrl(jmSecureMediaUrl(widget.url)),
       headers: const {},
@@ -73,6 +81,8 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
     setState(() {
       _loading = true;
       _error = null;
+      _controlsVisible = true;
+      _seekFeedback = null;
     });
     try {
       await controller.initialize();
@@ -114,9 +124,42 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
   }
 
   Future<void> _togglePlay() async {
-    await _controller?.toggle();
+    final controller = _controller;
+    if (controller == null) return;
+    if (controller.isCompleted) {
+      await controller.seekTo(Duration.zero);
+    }
+    await controller.toggle();
     _scheduleHide();
     if (mounted) setState(() {});
+  }
+
+  Future<void> _toggleMute() async {
+    final controller = _controller;
+    if (controller == null) return;
+    await controller.setVolume(controller.volume > 0.001 ? 0 : 1);
+    _scheduleHide();
+    if (mounted) setState(() {});
+  }
+
+  void _handleDoubleTap() {
+    final controller = _controller;
+    if (controller == null || !controller.isReady) return;
+    final width = context.size?.width ?? MediaQuery.sizeOf(context).width;
+    final forward = (_doubleTapPosition?.dx ?? width / 2) >= width / 2;
+    final delta = Duration(seconds: forward ? 10 : -10);
+    final target = controller.position + delta;
+    unawaited(controller.seekTo(target));
+    _seekFeedbackTimer?.cancel();
+    setState(() {
+      _controlsVisible = true;
+      _seekFeedback = forward ? '快进 10 秒' : '快退 10 秒';
+      _seekFeedbackForward = forward;
+    });
+    _scheduleHide();
+    _seekFeedbackTimer = Timer(const Duration(milliseconds: 750), () {
+      if (mounted) setState(() => _seekFeedback = null);
+    });
   }
 
   Future<void> _openFull() async {
@@ -128,6 +171,7 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
   }
 
   Future<void> _showSpeedPicker() async {
+    _hideTimer?.cancel();
     final selected = await showModalBottomSheet<double>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -170,6 +214,8 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
         ),
       ),
     );
+    if (!mounted) return;
+    _scheduleHide();
     if (selected != null && mounted) {
       await _controller?.setPlaybackSpeed(selected);
       setState(() => _speed = selected);
@@ -181,6 +227,7 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
   @override
   void dispose() {
     _hideTimer?.cancel();
+    _seekFeedbackTimer?.cancel();
     _dropController();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
@@ -189,74 +236,147 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
-    final progress = _seeking
-        ? _seekValue
-        : (controller?.progress ?? 0).clamp(0.0, 1.0);
+    final progress = (_seeking ? _seekValue : (controller?.progress ?? 0))
+        .clamp(0.0, 1.0)
+        .toDouble();
     final duration = controller?.duration ?? Duration.zero;
     final position = _seeking
         ? Duration(milliseconds: (duration.inMilliseconds * progress).round())
         : controller?.position ?? Duration.zero;
     final ready = !_loading && _error == null && controller?.isReady == true;
     final readyController = ready ? controller : null;
+    final playing = readyController?.isPlaying ?? false;
+    final completed = readyController?.isCompleted ?? false;
+    final buffering = readyController?.isBuffering ?? false;
+    final muted = (readyController?.volume ?? 1) <= 0.001;
+    final showCenterAction = readyController != null && !playing;
+    var bufferedProgress = 0.0;
+    if (readyController != null && duration.inMilliseconds > 0) {
+      bufferedProgress =
+          (readyController.bufferedPosition.inMilliseconds /
+                  duration.inMilliseconds)
+              .clamp(progress, 1.0)
+              .toDouble();
+    }
     return Theme(
       data: _playerTheme,
       child: Scaffold(
         backgroundColor: Colors.black,
-        body: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _toggleControls,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (controller != null && controller.isReady)
-                Center(child: controller.buildView())
-              else if (widget.poster.isNotEmpty)
-                JmBrowserImage(
-                  url: widget.poster,
-                  fit: BoxFit.contain,
-                  placeholder: const ColoredBox(color: Colors.black),
-                  errorPlaceholder: const ColoredBox(color: Colors.black),
-                )
-              else
-                const ColoredBox(color: Colors.black),
-              if (_loading ||
-                  (!ready && _error == null && controller?.isReady != true))
-                const Center(
-                  child: CircularProgressIndicator(color: JmColors.accent),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (controller != null && controller.isReady)
+              Center(child: controller.buildView())
+            else if (widget.poster.isNotEmpty)
+              JmBrowserImage(
+                url: widget.poster,
+                fit: BoxFit.contain,
+                placeholder: const ColoredBox(color: Colors.black),
+                errorPlaceholder: const ColoredBox(color: Colors.black),
+              )
+            else
+              const ColoredBox(color: Colors.black),
+            Positioned.fill(
+              child: GestureDetector(
+                key: const ValueKey('jm-video-surface'),
+                behavior: HitTestBehavior.opaque,
+                onTap: _toggleControls,
+                onDoubleTapDown: (details) {
+                  _doubleTapPosition = details.localPosition;
+                },
+                onDoubleTap: _handleDoubleTap,
+                child: const SizedBox.expand(),
+              ),
+            ),
+            if (_loading ||
+                (!ready && _error == null && controller?.isReady != true))
+              const Center(
+                child: CircularProgressIndicator(color: JmColors.accent),
+              ),
+            if (_error != null)
+              JmEmptyState(
+                key: const ValueKey('jm-video-error'),
+                icon: Icons.video_file_outlined,
+                title: '视频暂时无法播放',
+                message: _error!,
+                action: OutlinedButton.icon(
+                  key: const ValueKey('jm-video-retry'),
+                  onPressed: () => _initialize(recreate: true),
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('重新加载'),
                 ),
-              if (_error != null)
-                JmEmptyState(
-                  icon: Icons.video_file_outlined,
-                  title: '视频暂时无法播放',
-                  message: _error!,
-                  action: OutlinedButton.icon(
-                    onPressed: () => _initialize(recreate: true),
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('重新加载'),
-                  ),
-                ),
-              if (readyController != null)
-                Center(
+              ),
+            if (readyController != null)
+              Center(
+                child: ExcludeSemantics(
+                  excluding: !showCenterAction,
                   child: IgnorePointer(
-                    ignoring: _controlsVisible,
+                    ignoring: !showCenterAction,
                     child: AnimatedOpacity(
+                      key: const ValueKey('jm-video-center-opacity'),
                       duration: const Duration(milliseconds: 180),
-                      opacity: _controlsVisible ? 0 : 1,
-                      child: _BigPlayButton(
-                        playing: readyController.isPlaying,
+                      opacity: showCenterAction ? 1 : 0,
+                      child: _CenterActionButton(
+                        completed: completed,
+                        playing: playing,
                         onTap: _togglePlay,
                       ),
                     ),
                   ),
                 ),
-              if (readyController != null)
-                AnimatedOpacity(
-                  duration: const Duration(milliseconds: 180),
-                  opacity: _controlsVisible ? 1 : 0,
+              ),
+            if (readyController != null && buffering && playing)
+              const Center(child: _BufferingBadge()),
+            if (_seekFeedback != null)
+              Align(
+                alignment: Alignment.center,
+                child: IgnorePointer(
+                  child: Container(
+                    key: const ValueKey('jm-video-seek-feedback'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.66),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _seekFeedbackForward
+                              ? Icons.fast_forward_rounded
+                              : Icons.fast_rewind_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          _seekFeedback!,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            if (readyController != null)
+              AnimatedOpacity(
+                key: const ValueKey('jm-video-controls-opacity'),
+                duration: const Duration(milliseconds: 180),
+                opacity: _controlsVisible ? 1 : 0,
+                child: ExcludeSemantics(
+                  excluding: !_controlsVisible,
                   child: IgnorePointer(
                     ignoring: !_controlsVisible,
                     child: SafeArea(
                       child: Column(
+                        key: const ValueKey('jm-video-controls'),
                         children: [
                           _TopBar(
                             title: widget.title,
@@ -266,17 +386,25 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
                           const Spacer(),
                           _BottomControls(
                             progress: progress,
+                            bufferedProgress: bufferedProgress,
                             position: position,
                             duration: duration,
-                            playing: readyController.isPlaying,
+                            playing: playing,
+                            completed: completed,
                             speed: _speed,
+                            muted: muted,
                             onPlay: _togglePlay,
                             onSpeed: _showSpeedPicker,
-                            onChanged: (value) {
+                            onMute: _toggleMute,
+                            onChangeStart: (value) {
+                              _hideTimer?.cancel();
                               setState(() {
                                 _seeking = true;
                                 _seekValue = value;
                               });
+                            },
+                            onChanged: (value) {
+                              setState(() => _seekValue = value);
                             },
                             onChangeEnd: (value) async {
                               await readyController.seekTo(
@@ -285,7 +413,9 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
                                       (duration.inMilliseconds * value).round(),
                                 ),
                               );
-                              if (mounted) setState(() => _seeking = false);
+                              if (!mounted) return;
+                              setState(() => _seeking = false);
+                              _scheduleHide();
                             },
                             onOpenFull: widget.fullUrl.isEmpty
                                 ? null
@@ -296,8 +426,8 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
                     ),
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );
@@ -318,40 +448,52 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Colors.black54, Colors.transparent],
+          colors: [Colors.black87, Colors.black38, Colors.transparent],
+          stops: [0, 0.72, 1],
         ),
       ),
-      child: Row(
-        children: [
-          IconButton(
-            onPressed: onBack,
-            icon: const Icon(
-              Icons.arrow_back_ios_new_rounded,
-              color: Colors.white,
-            ),
-          ),
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: Row(
+            children: [
+              IconButton(
+                key: const ValueKey('jm-video-back'),
+                onPressed: onBack,
+                tooltip: '返回',
+                icon: const Icon(
+                  Icons.arrow_back_ios_new_rounded,
+                  color: Colors.white,
+                  size: 19,
+                ),
               ),
-            ),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    shadows: [Shadow(color: Color(0x8A000000), blurRadius: 10)],
+                  ),
+                ),
+              ),
+              IconButton(
+                key: const ValueKey('jm-video-more'),
+                onPressed: onMore,
+                tooltip: '播放设置',
+                icon: const Icon(Icons.more_horiz_rounded, color: Colors.white),
+              ),
+            ],
           ),
-          IconButton(
-            onPressed: onMore,
-            icon: const Icon(Icons.more_horiz_rounded, color: Colors.white),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -360,123 +502,309 @@ class _TopBar extends StatelessWidget {
 class _BottomControls extends StatelessWidget {
   const _BottomControls({
     required this.progress,
+    required this.bufferedProgress,
     required this.position,
     required this.duration,
     required this.playing,
+    required this.completed,
     required this.speed,
+    required this.muted,
     required this.onPlay,
     required this.onSpeed,
+    required this.onMute,
+    required this.onChangeStart,
     required this.onChanged,
     required this.onChangeEnd,
     required this.onOpenFull,
   });
 
   final double progress;
+  final double bufferedProgress;
   final Duration position;
   final Duration duration;
   final bool playing;
+  final bool completed;
   final double speed;
+  final bool muted;
   final VoidCallback onPlay;
   final VoidCallback onSpeed;
+  final VoidCallback onMute;
+  final ValueChanged<double> onChangeStart;
   final ValueChanged<double> onChanged;
   final ValueChanged<double> onChangeEnd;
   final VoidCallback? onOpenFull;
 
   @override
   Widget build(BuildContext context) {
+    final enabled = duration > Duration.zero;
     return Container(
-      padding: const EdgeInsets.fromLTRB(18, 26, 18, 12),
+      padding: const EdgeInsets.fromLTRB(14, 22, 14, 8),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.bottomCenter,
           end: Alignment.topCenter,
-          colors: [Colors.black87, Colors.transparent],
+          colors: [Colors.black, Colors.black45, Colors.transparent],
+          stops: [0, 0.68, 1],
         ),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 3,
-              activeTrackColor: JmColors.accent,
-              inactiveTrackColor: Colors.white24,
-              thumbColor: Colors.white,
-              overlayColor: JmColors.accent.withValues(alpha: 0.18),
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-            ),
-            child: Slider(
-              value: progress,
-              onChangeStart: (_) {},
-              onChanged: onChanged,
-              onChangeEnd: onChangeEnd,
-            ),
-          ),
-          Row(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(
-                onPressed: onPlay,
-                icon: Icon(
-                  playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                  color: Colors.white,
-                ),
-              ),
-              Text(
-                '${_time(position)}  /  ${_time(duration)}',
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 11,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-              ),
-              const Spacer(),
-              TextButton(
-                onPressed: onSpeed,
-                child: Text(
-                  '${speed}x',
-                  style: const TextStyle(color: Colors.white70, fontSize: 11),
-                ),
-              ),
-              if (onOpenFull != null)
-                IconButton(
-                  onPressed: onOpenFull,
-                  icon: const Icon(
-                    Icons.open_in_new_rounded,
-                    color: Colors.white70,
-                    size: 19,
+              SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 3,
+                  activeTrackColor: JmColors.accent,
+                  inactiveTrackColor: Colors.white24,
+                  disabledActiveTrackColor: JmColors.accent.withValues(
+                    alpha: 0.42,
+                  ),
+                  disabledInactiveTrackColor: Colors.white12,
+                  thumbColor: Colors.white,
+                  disabledThumbColor: Colors.white38,
+                  overlayColor: JmColors.accent.withValues(alpha: 0.16),
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 5.5,
+                    disabledThumbRadius: 4.5,
+                  ),
+                  overlayShape: const RoundSliderOverlayShape(
+                    overlayRadius: 18,
                   ),
                 ),
+                child: Slider(
+                  key: const ValueKey('jm-video-progress'),
+                  value: progress,
+                  secondaryTrackValue: enabled
+                      ? bufferedProgress.clamp(progress, 1.0)
+                      : null,
+                  secondaryActiveColor: Colors.white38,
+                  onChangeStart: enabled ? onChangeStart : null,
+                  onChanged: enabled ? onChanged : null,
+                  onChangeEnd: enabled ? onChangeEnd : null,
+                  semanticFormatterCallback: (value) {
+                    final target = Duration(
+                      milliseconds: (duration.inMilliseconds * value).round(),
+                    );
+                    return '${_time(target)} / ${_time(duration)}';
+                  },
+                ),
+              ),
+              Row(
+                children: [
+                  _PlayerIconButton(
+                    key: const ValueKey('jm-video-play'),
+                    icon: completed
+                        ? Icons.replay_rounded
+                        : playing
+                        ? Icons.pause_rounded
+                        : Icons.play_arrow_rounded,
+                    label: completed
+                        ? '重播'
+                        : playing
+                        ? '暂停'
+                        : '播放',
+                    onTap: onPlay,
+                  ),
+                  const SizedBox(width: 3),
+                  Expanded(
+                    child: Text(
+                      '${_time(position)}  /  ${_time(duration)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  _PlayerTextButton(
+                    key: const ValueKey('jm-video-speed'),
+                    label: '${speed}x',
+                    semanticLabel: '播放速度 ${speed}x',
+                    onTap: onSpeed,
+                  ),
+                  _PlayerIconButton(
+                    key: const ValueKey('jm-video-mute'),
+                    icon: muted
+                        ? Icons.volume_off_rounded
+                        : Icons.volume_up_rounded,
+                    label: muted ? '取消静音' : '静音',
+                    onTap: onMute,
+                  ),
+                  if (onOpenFull != null)
+                    _PlayerIconButton(
+                      key: const ValueKey('jm-video-open-full'),
+                      icon: Icons.open_in_new_rounded,
+                      label: '打开完整版页面',
+                      onTap: onOpenFull!,
+                      iconSize: 19,
+                    ),
+                ],
+              ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _BigPlayButton extends StatelessWidget {
-  const _BigPlayButton({required this.playing, required this.onTap});
+class _PlayerIconButton extends StatelessWidget {
+  const _PlayerIconButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.iconSize = 22,
+  });
 
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return JmPressable(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      pressedOpacity: 0.58,
+      semanticLabel: label,
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: Icon(icon, color: Colors.white, size: iconSize),
+      ),
+    );
+  }
+}
+
+class _PlayerTextButton extends StatelessWidget {
+  const _PlayerTextButton({
+    super.key,
+    required this.label,
+    required this.semanticLabel,
+    required this.onTap,
+  });
+
+  final String label;
+  final String semanticLabel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return JmPressable(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      pressedOpacity: 0.58,
+      semanticLabel: semanticLabel,
+      child: SizedBox(
+        width: 42,
+        height: 44,
+        child: Center(
+          child: Text(
+            label,
+            maxLines: 1,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CenterActionButton extends StatelessWidget {
+  const _CenterActionButton({
+    required this.completed,
+    required this.playing,
+    required this.onTap,
+  });
+
+  final bool completed;
   final bool playing;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final icon = completed
+        ? Icons.replay_rounded
+        : playing
+        ? Icons.pause_rounded
+        : Icons.play_arrow_rounded;
+    final label = completed
+        ? '重播'
+        : playing
+        ? '暂停'
+        : '播放';
     return Material(
-      color: Colors.black.withValues(alpha: 0.38),
+      color: Colors.black.withValues(alpha: 0.42),
       shape: const CircleBorder(),
       child: JmPressable(
+        key: const ValueKey('jm-video-center-action'),
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
-        semanticLabel: playing ? '暂停' : '播放',
-        child: Padding(
-          padding: const EdgeInsets.all(13),
-          child: Icon(
-            playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            color: Colors.white,
-            size: 30,
+        pressedOpacity: 0.62,
+        semanticLabel: label,
+        child: SizedBox(
+          width: 58,
+          height: 58,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 160),
+            child: Icon(
+              icon,
+              key: ValueKey(icon),
+              color: Colors.white,
+              size: 32,
+            ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BufferingBadge extends StatelessWidget {
+  const _BufferingBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        key: const ValueKey('jm-video-buffering'),
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.58),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 17,
+              height: 17,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
+            ),
+            SizedBox(width: 9),
+            Text(
+              '缓冲中',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ),
       ),
     );
