@@ -1,0 +1,377 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:jmora/jm/api/jm_api.dart';
+import 'package:jmora/jm/auth/jm_app_controller.dart';
+import 'package:jmora/jm/auth/jm_preferences_controller.dart';
+import 'package:jmora/jm/models/jm_models.dart';
+import 'package:jmora/jm/pages/reader_page.dart';
+import 'package:jmora/jm/theme/jm_theme.dart';
+
+class _ReaderApi extends JmApi {
+  _ReaderApi({this.failuresRemaining = 0, Map<String, JmReadData>? reads})
+    : reads = reads ?? _defaultReads;
+
+  int failuresRemaining;
+  final Map<String, JmReadData> reads;
+  final List<String> requestedIds = [];
+
+  @override
+  Future<JmReadData> getRead(String id) async {
+    requestedIds.add(id);
+    if (failuresRemaining > 0) {
+      failuresRemaining--;
+      throw const JmApiException('画页网络暂时不可用');
+    }
+    final read = reads[id];
+    if (read == null) throw const JmApiException('没有找到这一话');
+    return read;
+  }
+
+  @override
+  Future<void> recordHistory(String albumId) async {}
+}
+
+const _chapters = <JmChapter>[
+  JmChapter(id: 'read-2', name: '第二话', sort: 2),
+  JmChapter(id: 'read-1', name: '第一话', sort: 1),
+  JmChapter(id: 'read-3', name: '第三话', sort: 3),
+];
+
+const _defaultReads = <String, JmReadData>{
+  'read-1': JmReadData(
+    id: 'read-1',
+    name: '第一话',
+    scrambleId: '220980',
+    totalPage: 5,
+    images: [
+      JmImagePage(page: 1, url: 'page-1'),
+      JmImagePage(page: 2, url: 'page-2'),
+      JmImagePage(page: 3, url: 'page-3'),
+      JmImagePage(page: 4, url: 'page-4'),
+      JmImagePage(page: 5, url: 'page-5'),
+    ],
+    seriesId: 'album-1',
+  ),
+  'read-2': JmReadData(
+    id: 'read-2',
+    name: '第二话',
+    scrambleId: '220980',
+    totalPage: 3,
+    images: [
+      JmImagePage(page: 1, url: 'second-page-1'),
+      JmImagePage(page: 2, url: 'second-page-2'),
+      JmImagePage(page: 3, url: 'second-page-3'),
+    ],
+    seriesId: 'album-1',
+  ),
+  'read-3': JmReadData(
+    id: 'read-3',
+    name: '第三话',
+    scrambleId: '220980',
+    totalPage: 2,
+    images: [
+      JmImagePage(page: 1, url: 'third-page-1'),
+      JmImagePage(page: 2, url: 'third-page-2'),
+    ],
+    seriesId: 'album-1',
+  ),
+};
+
+Widget _variableHeightImage(
+  BuildContext context,
+  JmImagePage image,
+  BoxFit fit,
+) {
+  final height = switch (image.page) {
+    1 => 760.0,
+    2 => 160.0,
+    3 => 680.0,
+    4 => 220.0,
+    _ => 720.0,
+  };
+  return SizedBox(
+    key: ValueKey('reader-image-${image.page}'),
+    height: height,
+    child: ColoredBox(
+      color: image.page.isEven
+          ? const Color(0xFF202024)
+          : const Color(0xFF2B2B31),
+      child: Center(
+        child: Text(
+          '第 ${image.page} 页',
+          style: const TextStyle(color: Colors.white, fontSize: 16),
+        ),
+      ),
+    ),
+  );
+}
+
+JmReaderTopBar _topBar(WidgetTester tester) =>
+    tester.widget<JmReaderTopBar>(find.byType(JmReaderTopBar));
+
+JmReaderBottomBar _bottomBar(WidgetTester tester) =>
+    tester.widget<JmReaderBottomBar>(find.byType(JmReaderBottomBar));
+
+Future<JmPreferencesController> _pumpReader(
+  WidgetTester tester, {
+  _ReaderApi? api,
+  String mode = 'vertical',
+  int initialPage = 1,
+  List<JmChapter> chapters = _chapters,
+  Size size = const Size(390, 844),
+  double textScale = 1,
+  String readId = 'read-1',
+}) async {
+  await tester.binding.setSurfaceSize(size);
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  SharedPreferences.setMockInitialValues({
+    JmPreferenceKeys.readerMode: mode,
+    JmPreferenceKeys.readerFitWidth: true,
+    JmPreferenceKeys.readerTapToTurn: true,
+    JmPreferenceKeys.preloadLimit: 6,
+  });
+  final sharedPreferences = await SharedPreferences.getInstance();
+  final appController = JmAppController(sharedPreferences, api ?? _ReaderApi());
+  final preferences = JmPreferencesController(sharedPreferences);
+  await tester.pumpWidget(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<JmAppController>.value(value: appController),
+        ChangeNotifierProvider<JmPreferencesController>.value(
+          value: preferences,
+        ),
+      ],
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: buildJmTheme(Brightness.dark),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: JmReaderPage(
+          key: UniqueKey(),
+          readId: readId,
+          albumId: 'album-1',
+          title: chapters
+              .firstWhere(
+                (chapter) => chapter.id == readId,
+                orElse: () =>
+                    const JmChapter(id: 'read-1', name: '第一话', sort: 1),
+              )
+              .name,
+          albumTitle: '用于阅读器测试的漫画',
+          coverUrl: '',
+          chapters: chapters,
+          initialPage: initialPage,
+          imageBuilder: _variableHeightImage,
+          preloadImages: false,
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 280));
+  await tester.pumpAndSettle();
+  return preferences;
+}
+
+void main() {
+  testWidgets('reader restores an out-of-range page at the real last page', (
+    tester,
+  ) async {
+    await _pumpReader(tester, initialPage: 99);
+
+    expect(_topBar(tester).page, 5);
+    expect(_topBar(tester).total, 5);
+    expect(find.byKey(const ValueKey('reader-image-5')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('paged reader clamps an out-of-range restore before mounting', (
+    tester,
+  ) async {
+    await _pumpReader(tester, mode: 'paged', initialPage: 99);
+
+    expect(_topBar(tester).page, 5);
+    final pageView = tester.widget<PageView>(find.byType(PageView));
+    expect(pageView.controller?.page, closeTo(4, 0.01));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reader retries a failed chapter request', (tester) async {
+    final api = _ReaderApi(failuresRemaining: 1);
+    await _pumpReader(tester, api: api);
+
+    expect(find.text('画页加载失败'), findsOneWidget);
+    expect(find.text('重新加载'), findsOneWidget);
+    await tester.tap(find.text('重新加载'));
+    await tester.pumpAndSettle();
+
+    expect(_topBar(tester).page, 1);
+    expect(api.requestedIds, ['read-1', 'read-1']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('mode switches keep the page and persist one preference', (
+    tester,
+  ) async {
+    final preferences = await _pumpReader(tester, mode: 'vertical');
+    expect(
+      find.byKey(const ValueKey('jm-reader-vertical-list')),
+      findsOneWidget,
+    );
+
+    tester
+        .widget<Slider>(find.byKey(const ValueKey('jm-reader-progress')))
+        .onChanged!(0.5);
+    await tester.pumpAndSettle();
+    final pageBeforeSwitch = _topBar(tester).page;
+    expect(pageBeforeSwitch, 3);
+
+    await tester.tap(find.byKey(const ValueKey('jm-reader-mode')));
+    await tester.pumpAndSettle();
+    expect(_bottomBar(tester).horizontal, isTrue);
+    expect(_topBar(tester).page, pageBeforeSwitch);
+    expect(preferences.readerMode, 'paged');
+    expect(find.byType(PageView), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('jm-reader-mode')));
+    await tester.pumpAndSettle();
+    expect(_bottomBar(tester).horizontal, isFalse);
+    expect(_topBar(tester).page, pageBeforeSwitch);
+    expect(preferences.readerMode, 'vertical');
+    expect(
+      find.byKey(const ValueKey('jm-reader-vertical-list')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('settings mode and fit controls sync with the reader chrome', (
+    tester,
+  ) async {
+    final preferences = await _pumpReader(tester, mode: 'vertical');
+    await tester.tap(find.byKey(const ValueKey('jm-reader-settings')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('翻页'));
+    await tester.pumpAndSettle();
+    expect(_bottomBar(tester).horizontal, isTrue);
+    expect(preferences.readerMode, 'paged');
+
+    await tester.tap(find.text('适应高度'));
+    await tester.pumpAndSettle();
+    expect(preferences.readerFitWidth, isFalse);
+    expect(_bottomBar(tester).fitWidth, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('paged swipe hands the exact page back to vertical scrolling', (
+    tester,
+  ) async {
+    await _pumpReader(tester, mode: 'paged');
+    await tester.drag(find.byType(PageView), const Offset(-330, 0));
+    await tester.pumpAndSettle();
+    expect(_topBar(tester).page, 2);
+
+    await tester.tap(find.byKey(const ValueKey('jm-reader-mode')));
+    await tester.pumpAndSettle();
+    expect(_bottomBar(tester).horizontal, isFalse);
+    expect(_topBar(tester).page, 2);
+    expect(find.byKey(const ValueKey('reader-image-2')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('vertical page labels follow laid-out bounds, not scroll ratio', (
+    tester,
+  ) async {
+    await _pumpReader(tester, mode: 'vertical');
+    await tester.drag(
+      find.byKey(const ValueKey('jm-reader-vertical-list')),
+      const Offset(0, -780),
+    );
+    await tester.pumpAndSettle();
+
+    // The short second page once with a 780px offset. A naive scroll-ratio
+    // estimate lands on page 3 here, while the actual viewport starts in page 2.
+    expect(_topBar(tester).page, 2);
+    expect(find.byKey(const ValueKey('reader-image-2')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('chapter buttons respect edges and replace the active chapter', (
+    tester,
+  ) async {
+    final api = _ReaderApi();
+    await _pumpReader(tester, api: api, mode: 'vertical');
+
+    final previous = tester.widget<IconButton>(
+      find.byKey(const ValueKey('jm-reader-previous-chapter')),
+    );
+    final next = tester.widget<IconButton>(
+      find.byKey(const ValueKey('jm-reader-next-chapter')),
+    );
+    expect(previous.onPressed, isNull);
+    expect(next.onPressed, isNotNull);
+
+    await tester.tap(find.byKey(const ValueKey('jm-reader-next-chapter')));
+    await tester.pumpAndSettle();
+    expect(api.requestedIds, ['read-1', 'read-2']);
+    expect(_topBar(tester).title, '第二话');
+    expect(_topBar(tester).page, 1);
+    expect(_topBar(tester).total, 3);
+
+    final previousAfterSwitch = tester.widget<IconButton>(
+      find.byKey(const ValueKey('jm-reader-previous-chapter')),
+    );
+    expect(previousAfterSwitch.onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('desktop keyboard arrows and page keys navigate the reader', (
+    tester,
+  ) async {
+    await _pumpReader(tester, mode: 'paged', size: const Size(1440, 900));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(_topBar(tester).page, 2);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await tester.pumpAndSettle();
+    expect(_topBar(tester).page, 3);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    expect(_topBar(tester).page, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reader stays usable in compact, landscape and desktop layouts', (
+    tester,
+  ) async {
+    await _pumpReader(tester, size: const Size(320, 568), textScale: 1.6);
+    expect(find.byKey(const ValueKey('jm-reader-back')), findsOneWidget);
+    expect(find.byKey(const ValueKey('jm-reader-mode')), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('jm-reader-back'))).height,
+      greaterThanOrEqualTo(40),
+    );
+    expect(tester.takeException(), isNull);
+
+    await _pumpReader(tester, size: const Size(844, 390));
+    expect(_bottomBar(tester).horizontal, isFalse);
+    expect(tester.takeException(), isNull);
+
+    await _pumpReader(tester, size: const Size(1440, 900), mode: 'paged');
+    expect(_bottomBar(tester).horizontal, isTrue);
+    expect(find.byType(PageView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

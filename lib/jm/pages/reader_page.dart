@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../api/jm_api.dart';
 import '../auth/jm_app_controller.dart';
@@ -17,6 +18,9 @@ import '../widgets/jm_widgets.dart';
 
 final ThemeData _readerTheme = buildJmTheme(Brightness.dark);
 
+typedef JmReaderImageBuilder =
+    Widget Function(BuildContext context, JmImagePage image, BoxFit fit);
+
 class JmReaderPage extends StatefulWidget {
   const JmReaderPage({
     super.key,
@@ -27,6 +31,8 @@ class JmReaderPage extends StatefulWidget {
     this.coverUrl = '',
     this.chapters = const [],
     this.initialPage = 1,
+    this.imageBuilder,
+    this.preloadImages = true,
   });
 
   final String readId;
@@ -36,6 +42,8 @@ class JmReaderPage extends StatefulWidget {
   final String coverUrl;
   final List<JmChapter> chapters;
   final int initialPage;
+  final JmReaderImageBuilder? imageBuilder;
+  final bool preloadImages;
 
   @override
   State<JmReaderPage> createState() => _JmReaderPageState();
@@ -50,12 +58,14 @@ class _JmReaderPageState extends State<JmReaderPage> {
   late bool _tapToTurn;
   late int _preloadLimit;
   bool _controlsVisible = true;
-  bool _initialScrollApplied = false;
   late int _page = widget.initialPage < 1 ? 1 : widget.initialPage;
-  double _verticalFraction = 0;
   Timer? _hideTimer;
-  final _scroll = ScrollController();
+  final _verticalProgress = ValueNotifier<double>(0);
+  final _itemScroll = ItemScrollController();
+  final _itemPositions = ItemPositionsListener.create();
   late final _pages = PageController(initialPage: _page - 1);
+  late final List<JmChapter> _orderedChapters;
+  int _verticalJumpAttempts = 0;
 
   @override
   void initState() {
@@ -65,6 +75,15 @@ class _JmReaderPageState extends State<JmReaderPage> {
     _fitWidth = preferences.readerFitWidth;
     _tapToTurn = preferences.readerTapToTurn;
     _preloadLimit = preferences.preloadLimit;
+    _orderedChapters =
+        widget.chapters
+            .where((chapter) => chapter.id.trim().isNotEmpty)
+            .toList(growable: false)
+          ..sort((a, b) {
+            final bySort = a.sort.compareTo(b.sort);
+            return bySort != 0 ? bySort : a.id.compareTo(b.id);
+          });
+    _itemPositions.itemPositions.addListener(_handleVerticalPositions);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _load();
   }
@@ -72,7 +91,8 @@ class _JmReaderPageState extends State<JmReaderPage> {
   @override
   void dispose() {
     _hideTimer?.cancel();
-    _scroll.dispose();
+    _itemPositions.itemPositions.removeListener(_handleVerticalPositions);
+    _verticalProgress.dispose();
     _pages.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
@@ -101,14 +121,7 @@ class _JmReaderPageState extends State<JmReaderPage> {
       unawaited(_recordHistory());
       unawaited(_warmAround(_page));
       _scheduleHide();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _horizontal || _initialScrollApplied) return;
-        final count = read.images.length;
-        if (count <= 1 || !_scroll.hasClients) return;
-        _initialScrollApplied = true;
-        final fraction = (_page - 1) / (count - 1);
-        _scroll.jumpTo(_scroll.position.maxScrollExtent * fraction);
-      });
+      _scheduleReaderPositionSync();
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -130,24 +143,127 @@ class _JmReaderPageState extends State<JmReaderPage> {
     if (_controlsVisible) _scheduleHide();
   }
 
-  void _goToPage(int page) {
+  void _closeReader() {
+    unawaited(_rememberPage(_page));
+    Navigator.maybePop(context);
+  }
+
+  void _scheduleReaderPositionSync({bool animate = false}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _read == null) return;
+      if (_horizontal) {
+        _showPagedPage(_page, animate: animate);
+      } else {
+        _jumpVerticalToPage(_page, animate: animate);
+      }
+    });
+  }
+
+  void _showPagedPage(int page, {bool animate = false}) {
+    final count = _read?.images.length ?? 0;
+    if (count == 0) return;
+    final target = page.clamp(1, count) - 1;
+    if (!_pages.hasClients) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_horizontal) return;
+        _showPagedPage(page, animate: animate);
+      });
+      return;
+    }
+    if (animate) {
+      unawaited(
+        _pages.animateToPage(
+          target,
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+      return;
+    }
+    final current = _pages.page?.round();
+    if (current != target) _pages.jumpToPage(target);
+  }
+
+  void _jumpVerticalToPage(int page, {bool animate = false}) {
+    final count = _read?.images.length ?? 0;
+    if (count == 0) return;
+    final target = page.clamp(1, count) - 1;
+    if (!_itemScroll.isAttached) {
+      if (_verticalJumpAttempts >= 2) return;
+      _verticalJumpAttempts++;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _horizontal) return;
+        _jumpVerticalToPage(page, animate: animate);
+      });
+      return;
+    }
+    _verticalJumpAttempts = 0;
+    if (animate) {
+      unawaited(
+        _itemScroll
+            .scrollTo(
+              index: target,
+              alignment: 0,
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+            )
+            .catchError((_) {}),
+      );
+      return;
+    }
+    _itemScroll.jumpTo(index: target, alignment: 0);
+  }
+
+  void _setCurrentPage(
+    int page, {
+    bool remember = true,
+    bool revealControls = false,
+  }) {
     final count = _read?.images.length ?? 0;
     if (count == 0) return;
     final next = page.clamp(1, count);
     if (next == _page) return;
     setState(() => _page = next);
+    if (remember) {
+      unawaited(_rememberPage(next));
+      unawaited(_warmAround(next));
+    }
+    if (revealControls) _scheduleHide();
+  }
+
+  void _goToPage(int page, {bool animate = true}) {
+    final count = _read?.images.length ?? 0;
+    if (count == 0) return;
+    final next = page.clamp(1, count);
+    if (next == _page) return;
+    _setCurrentPage(next, revealControls: true);
     if (_horizontal) {
-      _pages.jumpToPage(next - 1);
-    } else if (_scroll.hasClients) {
-      final fraction = count == 1 ? 0.0 : (next - 1) / (count - 1);
-      _scroll.animateTo(
-        _scroll.position.maxScrollExtent * fraction,
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
+      _showPagedPage(next, animate: animate);
+    } else {
+      _jumpVerticalToPage(next, animate: animate);
+    }
+  }
+
+  void _setReaderMode(bool horizontal, {bool persist = true}) {
+    if (_horizontal == horizontal) return;
+    final visiblePage = _horizontal ? _page : _verticalPageUnderAnchor();
+    final count = _read?.images.length ?? 0;
+    setState(() {
+      _horizontal = horizontal;
+      if (visiblePage != null) _page = visiblePage.clamp(1, count).toInt();
+      if (!horizontal) {
+        _verticalProgress.value = count <= 1 ? 0 : (_page - 1) / (count - 1);
+      }
+    });
+    _verticalJumpAttempts = 0;
+    if (persist) {
+      unawaited(
+        context.read<JmPreferencesController>().setReaderMode(
+          horizontal ? 'paged' : 'vertical',
+        ),
       );
     }
-    unawaited(_rememberPage(next));
-    unawaited(_warmAround(next));
+    _scheduleReaderPositionSync();
     _scheduleHide();
   }
 
@@ -166,21 +282,60 @@ class _JmReaderPageState extends State<JmReaderPage> {
     _toggleControls();
   }
 
-  void _updateVerticalProgress(ScrollMetrics metrics) {
-    final fraction = metrics.maxScrollExtent <= 0
-        ? 0.0
-        : (metrics.pixels / metrics.maxScrollExtent).clamp(0.0, 1.0);
-    final count = _read?.images.length ?? 0;
-    final page = count <= 1 ? 1 : 1 + (fraction * (count - 1)).round();
-    final changed = page != _page;
-    setState(() {
-      _verticalFraction = fraction;
-      _page = page;
-    });
-    if (changed) {
-      unawaited(_rememberPage(page));
-      unawaited(_warmAround(page));
+  int? _verticalPageUnderAnchor() {
+    final positions = _itemPositions.itemPositions.value;
+    if (positions.isEmpty) return null;
+    final ordered = positions.toList()
+      ..sort((a, b) => a.index.compareTo(b.index));
+    if (_isVerticalAtEnd(ordered)) return ordered.last.index + 1;
+    const anchor = 0.02;
+    var current = ordered.first;
+    for (final position in ordered) {
+      if (position.itemLeadingEdge <= anchor) {
+        current = position;
+      } else {
+        break;
+      }
     }
+    return current.index + 1;
+  }
+
+  void _handleVerticalPositions() {
+    if (!mounted || _horizontal || _read == null) return;
+    final positions = _itemPositions.itemPositions.value;
+    if (positions.isEmpty) return;
+    final page = _verticalPageUnderAnchor();
+    if (page == null) return;
+    final ordered = positions.toList()
+      ..sort((a, b) => a.index.compareTo(b.index));
+    final current = ordered.firstWhere(
+      (position) => position.index == page - 1,
+      orElse: () => ordered.first,
+    );
+    final atEnd = _isVerticalAtEnd(ordered);
+    final span = current.itemTrailingEdge - current.itemLeadingEdge;
+    final within = span <= 0
+        ? 0.0
+        : (-current.itemLeadingEdge / span).clamp(0.0, 1.0);
+    final count = _read!.images.length;
+    final progress = atEnd
+        ? 1.0
+        : ((current.index + within) / count).clamp(0.0, 1.0);
+    if ((_verticalProgress.value - progress).abs() > 0.0005) {
+      _verticalProgress.value = progress;
+    }
+    if (page == _page) return;
+    setState(() => _page = page);
+    unawaited(_rememberPage(page));
+    unawaited(_warmAround(page));
+  }
+
+  bool _isVerticalAtEnd(List<ItemPosition> ordered) {
+    final count = _read?.images.length ?? 0;
+    return count > 0 &&
+        ordered.isNotEmpty &&
+        ordered.last.index == count - 1 &&
+        ordered.last.itemTrailingEdge <= 1.02;
   }
 
   Future<void> _showSettings() async {
@@ -269,16 +424,8 @@ class _JmReaderPageState extends State<JmReaderPage> {
                           ],
                           selected: _horizontal,
                           onChanged: (horizontal) {
-                            setState(() => _horizontal = horizontal);
-                            unawaited(
-                              preferences.setReaderMode(
-                                horizontal ? 'paged' : 'vertical',
-                              ),
-                            );
+                            _setReaderMode(horizontal);
                             setSheetState(() {});
-                            if (horizontal) {
-                              _pages.jumpToPage(_page - 1);
-                            }
                           },
                         ),
                         const SizedBox(height: 18),
@@ -377,67 +524,67 @@ class _JmReaderPageState extends State<JmReaderPage> {
     final read = _read;
     return Theme(
       data: _readerTheme,
-      child: Scaffold(
-        backgroundColor: Colors.black,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapUp: _handleSurfaceTap,
-              child: _loading
-                  ? const Center(
-                      child: CircularProgressIndicator(color: JmColors.accent),
-                    )
-                  : _error != null
-                  ? _ReaderError(message: _error!, onRetry: _load)
-                  : read == null
-                  ? const _ReaderError(message: '没有可阅读的画页')
-                  : _buildContent(read),
+      child: CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(LogicalKeyboardKey.arrowLeft): () {
+            _goToPage(_page - 1);
+          },
+          const SingleActivator(LogicalKeyboardKey.arrowRight): () {
+            _goToPage(_page + 1);
+          },
+          const SingleActivator(LogicalKeyboardKey.pageUp): () {
+            _goToPage(_page - 1);
+          },
+          const SingleActivator(LogicalKeyboardKey.pageDown): () {
+            _goToPage(_page + 1);
+          },
+          const SingleActivator(LogicalKeyboardKey.space): _toggleControls,
+          const SingleActivator(LogicalKeyboardKey.escape): _closeReader,
+        },
+        child: Focus(
+          autofocus: true,
+          child: Scaffold(
+            backgroundColor: Colors.black,
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: _handleSurfaceTap,
+                  child: _loading
+                      ? const Center(
+                          child: CircularProgressIndicator(
+                            color: JmColors.accent,
+                          ),
+                        )
+                      : _error != null
+                      ? _ReaderError(message: _error!, onRetry: _load)
+                      : read == null
+                      ? const _ReaderError(message: '没有可阅读的画页')
+                      : _buildContent(read),
+                ),
+                JmReaderTopBar(
+                  visible: _controlsVisible,
+                  title: widget.title,
+                  chapter: read?.name ?? '',
+                  page: _page,
+                  total: read?.images.length ?? 0,
+                  onBack: _closeReader,
+                  onSettings: _showSettings,
+                  onChapters: widget.chapters.isEmpty ? null : _showChapters,
+                  onPreviousChapter: !_hasChapterContext
+                      ? null
+                      : () => unawaited(_switchChapter(-1)),
+                  onNextChapter: !_hasChapterContext
+                      ? null
+                      : () => unawaited(_switchChapter(1)),
+                  hasPreviousChapter: _previousChapter != null,
+                  hasNextChapter: _nextChapter != null,
+                ),
+                _buildBottomBar(read),
+              ],
             ),
-            JmReaderTopBar(
-              visible: _controlsVisible,
-              title: widget.title,
-              chapter: read?.name ?? '',
-              page: _page,
-              total: read?.images.length ?? 0,
-              onBack: () => Navigator.maybePop(context),
-              onSettings: _showSettings,
-              onChapters: widget.chapters.isEmpty ? null : _showChapters,
-            ),
-            JmReaderBottomBar(
-              visible: _controlsVisible,
-              page: _page,
-              total: read?.images.length ?? 0,
-              progress: _horizontal
-                  ? (read == null || read.images.length <= 1
-                        ? 0
-                        : (_page - 1) / (read.images.length - 1))
-                  : _verticalFraction,
-              horizontal: _horizontal,
-              fitWidth: _fitWidth,
-              onProgressStart: () {
-                _hideTimer?.cancel();
-                setState(() => _controlsVisible = true);
-              },
-              onProgressChanged: (value) {
-                final count = read?.images.length ?? 0;
-                if (count <= 1) return;
-                _goToPage((value * (count - 1)).round() + 1);
-              },
-              onProgressEnd: _scheduleHide,
-              onToggleMode: () {
-                setState(() => _horizontal = !_horizontal);
-                if (_horizontal) _pages.jumpToPage(_page - 1);
-                _scheduleHide();
-              },
-              onToggleFit: () {
-                setState(() => _fitWidth = !_fitWidth);
-                _scheduleHide();
-              },
-              onSettings: _showSettings,
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -459,46 +606,101 @@ class _JmReaderPageState extends State<JmReaderPage> {
             minScale: 1,
             maxScale: 4,
             child: SizedBox.expand(
-              child: JmScrambledImage(
-                url: read.images[index].url,
-                aid: read.id,
-                scrambleId: read.scrambleId,
-                fit: _fitWidth ? BoxFit.fitWidth : BoxFit.contain,
+              child: _buildImage(
+                read.images[index],
+                _fitWidth ? BoxFit.fitWidth : BoxFit.contain,
               ),
             ),
           );
         },
       );
     }
-    return NotificationListener<ScrollNotification>(
-      onNotification: (notification) {
-        if (notification.metrics.axis == Axis.vertical) {
-          _updateVerticalProgress(notification.metrics);
-        }
-        return false;
-      },
-      child: ListView.builder(
-        controller: _scroll,
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
-        ),
-        padding: const EdgeInsets.only(bottom: 24),
-        itemCount: read.images.length,
-        itemBuilder: (context, index) {
-          return Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: _fitWidth ? 0 : 10,
-              vertical: 1,
-            ),
-            child: JmScrambledImage(
-              url: read.images[index].url,
-              aid: read.id,
-              scrambleId: read.scrambleId,
-              fit: _fitWidth ? BoxFit.fitWidth : BoxFit.contain,
-            ),
-          );
-        },
+    return ScrollablePositionedList.builder(
+      key: const ValueKey('jm-reader-vertical-list'),
+      itemScrollController: _itemScroll,
+      itemPositionsListener: _itemPositions,
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
       ),
+      padding: const EdgeInsets.only(bottom: 24),
+      itemCount: read.images.length,
+      itemBuilder: (context, index) {
+        return Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: _fitWidth ? 0 : 10,
+            vertical: 1,
+          ),
+          child: _buildImage(
+            read.images[index],
+            _fitWidth ? BoxFit.fitWidth : BoxFit.contain,
+          ),
+        );
+      },
+    );
+  }
+
+  JmChapter? get _previousChapter {
+    final index = _currentChapterIndex;
+    return index > 0 ? _orderedChapters[index - 1] : null;
+  }
+
+  JmChapter? get _nextChapter {
+    final index = _currentChapterIndex;
+    return index >= 0 && index + 1 < _orderedChapters.length
+        ? _orderedChapters[index + 1]
+        : null;
+  }
+
+  int get _currentChapterIndex =>
+      _orderedChapters.indexWhere((chapter) => chapter.id == widget.readId);
+
+  bool get _hasChapterContext => _currentChapterIndex >= 0;
+
+  Widget _buildImage(JmImagePage image, BoxFit fit) {
+    return widget.imageBuilder?.call(context, image, fit) ??
+        JmScrambledImage(
+          url: image.url,
+          aid: _read?.id ?? '',
+          scrambleId: _read?.scrambleId ?? '220980',
+          fit: fit,
+        );
+  }
+
+  Widget _buildBottomBar(JmReadData? read) {
+    return ValueListenableBuilder<double>(
+      valueListenable: _verticalProgress,
+      builder: (context, verticalProgress, _) {
+        final count = read?.images.length ?? 0;
+        return JmReaderBottomBar(
+          visible: _controlsVisible,
+          page: _page,
+          total: count,
+          progress: _horizontal
+              ? (count <= 1 ? 0 : (_page - 1) / (count - 1))
+              : verticalProgress,
+          horizontal: _horizontal,
+          fitWidth: _fitWidth,
+          onProgressStart: () {
+            _hideTimer?.cancel();
+            setState(() => _controlsVisible = true);
+          },
+          onProgressChanged: (value) {
+            if (count <= 1) return;
+            _goToPage((value * (count - 1)).round() + 1, animate: false);
+          },
+          onProgressEnd: _scheduleHide,
+          onToggleMode: () => _setReaderMode(!_horizontal),
+          onToggleFit: () {
+            final next = !_fitWidth;
+            setState(() => _fitWidth = next);
+            unawaited(
+              context.read<JmPreferencesController>().setReaderFitWidth(next),
+            );
+            _scheduleHide();
+          },
+          onSettings: _showSettings,
+        );
+      },
     );
   }
 
@@ -510,7 +712,12 @@ class _JmReaderPageState extends State<JmReaderPage> {
 
   Future<void> _warmAround(int page) async {
     final read = _read;
-    if (read == null || read.images.isEmpty || !mounted) return;
+    if (!widget.preloadImages ||
+        read == null ||
+        read.images.isEmpty ||
+        !mounted) {
+      return;
+    }
     final radius = (_preloadLimit / 2).ceil();
     final start = (page - radius).clamp(1, read.images.length);
     final end = (page + radius).clamp(1, read.images.length);
@@ -554,9 +761,9 @@ class _JmReaderPageState extends State<JmReaderPage> {
             Expanded(
               child: ListView.builder(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
-                itemCount: widget.chapters.length,
+                itemCount: _orderedChapters.length,
                 itemBuilder: (context, index) {
-                  final chapter = widget.chapters[index];
+                  final chapter = _orderedChapters[index];
                   final active = chapter.id == widget.readId;
                   return ListTile(
                     onTap: () => Navigator.pop(context, chapter),
@@ -594,6 +801,8 @@ class _JmReaderPageState extends State<JmReaderPage> {
       ),
     );
     if (selected == null || selected.id == widget.readId || !mounted) return;
+    await _rememberPage(_page);
+    if (!mounted) return;
     await Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => JmReaderPage(
@@ -602,8 +811,32 @@ class _JmReaderPageState extends State<JmReaderPage> {
           title: selected.name,
           albumTitle: widget.albumTitle,
           coverUrl: widget.coverUrl,
-          chapters: widget.chapters,
+          chapters: _orderedChapters,
           initialPage: 1,
+          imageBuilder: widget.imageBuilder,
+          preloadImages: widget.preloadImages,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _switchChapter(int delta) async {
+    final target = delta < 0 ? _previousChapter : _nextChapter;
+    if (target == null || !mounted) return;
+    await _rememberPage(_page);
+    if (!mounted) return;
+    await Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => JmReaderPage(
+          readId: target.id,
+          albumId: widget.albumId,
+          title: target.name,
+          albumTitle: widget.albumTitle,
+          coverUrl: widget.coverUrl,
+          chapters: _orderedChapters,
+          initialPage: 1,
+          imageBuilder: widget.imageBuilder,
+          preloadImages: widget.preloadImages,
         ),
       ),
     );
@@ -621,6 +854,10 @@ class JmReaderTopBar extends StatelessWidget {
     required this.onBack,
     required this.onSettings,
     this.onChapters,
+    this.onPreviousChapter,
+    this.onNextChapter,
+    this.hasPreviousChapter = false,
+    this.hasNextChapter = false,
   });
 
   final bool visible;
@@ -631,6 +868,10 @@ class JmReaderTopBar extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback onSettings;
   final VoidCallback? onChapters;
+  final VoidCallback? onPreviousChapter;
+  final VoidCallback? onNextChapter;
+  final bool hasPreviousChapter;
+  final bool hasNextChapter;
 
   @override
   Widget build(BuildContext context) {
@@ -679,15 +920,11 @@ class JmReaderTopBar extends StatelessWidget {
                             padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
                             child: Row(
                               children: [
-                                IconButton(
+                                _iconButton(
                                   key: const ValueKey('jm-reader-back'),
                                   onPressed: onBack,
                                   tooltip: '返回',
-                                  icon: const Icon(
-                                    Icons.arrow_back_ios_new_rounded,
-                                    color: Colors.white,
-                                    size: 19,
-                                  ),
+                                  icon: Icons.arrow_back_ios_new_rounded,
                                 ),
                                 const SizedBox(width: 2),
                                 Expanded(
@@ -726,26 +963,40 @@ class JmReaderTopBar extends StatelessWidget {
                                     ],
                                   ),
                                 ),
+                                if (onPreviousChapter != null)
+                                  _iconButton(
+                                    key: const ValueKey(
+                                      'jm-reader-previous-chapter',
+                                    ),
+                                    onPressed: hasPreviousChapter
+                                        ? onPreviousChapter
+                                        : null,
+                                    tooltip: '上一话',
+                                    icon: Icons.skip_previous_rounded,
+                                  ),
                                 if (onChapters != null)
-                                  IconButton(
+                                  _iconButton(
                                     key: const ValueKey('jm-reader-chapters'),
                                     onPressed: onChapters,
                                     tooltip: '选择章节',
-                                    icon: const Icon(
-                                      Icons.menu_book_rounded,
-                                      color: Colors.white,
-                                      size: 19,
-                                    ),
+                                    icon: Icons.menu_book_rounded,
                                   ),
-                                IconButton(
+                                if (onNextChapter != null)
+                                  _iconButton(
+                                    key: const ValueKey(
+                                      'jm-reader-next-chapter',
+                                    ),
+                                    onPressed: hasNextChapter
+                                        ? onNextChapter
+                                        : null,
+                                    tooltip: '下一话',
+                                    icon: Icons.skip_next_rounded,
+                                  ),
+                                _iconButton(
                                   key: const ValueKey('jm-reader-settings'),
                                   onPressed: onSettings,
                                   tooltip: '阅读设置',
-                                  icon: const Icon(
-                                    Icons.tune_rounded,
-                                    color: Colors.white,
-                                    size: 20,
-                                  ),
+                                  icon: Icons.tune_rounded,
                                 ),
                               ],
                             ),
@@ -760,6 +1011,30 @@ class JmReaderTopBar extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _iconButton({
+    required Key key,
+    required VoidCallback? onPressed,
+    required String tooltip,
+    required IconData icon,
+  }) {
+    return IconButton(
+      key: key,
+      onPressed: onPressed,
+      tooltip: tooltip,
+      style: IconButton.styleFrom(
+        minimumSize: const Size(42, 44),
+        maximumSize: const Size(42, 44),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      icon: Icon(
+        icon,
+        color: onPressed == null ? Colors.white24 : Colors.white,
+        size: 20,
+      ),
     );
   }
 }

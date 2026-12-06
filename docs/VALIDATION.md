@@ -655,3 +655,16 @@ flutter test --no-pub                                     -> 112 tests passed
 - `flutter analyze --no-pub` 无问题。
 - `flutter test --no-pub` 182 项全部通过。
 - 未在本机生成 APK/IPA；五端产物继续交给 GitHub Actions。
+
+## 0.8.19 漫画阅读器稳帧与模式同步
+
+- 纵向阅读从 `ListView` 比例估算改为 `ScrollablePositionedList 0.3.8`，当前页按实际绘制边界计算；末页额外识别真实滚动终点，短页和不等高画页不会误停在前一页。
+- 横向与纵向共用 `_setReaderMode`；模式切换在下一帧等待目标列表或 PageView 挂载后恢复当前画页，并统一持久化阅读方式和画页适配。
+- 顶部章节服务按 `sort` 排序，新增上一话/下一话直达按钮；首尾章节禁用无效操作，切章前保存当前页。
+- 桌面端新增方向键、PageUp/PageDown 翻页，空格切换控制层，Esc 返回。
+- `test/jm_reader_test.dart` 10 项覆盖越界页钳制、失败重试、模式双向同步、偏好持久化、真实布局页定位、章节边界、键盘导航、320×568、844×390、1440×900 和 1.6 倍字体。
+- 同一组 10 项测试在 VM 与 Flutter Web Chrome 平台均通过。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，97 个文件无变更。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 192 项全部通过。
+- 未在本机生成 APK/IPA/Web zip；五端正式产物继续交给 GitHub Actions。
