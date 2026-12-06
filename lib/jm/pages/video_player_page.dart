@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/jm_theme.dart';
+import '../services/jm_video_preferences_store.dart';
 import '../services/jm_video_progress_store.dart';
 import '../services/jm_web_relay.dart';
 import '../utils/jm_format.dart';
@@ -23,6 +25,7 @@ class JmVideoPlayerPage extends StatefulWidget {
     this.contentId = '',
     this.controllerFactory,
     this.progressStore = const JmVideoProgressStore(),
+    this.preferencesStore = const JmVideoPreferencesStore(),
   });
 
   final String url;
@@ -32,6 +35,7 @@ class JmVideoPlayerPage extends StatefulWidget {
   final String contentId;
   final JmVideoController Function()? controllerFactory;
   final JmVideoProgressStore progressStore;
+  final JmVideoPreferencesStore preferencesStore;
 
   @override
   State<JmVideoPlayerPage> createState() => _JmVideoPlayerPageState();
@@ -55,6 +59,12 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage>
   String? _seekFeedback;
   bool _seekFeedbackForward = true;
   String? _resumeFeedback;
+  double _speed = 1;
+
+  bool get _showOrientationControl =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   @override
   void initState() {
@@ -102,6 +112,7 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage>
       if (!mounted) return;
       setState(() => _loading = false);
       controller.addListener(_onVideoChanged);
+      await _restorePlaybackPreferences(controller);
       await _restoreProgress(controller);
       _progressSaveTimer = Timer.periodic(
         const Duration(seconds: 5),
@@ -116,6 +127,18 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage>
         _error = error.toString();
       });
     }
+  }
+
+  Future<void> _restorePlaybackPreferences(JmVideoController controller) async {
+    final preferences = await widget.preferencesStore.read();
+    _speed = preferences.speed;
+    try {
+      await controller.setPlaybackSpeed(preferences.speed);
+    } catch (_) {}
+    try {
+      await controller.setVolume(preferences.muted ? 0 : 1);
+    } catch (_) {}
+    if (mounted) setState(() {});
   }
 
   void _onVideoChanged() {
@@ -209,9 +232,17 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage>
   Future<void> _toggleMute() async {
     final controller = _controller;
     if (controller == null) return;
-    await controller.setVolume(controller.volume > 0.001 ? 0 : 1);
+    final muted = controller.volume > 0.001;
+    await controller.setVolume(muted ? 0 : 1);
+    unawaited(_persistMuted(muted));
     _scheduleHide();
     if (mounted) setState(() {});
+  }
+
+  Future<void> _persistMuted(bool muted) async {
+    try {
+      await widget.preferencesStore.setMuted(muted);
+    } catch (_) {}
   }
 
   void _handleDoubleTap() {
@@ -238,8 +269,17 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage>
     _saveProgress();
     if (widget.fullUrl.isEmpty) return;
     final uri = Uri.tryParse(widget.fullUrl);
-    if (uri != null) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (uri == null) {
+      if (mounted) showJmMessage(context, '完整版地址无效', error: true);
+      return;
+    }
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        showJmMessage(context, '无法打开完整版，请稍后重试', error: true);
+      }
+    } catch (_) {
+      if (mounted) showJmMessage(context, '无法打开完整版，请稍后重试', error: true);
     }
   }
 
@@ -292,10 +332,33 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage>
     if (selected != null && mounted) {
       await _controller?.setPlaybackSpeed(selected);
       setState(() => _speed = selected);
+      unawaited(_persistSpeed(selected));
     }
   }
 
-  double _speed = 1;
+  Future<void> _persistSpeed(double speed) async {
+    try {
+      await widget.preferencesStore.setSpeed(speed);
+    } catch (_) {}
+  }
+
+  Future<void> _toggleOrientation() async {
+    if (!_showOrientationControl) return;
+    _hideTimer?.cancel();
+    final enterLandscape =
+        MediaQuery.orientationOf(context) != Orientation.landscape;
+    try {
+      await SystemChrome.setPreferredOrientations(
+        enterLandscape
+            ? const [
+                DeviceOrientation.landscapeLeft,
+                DeviceOrientation.landscapeRight,
+              ]
+            : const [DeviceOrientation.portraitUp],
+      );
+    } catch (_) {}
+    _scheduleHide();
+  }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -315,6 +378,11 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage>
     _resumeFeedbackTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _dropController();
+    if (_showOrientationControl) {
+      unawaited(
+        SystemChrome.setPreferredOrientations(const <DeviceOrientation>[]),
+      );
+    }
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
@@ -507,6 +575,9 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage>
                           _TopBar(
                             title: widget.title,
                             onBack: () => Navigator.maybePop(context),
+                            onOrientation: _showOrientationControl
+                                ? _toggleOrientation
+                                : null,
                             onMore: _showSpeedPicker,
                           ),
                           const Spacer(),
@@ -565,11 +636,13 @@ class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.title,
     required this.onBack,
+    this.onOrientation,
     required this.onMore,
   });
 
   final String title;
   final VoidCallback onBack;
+  final VoidCallback? onOrientation;
   final VoidCallback onMore;
 
   @override
@@ -612,6 +685,16 @@ class _TopBar extends StatelessWidget {
                   ),
                 ),
               ),
+              if (onOrientation != null)
+                IconButton(
+                  key: const ValueKey('jm-video-orientation'),
+                  onPressed: onOrientation,
+                  tooltip: '切换横竖屏',
+                  icon: const Icon(
+                    Icons.screen_rotation_rounded,
+                    color: Colors.white,
+                  ),
+                ),
               IconButton(
                 key: const ValueKey('jm-video-more'),
                 onPressed: onMore,

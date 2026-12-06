@@ -694,3 +694,16 @@ flutter test --no-pub                                     -> 112 tests passed
 - `flutter analyze --no-pub` 无问题。
 - `flutter test --no-pub` 198 项全部通过。
 - 未在本机生成 APK/IPA/Web zip；五端正式产物继续交给 GitHub Actions。
+
+## 0.8.22 视频播放偏好与移动横屏
+
+- 新增 `JmVideoPreferencesStore`，全局保存倍速与静音；读取到不支持的历史倍速时归一为 `1x`。
+- 播放器初始化顺序调整为恢复倍速/静音、恢复续播位置、自动播放，确保偏好先于播放生效。
+- Android/iOS 顶部增加横竖屏切换按钮，Web 与桌面端隐藏；退出播放器时恢复系统方向设置。
+- 视频播放器和影片详情的外部完整版入口增加无效 URI、打开失败和异常反馈。
+- `test/jm_video_player_test.dart` 13 项与 `test/jm_video_preferences_store_test.dart` 3 项全部通过。
+- 视频播放器与偏好存储 16 项测试在 VM 与 Flutter Web Chrome 平台均通过。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，100 个文件无变更。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 204 项全部通过。
+- 未在本机生成 APK/IPA/Web zip；五端正式产物继续交给 GitHub Actions。

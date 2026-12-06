@@ -1,11 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jmora/jm/pages/video_player_page.dart';
+import 'package:jmora/jm/services/jm_video_preferences_store.dart';
 import 'package:jmora/jm/services/jm_video_progress_store.dart';
 import 'package:jmora/jm/theme/jm_theme.dart';
 import 'package:jmora/jm/widgets/jm_video_controller.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  tearDown(() {
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('playing video keeps controls and center action in sync', (
     tester,
   ) async {
@@ -317,6 +329,79 @@ void main() {
       findsNothing,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('stored playback speed and mute apply before autoplay', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      JmVideoPreferencesStore.speedKey: 1.5,
+      JmVideoPreferencesStore.mutedKey: true,
+    });
+    final controller = _FakeVideoController()
+      ..currentPosition = const Duration(seconds: 30)
+      ..totalDuration = const Duration(seconds: 120);
+    await _pumpPlayer(tester, controller);
+
+    expect(controller.speedCalls, contains(1.5));
+    expect(controller.volume, 0);
+    expect(find.byIcon(Icons.volume_off_rounded), findsOneWidget);
+    expect(find.text('1.5x'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('speed and mute changes persist into the next player session', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final first = _FakeVideoController();
+    await _pumpPlayer(tester, first);
+    await tester.tap(find.byKey(const ValueKey('jm-video-speed')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1.5x'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jm-video-mute')));
+    await tester.pumpAndSettle();
+
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getDouble(JmVideoPreferencesStore.speedKey), 1.5);
+    expect(preferences.getBool(JmVideoPreferencesStore.mutedKey), isTrue);
+
+    final second = _FakeVideoController();
+    await _pumpPlayer(tester, second);
+    expect(second.speedCalls, contains(1.5));
+    expect(second.volume, 0);
+    expect(find.text('1.5x'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('mobile player exposes a native orientation control', (
+    tester,
+  ) async {
+    try {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final controller = _FakeVideoController();
+      await _pumpPlayer(tester, controller);
+
+      if (kIsWeb) {
+        expect(
+          find.byKey(const ValueKey('jm-video-orientation')),
+          findsNothing,
+        );
+        return;
+      }
+
+      expect(
+        find.byKey(const ValueKey('jm-video-orientation')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('jm-video-orientation')));
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(find.byKey(const ValueKey('jm-video-controls')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('video progress is saved on pause and near-end progress clears', (

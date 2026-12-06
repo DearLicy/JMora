@@ -2,6 +2,34 @@
 
 All notable changes to JMora are documented here.
 
+## [0.8.22] - 2026-12-06
+
+### Added
+
+- 视频播放器新增全局倍速与静音偏好，下次打开任意影片时自动应用上次选择。
+- Android、iOS 播放器新增横竖屏切换按钮，Web 与桌面端自动隐藏该操作。
+- 新增 `JmVideoPreferencesStore`，对不支持的历史倍速值自动归一为 `1x`。
+
+### Changed
+
+- 播放器初始化时先恢复倍速和静音，再恢复续播进度并自动播放。
+- 退出播放器时仅移动端重置系统方向设置，避免影响桌面和 Web 布局。
+- 视频播放器和影片详情的外部完整版打开统一增加无效地址、打开失败和异常反馈。
+
+### Fixed
+
+- 修复更换影片后倍速和静音状态丢失的问题。
+- 修复手机播放器只能依赖物理旋转、没有可见横竖屏切换入口的问题。
+- 修复完整版链接打开失败时没有任何提示的问题。
+
+### Verified
+
+- `test/jm_video_player_test.dart` 13 项与 `test/jm_video_preferences_store_test.dart` 3 项全部通过。
+- 视频播放器与偏好存储 16 项测试在 VM 与 Flutter Web Chrome 平台均通过。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，100 个文件无变更。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 204 项全部通过。
+
 ## [0.8.21] - 2026-12-06
 
 ### Added

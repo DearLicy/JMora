@@ -80,10 +80,23 @@ class _JmMovieDetailPageState extends State<JmMovieDetailPage> {
       return;
     }
     if (detail.fullUrl.isNotEmpty) {
-      await launchUrl(
-        Uri.parse(detail.fullUrl),
-        mode: LaunchMode.externalApplication,
-      );
+      await _openExternal(detail.fullUrl);
+    }
+  }
+
+  Future<void> _openExternal(String value) async {
+    final uri = Uri.tryParse(value);
+    if (uri == null) {
+      if (mounted) showJmMessage(context, '完整版地址无效', error: true);
+      return;
+    }
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        showJmMessage(context, '无法打开完整版，请稍后重试', error: true);
+      }
+    } catch (_) {
+      if (mounted) showJmMessage(context, '无法打开完整版，请稍后重试', error: true);
     }
   }
 
@@ -184,10 +197,7 @@ class _JmMovieDetailPageState extends State<JmMovieDetailPage> {
                             if (detail?.fullUrl.isNotEmpty == true) ...[
                               const SizedBox(width: 9),
                               IconButton.outlined(
-                                onPressed: () => launchUrl(
-                                  Uri.parse(detail!.fullUrl),
-                                  mode: LaunchMode.externalApplication,
-                                ),
+                                onPressed: () => _openExternal(detail!.fullUrl),
                                 tooltip: '打开完整版',
                                 icon: const Icon(Icons.open_in_new_rounded),
                               ),
