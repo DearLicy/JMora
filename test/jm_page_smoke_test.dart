@@ -16,6 +16,7 @@ import 'package:jmora/jm/pages/detail_page.dart';
 import 'package:jmora/jm/pages/games_page.dart';
 import 'package:jmora/jm/pages/home_page.dart';
 import 'package:jmora/jm/pages/movies_page.dart';
+import 'package:jmora/jm/pages/movie_detail_page.dart';
 import 'package:jmora/jm/pages/novel_pages.dart';
 import 'package:jmora/jm/pages/search_page.dart';
 import 'package:jmora/jm/theme/jm_theme.dart';
@@ -160,6 +161,53 @@ class _FakeJmApi extends JmApi {
 
   @override
   Future<List<String>> getHotTags() async => const ['校园', '恋爱', '剧情'];
+}
+
+class _MovieSeriesApi extends _FakeJmApi {
+  final List<String> requestedIds = [];
+
+  @override
+  Future<JmMovieDetail> getMovie(
+    String id, {
+    String videoType = 'movie',
+  }) async {
+    requestedIds.add(id);
+    final current = _seriesSummary(
+      id,
+      id == '200' ? '主线影片' : '续作 A',
+      videoType,
+    );
+    return JmMovieDetail(
+      video: current,
+      videoSrc: '',
+      fullUrl: '',
+      factory: '',
+      characters: '',
+      girls: const [],
+      tags: const [],
+      description: '系列影片详情',
+      relatedVideos: const [],
+      videoSeries: [
+        current,
+        _seriesSummary('201', '续作 A', videoType),
+        _seriesSummary('202', '续作 B', videoType),
+      ],
+      originalManga: const [],
+    );
+  }
+
+  JmMovieSummary _seriesSummary(String id, String title, String videoType) {
+    return JmMovieSummary(
+      id: id,
+      title: title,
+      photo: '',
+      date: '2026-12-06',
+      views: 100,
+      videoType: videoType,
+      duration: '02:00',
+      description: '系列影片',
+    );
+  }
 }
 
 class _FavoriteFolderDetailApi extends _FakeJmApi {
@@ -682,6 +730,36 @@ void main() {
     await tester.tap(find.text('雨夜电影'));
     await tester.pumpAndSettle();
     expect(api.requestedDetailTypes, ['video', 'cos']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('movie detail exposes series and replaces with selected entry', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _MovieSeriesApi();
+    await tester.pumpWidget(
+      await _app(
+        const JmMovieDetailPage(id: '200', videoType: 'movie'),
+        apiOverride: api,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('jm-movie-series')), findsOneWidget);
+    expect(find.text('影片系列'), findsOneWidget);
+    expect(find.text('主线影片'), findsWidgets);
+    expect(find.text('续作 A'), findsOneWidget);
+    await tester.dragUntilVisible(
+      find.text('续作 A'),
+      find.byType(CustomScrollView),
+      const Offset(0, -260),
+    );
+    await tester.tap(find.text('续作 A'));
+    await tester.pumpAndSettle();
+    expect(api.requestedIds, ['200', '201']);
+    expect(find.text('续作 A'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 

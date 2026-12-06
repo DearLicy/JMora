@@ -599,3 +599,14 @@ flutter test --no-pub                                     -> 112 tests passed
 - 新增 8 项图集 Widget 回归，覆盖自动隐藏/恢复、滑动翻页、适配切换、双击缩放、桌面箭头、返回、空图集、320px 手机和 1.6 倍字体。
 - 同一组 8 项测试在 VM 与 Flutter Web Chrome 平台均通过。
 - 使用临时 Widget 截图检查 390×844 手机和 1440×900 桌面图集布局，验证后已删除临时测试和截图文件。
+
+## 0.8.15 影片系列与续播
+
+- 影片详情新增官方 `videoSeries` 系列区，当前影片与后续条目使用现有媒体卡片展示，选择条目后替换当前详情路由。
+- 新增 `JmVideoProgressStore`，以影片 ID 为键保存本地播放位置；暂停、拖动、退出、切后台和每 5 秒自动保存。
+- 再次打开影片时恢复到上次位置，并显示“已从 mm:ss 继续播放”提示；片头 5 秒内或距离结尾 8 秒内自动清理进度。
+- 新增 2 项视频续播 Widget 回归、3 项进度存储单元测试和 1 项影片系列跳转回归。
+- 视频与进度存储共 13 项测试在 Flutter Web Chrome 平台通过。
+- `dart format --output=none --set-exit-if-changed lib test` 通过。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 135 项全部通过。

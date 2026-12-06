@@ -73,6 +73,7 @@ class _JmMovieDetailPageState extends State<JmMovieDetailPage> {
             title: detail.video.title,
             poster: detail.video.photo,
             fullUrl: detail.fullUrl,
+            contentId: detail.video.id.isEmpty ? widget.id : detail.video.id,
           ),
         ),
       );
@@ -232,6 +233,43 @@ class _JmMovieDetailPageState extends State<JmMovieDetailPage> {
                                 (item) => JmGlassChip(text: '#$item'),
                               ),
                             ],
+                          ),
+                        ],
+                        if (detail != null &&
+                            detail.videoSeries.isNotEmpty) ...[
+                          const SizedBox(height: 26),
+                          _SectionTitle(
+                            widget.videoType == 'cos' ? '写真系列' : '影片系列',
+                          ),
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            height: 174,
+                            child: ListView.separated(
+                              key: const ValueKey('jm-movie-series'),
+                              scrollDirection: Axis.horizontal,
+                              itemCount: detail.videoSeries.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(width: 10),
+                              itemBuilder: (context, index) {
+                                final item = detail.videoSeries[index];
+                                return SizedBox(
+                                  width: 132,
+                                  child: _RelatedMovieCard(
+                                    movie: item,
+                                    onTap: () =>
+                                        Navigator.of(context).pushReplacement(
+                                          MaterialPageRoute<void>(
+                                            builder: (_) => JmMovieDetailPage(
+                                              id: item.id,
+                                              videoType: widget.videoType,
+                                              summary: item,
+                                            ),
+                                          ),
+                                        ),
+                                  ),
+                                );
+                              },
+                            ),
                           ),
                         ],
                         if (detail != null &&

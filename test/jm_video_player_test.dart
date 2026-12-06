@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jmora/jm/pages/video_player_page.dart';
+import 'package:jmora/jm/services/jm_video_progress_store.dart';
 import 'package:jmora/jm/theme/jm_theme.dart';
 import 'package:jmora/jm/widgets/jm_video_controller.dart';
 
@@ -286,6 +287,74 @@ void main() {
     expect(find.byKey(const ValueKey('jm-video-error')), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('saved video progress resumes and shows native feedback', (
+    tester,
+  ) async {
+    final controller = _FakeVideoController()
+      ..currentPosition = Duration.zero
+      ..totalDuration = const Duration(seconds: 120);
+    final store = _FakeVideoProgressStore(
+      restored: const Duration(seconds: 45),
+    );
+    await _pumpPlayer(
+      tester,
+      controller,
+      contentId: 'video-1',
+      progressStore: store,
+    );
+
+    expect(controller.seekCalls, contains(const Duration(seconds: 45)));
+    expect(
+      find.byKey(const ValueKey('jm-video-resume-feedback')),
+      findsOneWidget,
+    );
+    expect(find.text('已从 00:45 继续播放'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(
+      find.byKey(const ValueKey('jm-video-resume-feedback')),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('video progress is saved on pause and near-end progress clears', (
+    tester,
+  ) async {
+    final controller = _FakeVideoController()
+      ..currentPosition = const Duration(seconds: 50)
+      ..totalDuration = const Duration(seconds: 120);
+    final store = _FakeVideoProgressStore();
+    await _pumpPlayer(
+      tester,
+      controller,
+      contentId: 'video-1',
+      progressStore: store,
+    );
+    await tester.tap(find.byKey(const ValueKey('jm-video-play')));
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(store.saves, isNotEmpty);
+    expect(store.saves.last.contentId, 'video-1');
+    expect(store.saves.last.position, const Duration(seconds: 50));
+
+    final nearEnd = _FakeVideoController()
+      ..currentPosition = const Duration(seconds: 115)
+      ..totalDuration = const Duration(seconds: 120);
+    final clearStore = _FakeVideoProgressStore(
+      restored: const Duration(seconds: 115),
+    );
+    await _pumpPlayer(
+      tester,
+      nearEnd,
+      contentId: 'video-2',
+      progressStore: clearStore,
+    );
+    await tester.pumpAndSettle();
+    expect(nearEnd.seekCalls, isEmpty);
+    expect(clearStore.clears, contains('video-2'));
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Future<void> _pumpPlayer(
@@ -294,6 +363,8 @@ Future<void> _pumpPlayer(
   Size size = const Size(390, 844),
   String fullUrl = '',
   double textScale = 1,
+  String contentId = '',
+  JmVideoProgressStore progressStore = const JmVideoProgressStore(),
 }) async {
   await tester.binding.setSurfaceSize(size);
   await tester.pumpWidget(
@@ -306,9 +377,12 @@ Future<void> _pumpPlayer(
         child: child!,
       ),
       home: JmVideoPlayerPage(
+        key: ObjectKey(controller),
         url: 'https://example.com/video.m3u8',
         title: '测试影片',
         fullUrl: fullUrl,
+        contentId: contentId,
+        progressStore: progressStore,
         controllerFactory: () => controller,
       ),
     ),
@@ -435,4 +509,30 @@ class _FakeVideoController extends JmVideoController {
   }
 
   void emit() => notifyListeners();
+}
+
+class _FakeVideoProgressStore extends JmVideoProgressStore {
+  _FakeVideoProgressStore({this.restored});
+
+  final Duration? restored;
+  final List<({String contentId, Duration position, Duration duration})> saves =
+      [];
+  final List<String> clears = [];
+
+  @override
+  Future<Duration?> read(String contentId) async => restored;
+
+  @override
+  Future<void> save(
+    String contentId,
+    Duration position,
+    Duration duration,
+  ) async {
+    saves.add((contentId: contentId, position: position, duration: duration));
+  }
+
+  @override
+  Future<void> clear(String contentId) async {
+    clears.add(contentId);
+  }
 }

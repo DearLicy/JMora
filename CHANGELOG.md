@@ -2,6 +2,28 @@
 
 All notable changes to JMora are documented here.
 
+## [0.8.15] - 2026-12-06
+
+### Added
+
+- 影片详情新增官方视频系列区，选择系列条目时替换当前详情页，避免重复观看堆积路由。
+- 新增 `JmVideoProgressStore`，按影片 ID 保存续播位置；暂停、拖动、退出、切后台和每 5 秒自动保存。
+- 恢复播放时显示“已从 mm:ss 继续播放”，片头 5 秒内或距离结尾 8 秒内自动清理无效进度。
+
+### Fixed
+
+- 修复已解析的 `videoSeries` 从未展示、用户无法进入同一影片系列其他条目的问题。
+- 修复退出视频后无法从上次位置继续观看的问题。
+- 修复接近片尾退出后下次可能直接落在结束状态的问题。
+
+### Verified
+
+- 新增 2 项视频续播 Widget 回归、3 项进度存储单元测试和 1 项影片系列跳转回归。
+- 视频播放器与进度存储共 13 项测试在 VM 和 Flutter Web Chrome 平台均通过。
+- `dart format --output=none --set-exit-if-changed lib test` 通过。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 135 项全部通过。
+
 ## [0.8.14] - 2026-12-06
 
 ### Added

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/jm_theme.dart';
+import '../services/jm_video_progress_store.dart';
 import '../services/jm_web_relay.dart';
 import '../utils/jm_format.dart';
 import '../widgets/jm_browser_image.dart';
@@ -19,25 +20,32 @@ class JmVideoPlayerPage extends StatefulWidget {
     required this.title,
     this.poster = '',
     this.fullUrl = '',
+    this.contentId = '',
     this.controllerFactory,
+    this.progressStore = const JmVideoProgressStore(),
   });
 
   final String url;
   final String title;
   final String poster;
   final String fullUrl;
+  final String contentId;
   final JmVideoController Function()? controllerFactory;
+  final JmVideoProgressStore progressStore;
 
   @override
   State<JmVideoPlayerPage> createState() => _JmVideoPlayerPageState();
 }
 
-class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
+class _JmVideoPlayerPageState extends State<JmVideoPlayerPage>
+    with WidgetsBindingObserver {
   static final _playerTheme = buildJmTheme(Brightness.dark);
 
   JmVideoController? _controller;
   Timer? _hideTimer;
   Timer? _seekFeedbackTimer;
+  Timer? _progressSaveTimer;
+  Timer? _resumeFeedbackTimer;
   bool _loading = true;
   String? _error;
   bool _controlsVisible = true;
@@ -46,10 +54,12 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
   Offset? _doubleTapPosition;
   String? _seekFeedback;
   bool _seekFeedbackForward = true;
+  String? _resumeFeedback;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _controller = _createController();
     unawaited(_initialize());
@@ -72,6 +82,8 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
   }
 
   Future<void> _initialize({bool recreate = false}) async {
+    _progressSaveTimer?.cancel();
+    _resumeFeedbackTimer?.cancel();
     if (recreate) {
       _dropController();
       _controller = _createController();
@@ -83,12 +95,18 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
       _error = null;
       _controlsVisible = true;
       _seekFeedback = null;
+      _resumeFeedback = null;
     });
     try {
       await controller.initialize();
       if (!mounted) return;
       setState(() => _loading = false);
       controller.addListener(_onVideoChanged);
+      await _restoreProgress(controller);
+      _progressSaveTimer = Timer.periodic(
+        const Duration(seconds: 5),
+        (_) => _saveProgress(),
+      );
       _scheduleHide();
       await controller.play(userInitiated: false);
     } catch (error) {
@@ -106,6 +124,59 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
       setState(() => _error = _controller?.errorDescription ?? '视频加载失败');
     } else {
       setState(() {});
+    }
+  }
+
+  Future<void> _restoreProgress(JmVideoController controller) async {
+    final contentId = widget.contentId.trim();
+    if (contentId.isEmpty) return;
+    Duration? saved;
+    try {
+      saved = await widget.progressStore.read(contentId);
+    } catch (_) {
+      return;
+    }
+    if (!mounted || saved == null) return;
+    final total = controller.duration;
+    final resumable =
+        saved >= const Duration(seconds: 5) &&
+        (total <= Duration.zero || saved <= total - const Duration(seconds: 8));
+    if (!resumable) {
+      unawaited(widget.progressStore.clear(contentId));
+      return;
+    }
+    await controller.seekTo(saved);
+    if (!mounted) return;
+    _resumeFeedbackTimer?.cancel();
+    setState(() => _resumeFeedback = '已从 ${_time(saved!)} 继续播放');
+    _resumeFeedbackTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _resumeFeedback = null);
+    });
+  }
+
+  void _saveProgress() {
+    final contentId = widget.contentId.trim();
+    final controller = _controller;
+    if (contentId.isEmpty ||
+        controller == null ||
+        !controller.isReady ||
+        controller.duration <= Duration.zero) {
+      return;
+    }
+    unawaited(
+      _persistProgress(contentId, controller.position, controller.duration),
+    );
+  }
+
+  Future<void> _persistProgress(
+    String contentId,
+    Duration position,
+    Duration duration,
+  ) async {
+    try {
+      await widget.progressStore.save(contentId, position, duration);
+    } catch (_) {
+      // 播放进度保存失败不打断视频。
     }
   }
 
@@ -130,6 +201,7 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
       await controller.seekTo(Duration.zero);
     }
     await controller.toggle();
+    _saveProgress();
     _scheduleHide();
     if (mounted) setState(() {});
   }
@@ -149,7 +221,7 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
     final forward = (_doubleTapPosition?.dx ?? width / 2) >= width / 2;
     final delta = Duration(seconds: forward ? 10 : -10);
     final target = controller.position + delta;
-    unawaited(controller.seekTo(target));
+    unawaited(controller.seekTo(target).whenComplete(_saveProgress));
     _seekFeedbackTimer?.cancel();
     setState(() {
       _controlsVisible = true;
@@ -163,6 +235,7 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
   }
 
   Future<void> _openFull() async {
+    _saveProgress();
     if (widget.fullUrl.isEmpty) return;
     final uri = Uri.tryParse(widget.fullUrl);
     if (uri != null) {
@@ -225,9 +298,22 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
   double _speed = 1;
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _saveProgress();
+    }
+  }
+
+  @override
   void dispose() {
+    _saveProgress();
     _hideTimer?.cancel();
     _seekFeedbackTimer?.cancel();
+    _progressSaveTimer?.cancel();
+    _resumeFeedbackTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _dropController();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
@@ -365,6 +451,46 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
                   ),
                 ),
               ),
+            if (_resumeFeedback != null)
+              Positioned(
+                top: 82,
+                left: 20,
+                right: 20,
+                child: IgnorePointer(
+                  child: Center(
+                    child: Container(
+                      key: const ValueKey('jm-video-resume-feedback'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 15,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.66),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.history_rounded,
+                            color: Colors.white70,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 7),
+                          Text(
+                            _resumeFeedback!,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (readyController != null)
               AnimatedOpacity(
                 key: const ValueKey('jm-video-controls-opacity'),
@@ -415,6 +541,7 @@ class _JmVideoPlayerPageState extends State<JmVideoPlayerPage> {
                               );
                               if (!mounted) return;
                               setState(() => _seeking = false);
+                              _saveProgress();
                               _scheduleHide();
                             },
                             onOpenFull: widget.fullUrl.isEmpty
