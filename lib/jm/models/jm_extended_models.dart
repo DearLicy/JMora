@@ -887,3 +887,64 @@ class JmTaskPage {
     );
   }
 }
+
+class JmTagBlockItem {
+  const JmTagBlockItem({required this.tag, required this.blocked});
+
+  final String tag;
+  final bool blocked;
+
+  factory JmTagBlockItem.fromJson(Map<String, dynamic> json) => JmTagBlockItem(
+    tag: jmText(json['tag']),
+    blocked: jmBool(json['blocked']),
+  );
+}
+
+class JmTagBlockSetting {
+  const JmTagBlockSetting({
+    required this.editable,
+    required this.unlocked,
+    required this.level,
+    required this.levelOk,
+    required this.lockReason,
+    required this.lastConfirmAt,
+    required this.nextEditableAt,
+    required this.confirmNextPreview,
+    required this.updatedAtDisplay,
+    required this.savedTags,
+    required this.tagList,
+  });
+
+  final bool editable;
+  final bool unlocked;
+  final int level;
+  final bool levelOk;
+  final String lockReason;
+  final String lastConfirmAt;
+  final String nextEditableAt;
+  final String confirmNextPreview;
+  final String updatedAtDisplay;
+  final List<String> savedTags;
+  final List<JmTagBlockItem> tagList;
+
+  bool get canEdit => editable && unlocked && levelOk && level >= 8;
+
+  factory JmTagBlockSetting.fromJson(Map<String, dynamic> json) {
+    return JmTagBlockSetting(
+      editable: jmBool(json['editable']),
+      unlocked: jmBool(json['unlocked']),
+      level: jmInt(json['level']),
+      levelOk: jmBool(json['level_ok']),
+      lockReason: jmText(json['lock_reason']),
+      lastConfirmAt: jmText(json['last_confirm_at']),
+      nextEditableAt: jmText(json['next_editable_at']),
+      confirmNextPreview: jmText(json['confirm_next_preview']),
+      updatedAtDisplay: jmText(json['updated_at_display']),
+      savedTags: jmStringList(json['saved_tags']),
+      tagList: jmList(json['tag_list'])
+          .map((item) => JmTagBlockItem.fromJson(jmMap(item)))
+          .where((item) => item.tag.isNotEmpty)
+          .toList(growable: false),
+    );
+  }
+}

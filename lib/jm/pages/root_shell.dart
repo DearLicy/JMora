@@ -24,6 +24,7 @@ import 'profile_page.dart';
 import 'routes_sheet.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
+import 'tag_block_page.dart';
 import 'update_sheet.dart';
 
 class JmRootShell extends StatefulWidget {
@@ -130,6 +131,14 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
       group: '服务',
       icon: Icons.alt_route_rounded,
       keywords: ['测速', '图源', 'route'],
+    ),
+    JmCommand(
+      id: 'tag-block',
+      label: '标签屏蔽',
+      subtitle: '管理不想在浏览中看到的标签',
+      group: '服务',
+      icon: Icons.visibility_off_outlined,
+      keywords: ['屏蔽', '标签', 'tag', 'block'],
     ),
     JmCommand(
       id: 'shortcuts',
@@ -437,6 +446,9 @@ class _JmRootShellState extends State<JmRootShell> with WidgetsBindingObserver {
         return;
       case 'routes':
         if (mounted) await showJmRoutesSheet(context);
+        return;
+      case 'tag-block':
+        await _pushPage(const JmTagBlockPage());
         return;
       case 'shortcuts':
         if (mounted) await showJmShortcutHelp(context);

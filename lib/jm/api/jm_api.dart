@@ -313,6 +313,7 @@ class JmApi {
     String path, {
     Map<String, dynamic>? query,
     Map<String, dynamic>? form,
+    Map<String, dynamic>? jsonBody,
     bool post = false,
     bool allowRouteFallback = true,
     int maxAttempts = 2,
@@ -368,7 +369,7 @@ class JmApi {
           final response = post
               ? await _dio.post<dynamic>(
                   requestUri,
-                  data: FormData.fromMap(form ?? const {}),
+                  data: jsonBody ?? FormData.fromMap(form ?? const {}),
                   options: options,
                 )
               : await _dio.get<dynamic>(requestUri, options: options);
@@ -1166,6 +1167,27 @@ class JmApi {
       maxAttempts: 1,
     );
     return JmBonusDrawResult.fromJson(data);
+  }
+
+  Future<JmTagBlockSetting> getTagBlockSetting() async {
+    final data = await _request<Map<String, dynamic>>(
+      '/tag_block',
+      query: {'action': 'form'},
+    );
+    return JmTagBlockSetting.fromJson(data);
+  }
+
+  Future<JmFavoriteResult> updateTagBlockSetting({
+    required List<String> tags,
+  }) async {
+    final data = await _request<Map<String, dynamic>>(
+      '/tag_block',
+      jsonBody: {'tags': tags},
+      post: true,
+      allowRouteFallback: false,
+      maxAttempts: 1,
+    );
+    return JmFavoriteResult.fromJson(data);
   }
 
   Future<List<JmFavoriteFolder>> getFavoriteFolders() async {

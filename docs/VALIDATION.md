@@ -558,3 +558,18 @@ flutter test --no-pub                                     -> 108 tests passed
 - Widget 回归覆盖单抽确认、结果序号、余额展示、结果关闭和失败后按钮恢复。
 - 未在测试账号执行真实付费抽取；真实 JCoin 消耗仍由用户点击确认后的官方服务器决定。
 - 未在本机生成 APK/IPA；最终五端构建和 Pages 部署交给 GitHub Actions。
+
+## 0.8.12 标签屏蔽
+
+```text
+dart format --output=none --set-exit-if-changed lib test -> 通过，81 files checked
+flutter analyze --no-pub                                  -> No issues found
+flutter test --no-pub                                     -> 112 tests passed
+```
+
+- APK 静态分析确认 GET `/tag_block?action=form` 返回 `editable/unlocked/level/level_ok/lock_reason/tag_list/saved_tags/confirm_next_preview` 等状态。
+- 确认保存使用 JSON POST `/tag_block`，请求体为 `{tags:[...]}`；不发送表单或自动重试。
+- 等级低于 8、冷却期、未登录和保存失败均有独立状态；失败不清空本地开关选择。
+- Widget 回归覆盖开关保存、等级锁定和保存失败恢复；模型覆盖屏蔽标签与冷却字段。
+- 未在测试账号执行标签屏蔽写操作，避免改变账号的官方过滤状态。
+- 未在本机生成 APK/IPA；最终五端构建和 Pages 部署交给 GitHub Actions。

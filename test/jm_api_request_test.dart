@@ -401,4 +401,64 @@ void main() {
     );
     expect(requests, 1);
   });
+
+  test('tag block reads form state and posts JSON tags', () async {
+    final requests = <RequestOptions>[];
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          requests.add(options);
+          final isPost = options.method == 'POST';
+          handler.resolve(
+            Response<Map<String, dynamic>>(
+              requestOptions: options,
+              statusCode: 200,
+              data: isPost
+                  ? {
+                      'code': 200,
+                      'data': {'status': 'ok', 'msg': '设置成功'},
+                    }
+                  : {
+                      'code': 200,
+                      'data': {
+                        'editable': 1,
+                        'unlocked': 1,
+                        'level': 8,
+                        'level_ok': 1,
+                        'last_confirm_at': '2026-12-01 12:00:00',
+                        'next_editable_at': '2026-12-02 12:00:00',
+                        'confirm_next_preview': '2026-12-02 12:00:00',
+                        'saved_tags': ['同人'],
+                        'tag_list': [
+                          {'tag': '同人', 'blocked': true},
+                          {'tag': '短篇', 'blocked': false},
+                        ],
+                      },
+                    },
+            ),
+          );
+        },
+      ),
+    );
+    final api = JmApi(dio: dio, publicDio: dio);
+    api.setRouteHost('api.example.test');
+
+    final setting = await api.getTagBlockSetting();
+    expect(requests.last.method, 'GET');
+    expect(requests.last.uri.path, endsWith('/tag_block'));
+    expect(requests.last.uri.queryParameters['action'], 'form');
+    expect(setting.canEdit, isTrue);
+    expect(setting.savedTags, ['同人']);
+    expect(setting.tagList.map((item) => item.tag), ['同人', '短篇']);
+
+    final result = await api.updateTagBlockSetting(tags: ['同人', '短篇']);
+    expect(requests.last.method, 'POST');
+    expect(requests.last.uri.path, endsWith('/tag_block'));
+    expect(requests.last.data, {
+      'tags': ['同人', '短篇'],
+    });
+    expect(result.success, isTrue);
+    expect(result.message, '设置成功');
+  });
 }

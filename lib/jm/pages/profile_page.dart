@@ -33,6 +33,7 @@ import 'reader_page.dart';
 import 'routes_sheet.dart';
 import 'settings_page.dart';
 import 'tasks_page.dart';
+import 'tag_block_page.dart';
 import 'weekly_page.dart';
 
 class JmProfilePage extends StatefulWidget {
@@ -477,6 +478,7 @@ class _JmProfilePageState extends State<JmProfilePage>
       onTasks: () => _open(const JmTasksPage()),
       onNotifications: () => _open(const JmNotificationsPage()),
       onAnnouncements: () => _open(const JmAnnouncementsPage()),
+      onTagBlock: () => _open(const JmTagBlockPage()),
     );
     final explore = _ExploreSection(
       onWeekly: () => _open(const JmWeeklyPage()),
@@ -1415,6 +1417,7 @@ class _ServicesSection extends StatelessWidget {
     required this.onTasks,
     required this.onNotifications,
     required this.onAnnouncements,
+    required this.onTagBlock,
   });
 
   final bool loggedIn;
@@ -1424,6 +1427,7 @@ class _ServicesSection extends StatelessWidget {
   final VoidCallback onTasks;
   final VoidCallback onNotifications;
   final VoidCallback onAnnouncements;
+  final VoidCallback onTagBlock;
 
   @override
   Widget build(BuildContext context) {
@@ -1468,6 +1472,13 @@ class _ServicesSection extends StatelessWidget {
                 title: '公告中心',
                 subtitle: '版本公告与活动信息',
                 onTap: onAnnouncements,
+              ),
+              const JmDivider(),
+              JmListRow(
+                icon: Icons.visibility_off_outlined,
+                title: '标签屏蔽',
+                subtitle: '管理不想在浏览中看到的标签',
+                onTap: onTagBlock,
               ),
             ],
           ),

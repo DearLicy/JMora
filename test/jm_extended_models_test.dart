@@ -259,5 +259,22 @@ void main() {
     expect(draw.coin, 800);
     expect(draw.remain, 88);
     expect(draw.recordId, 'record-9');
+
+    final tagBlock = JmTagBlockSetting.fromJson({
+      'editable': 1,
+      'unlocked': 1,
+      'level': 8,
+      'level_ok': 1,
+      'last_confirm_at': '2026-12-01 12:00:00',
+      'confirm_next_preview': '2026-12-02 12:00:00',
+      'saved_tags': ['同人'],
+      'tag_list': [
+        {'tag': '同人', 'blocked': true},
+        {'tag': '短篇', 'blocked': false},
+      ],
+    });
+    expect(tagBlock.canEdit, isTrue);
+    expect(tagBlock.savedTags, ['同人']);
+    expect(tagBlock.tagList.where((item) => item.blocked).single.tag, '同人');
   });
 }

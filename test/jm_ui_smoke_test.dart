@@ -18,6 +18,7 @@ import 'package:jmora/jm/pages/reader_page.dart';
 import 'package:jmora/jm/pages/root_shell.dart';
 import 'package:jmora/jm/pages/settings_page.dart';
 import 'package:jmora/jm/pages/tasks_page.dart';
+import 'package:jmora/jm/pages/tag_block_page.dart';
 import 'package:jmora/jm/services/jm_announcement_service.dart';
 import 'package:jmora/jm/theme/jm_theme.dart';
 import 'package:jmora/jm/widgets/jm_feature_strip.dart';
@@ -386,6 +387,49 @@ class _BonusApi extends JmApi {
       remain: remain,
       recordId: 'record-1',
       drawTime: '2026-12-05 17:00:00',
+    );
+  }
+}
+
+class _TagBlockApi extends JmApi {
+  _TagBlockApi({required this.level, this.failSave = false});
+
+  final int level;
+  final bool failSave;
+  Set<String> blocked = {'同人'};
+  final List<List<String>> savedTags = [];
+
+  JmTagBlockSetting get setting => JmTagBlockSetting(
+    editable: level >= 8,
+    unlocked: level >= 8,
+    level: level,
+    levelOk: level >= 8,
+    lockReason: level >= 8 ? '' : '等级 8 开放使用',
+    lastConfirmAt: '2026-12-01 12:00:00',
+    nextEditableAt: '2026-12-02 12:00:00',
+    confirmNextPreview: '2026-12-02 12:00:00',
+    updatedAtDisplay: '2026-12-01 12:00:00',
+    savedTags: blocked.toList(growable: false),
+    tagList: [
+      JmTagBlockItem(tag: '同人', blocked: blocked.contains('同人')),
+      JmTagBlockItem(tag: '短篇', blocked: blocked.contains('短篇')),
+    ],
+  );
+
+  @override
+  Future<JmTagBlockSetting> getTagBlockSetting() async => setting;
+
+  @override
+  Future<JmFavoriteResult> updateTagBlockSetting({
+    required List<String> tags,
+  }) async {
+    savedTags.add(List<String>.of(tags));
+    if (failSave) throw const JmApiException('标签屏蔽保存失败');
+    blocked = tags.toSet();
+    return const JmFavoriteResult(
+      status: 'ok',
+      type: JmFavoriteType.unknown,
+      message: '设置成功',
     );
   }
 }
@@ -1384,6 +1428,159 @@ void main() {
     expect(find.text('抽取失败'), findsOneWidget);
     expect(find.byKey(const ValueKey('jm-bonus-draw-result')), findsNothing);
     expect(find.byKey(const ValueKey('jm-bonus-draw-single')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tag block switches save selected tags', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _TagBlockApi(level: 8);
+    const user = JmUser(
+      uid: 'tag-user',
+      username: '标签测试',
+      email: '',
+      photo: '',
+      coin: 0,
+      level: 8,
+      levelName: 'Lv.8',
+      exp: 10,
+      nextLevelExp: 100,
+      expPercent: 10,
+      favorites: 0,
+      favoriteLimit: 100,
+      adFree: false,
+      badges: [],
+      session: 'session-test',
+      token: 'token-test',
+    );
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmTagBlockPage(),
+        apiOverride: api,
+        initialValues: {
+          'jm_user': jsonEncode(user.toJson()),
+          'jm_token': 'token-test',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<SwitchListTile>(find.byKey(const ValueKey('jm-tag-block-同人')))
+          .value,
+      isTrue,
+    );
+    await tester.tap(find.byKey(const ValueKey('jm-tag-block-短篇')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jm-tag-block-save')));
+    await tester.pumpAndSettle();
+
+    expect(api.savedTags, [
+      ['同人', '短篇'],
+    ]);
+    expect(
+      tester
+          .widget<SwitchListTile>(find.byKey(const ValueKey('jm-tag-block-短篇')))
+          .value,
+      isTrue,
+    );
+    expect(find.text('设置成功'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tag block is locked below level eight', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _TagBlockApi(level: 3);
+    const user = JmUser(
+      uid: 'tag-user',
+      username: '标签测试',
+      email: '',
+      photo: '',
+      coin: 0,
+      level: 3,
+      levelName: 'Lv.3',
+      exp: 10,
+      nextLevelExp: 100,
+      expPercent: 10,
+      favorites: 0,
+      favoriteLimit: 100,
+      adFree: false,
+      badges: [],
+      session: 'session-test',
+      token: 'token-test',
+    );
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmTagBlockPage(),
+        apiOverride: api,
+        initialValues: {
+          'jm_user': jsonEncode(user.toJson()),
+          'jm_token': 'token-test',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('等级 8 开放使用'), findsOneWidget);
+    expect(find.byKey(const ValueKey('jm-tag-block-save')), findsNothing);
+    final tile = tester.widget<SwitchListTile>(
+      find.byKey(const ValueKey('jm-tag-block-同人')),
+    );
+    expect(tile.onChanged, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tag block save failure keeps the edited switches', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _TagBlockApi(level: 8, failSave: true);
+    const user = JmUser(
+      uid: 'tag-user',
+      username: '标签测试',
+      email: '',
+      photo: '',
+      coin: 0,
+      level: 8,
+      levelName: 'Lv.8',
+      exp: 10,
+      nextLevelExp: 100,
+      expPercent: 10,
+      favorites: 0,
+      favoriteLimit: 100,
+      adFree: false,
+      badges: [],
+      session: 'session-test',
+      token: 'token-test',
+    );
+    await tester.pumpWidget(
+      await _buildTestApp(
+        const JmTagBlockPage(),
+        apiOverride: api,
+        initialValues: {
+          'jm_user': jsonEncode(user.toJson()),
+          'jm_token': 'token-test',
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('jm-tag-block-短篇')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jm-tag-block-save')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('标签屏蔽保存失败'), findsOneWidget);
+    expect(
+      tester
+          .widget<SwitchListTile>(find.byKey(const ValueKey('jm-tag-block-短篇')))
+          .value,
+      isTrue,
+    );
+    expect(find.byKey(const ValueKey('jm-tag-block-save')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
