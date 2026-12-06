@@ -2,6 +2,33 @@
 
 All notable changes to JMora are documented here.
 
+## [0.8.25] - 2026-12-06
+
+### Added
+
+- 个人中心“我的内容”新增“最近观看”段，游客可以使用本机视频历史。
+- 最近观看复用视频历史卡片，支持自动续播、进度/剩余时长和单条移除。
+
+### Changed
+
+- 视频历史卡片抽成 `JmVideoHistoryCard`，影片页和个人中心共用同一组件。
+- “我的内容”改为四段紧凑标签，适配 320px 与放大字体布局。
+- 个人中心刷新时同步重新读取视频观看历史。
+
+### Fixed
+
+- 修复视频观看历史只能在影片页查看、个人中心无法恢复的问题。
+- 修复游客在个人中心看不到本机观看记录的问题。
+- 修复四段内容标签在紧凑屏上需要额外横向空间的问题。
+
+### Verified
+
+- 新增游客个人中心“最近观看”、紧凑大字体、移除和空状态测试。
+- 相关测试在 VM 与 Flutter Web Chrome 平台均通过。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，103 个文件无变更。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 213 项全部通过。
+
 ## [0.8.24] - 2026-12-06
 
 ### Added

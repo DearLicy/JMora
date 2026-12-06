@@ -8,8 +8,10 @@ import '../auth/jm_app_controller.dart';
 import '../auth/jm_preferences_controller.dart';
 import '../layout/jm_layout.dart';
 import '../models/jm_extended_models.dart' show JmFavoriteFolder;
+import '../models/jm_movie_models.dart' show JmMovieSummary;
 import '../models/jm_models.dart';
 import '../services/jm_image_preload.dart';
+import '../services/jm_video_history_store.dart';
 import '../theme/jm_theme.dart';
 import '../utils/jm_format.dart';
 import '../widgets/jm_browser_image.dart';
@@ -18,6 +20,7 @@ import '../widgets/jm_pressable.dart';
 import '../widgets/jm_reading_history_tile.dart';
 import '../widgets/jm_refresh_indicator.dart';
 import '../widgets/jm_ui.dart';
+import '../widgets/jm_video_history_card.dart';
 import '../widgets/jm_widgets.dart';
 import 'announcements_page.dart';
 import 'blog_pages.dart';
@@ -28,6 +31,7 @@ import 'daily_sheet.dart';
 import 'detail_page.dart';
 import 'games_page.dart';
 import 'login_sheet.dart';
+import 'movie_detail_page.dart';
 import 'notifications_page.dart';
 import 'novel_pages.dart';
 import 'reading_history_resume.dart';
@@ -38,7 +42,12 @@ import 'tag_block_page.dart';
 import 'weekly_page.dart';
 
 class JmProfilePage extends StatefulWidget {
-  const JmProfilePage({super.key});
+  const JmProfilePage({
+    super.key,
+    this.videoHistoryStore = const JmVideoHistoryStore(),
+  });
+
+  final JmVideoHistoryStore videoHistoryStore;
 
   @override
   State<JmProfilePage> createState() => _JmProfilePageState();
@@ -56,6 +65,7 @@ class _JmProfilePageState extends State<JmProfilePage>
   int _libraryEpoch = 0;
   int _unread = 0;
   JmDailyData? _daily;
+  List<JmVideoHistoryEntry> _videoHistory = const [];
   bool _loadingLibrary = true;
   bool _loadingMoreLibrary = false;
   String? _loadMoreLibraryError;
@@ -80,7 +90,8 @@ class _JmProfilePageState extends State<JmProfilePage>
   }
 
   void _handleProfileScroll() {
-    if (!_profileScroll.hasClients ||
+    if (_tab >= 2 ||
+        !_profileScroll.hasClients ||
         _profileScroll.position.extentAfter > 520) {
       return;
     }
@@ -90,11 +101,18 @@ class _JmProfilePageState extends State<JmProfilePage>
   Future<void> _loadAll() async {
     await Future.wait<void>([
       _loadOverview(),
+      _loadVideoHistory(),
       () async {
         await _loadFavoriteFolders();
         if (mounted) await _loadLibrary(force: true);
       }(),
     ]);
+  }
+
+  Future<void> _loadVideoHistory() async {
+    final history = await widget.videoHistoryStore.readAll();
+    if (!mounted) return;
+    setState(() => _videoHistory = history);
   }
 
   Future<void> _loadFavoriteFolders() async {
@@ -161,15 +179,17 @@ class _JmProfilePageState extends State<JmProfilePage>
     final epoch = ++_libraryEpoch;
     final controller = context.read<JmAppController>();
     final user = controller.user;
-    if (_tab == 2) {
-      final items = _recentSummaries(controller.readingHistory);
+    if (_tab == 2 || _tab == 3) {
+      final items = _tab == 2
+          ? _recentSummaries(controller.readingHistory)
+          : const <JmComicSummary>[];
       if (!mounted) return;
       setState(() {
-        _cache[2] = items;
+        _cache[_tab] = items;
         _loadingLibrary = false;
         _loadingMoreLibrary = false;
         _loadMoreLibraryError = null;
-        _libraryHasMore[2] = false;
+        _libraryHasMore[_tab] = false;
         _libraryError = null;
       });
       return;
@@ -228,7 +248,7 @@ class _JmProfilePageState extends State<JmProfilePage>
   Future<void> _loadMoreLibrary({bool manual = false}) async {
     final tab = _tab;
     if (!mounted ||
-        tab == 2 ||
+        tab >= 2 ||
         _loadingLibrary ||
         _loadingMoreLibrary ||
         (!manual && _loadMoreLibraryError != null) ||
@@ -392,6 +412,34 @@ class _JmProfilePageState extends State<JmProfilePage>
   Future<void> _removeReadingEntry(JmReadingPosition item) =>
       context.read<JmAppController>().removeReadingEntry(item);
 
+  Future<void> _openVideoHistory(JmVideoHistoryEntry entry) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => JmMovieDetailPage(
+          id: entry.contentId,
+          videoType: entry.videoType,
+          summary: JmMovieSummary(
+            id: entry.contentId,
+            title: entry.title,
+            photo: entry.poster,
+            date: '',
+            views: 0,
+            videoType: entry.videoType,
+            duration: jmDurationLabel(entry.duration.inSeconds),
+            description: '',
+          ),
+          autoPlay: true,
+        ),
+      ),
+    );
+    if (mounted) await _loadVideoHistory();
+  }
+
+  Future<void> _removeVideoHistory(JmVideoHistoryEntry entry) async {
+    await widget.videoHistoryStore.remove(entry.contentId);
+    await _loadVideoHistory();
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -443,6 +491,7 @@ class _JmProfilePageState extends State<JmProfilePage>
       hasMore: _libraryHasMore[_tab] ?? false,
       error: _libraryError,
       readingHistory: controller.readingHistory,
+      videoHistory: _videoHistory,
       onSelectTab: _selectTab,
       onSelectFolder: _selectFavoriteFolder,
       onManageFolders: _manageFavoriteFolders,
@@ -451,6 +500,8 @@ class _JmProfilePageState extends State<JmProfilePage>
       onOpen: _openItem,
       onOpenHistory: _openReadingEntry,
       onRemoveHistory: _removeReadingEntry,
+      onOpenVideoHistory: _openVideoHistory,
+      onRemoveVideoHistory: _removeVideoHistory,
     );
     final services = _ServicesSection(
       loggedIn: loggedIn,
@@ -897,6 +948,7 @@ class _LibrarySection extends StatelessWidget {
     required this.hasMore,
     required this.error,
     required this.readingHistory,
+    required this.videoHistory,
     required this.onSelectTab,
     required this.onSelectFolder,
     required this.onManageFolders,
@@ -905,6 +957,8 @@ class _LibrarySection extends StatelessWidget {
     required this.onOpen,
     required this.onOpenHistory,
     required this.onRemoveHistory,
+    required this.onOpenVideoHistory,
+    required this.onRemoveVideoHistory,
   });
 
   final bool loggedIn;
@@ -918,6 +972,7 @@ class _LibrarySection extends StatelessWidget {
   final bool hasMore;
   final String? error;
   final List<JmReadingPosition> readingHistory;
+  final List<JmVideoHistoryEntry> videoHistory;
   final ValueChanged<int> onSelectTab;
   final ValueChanged<String> onSelectFolder;
   final VoidCallback onManageFolders;
@@ -926,21 +981,25 @@ class _LibrarySection extends StatelessWidget {
   final ValueChanged<JmComicSummary> onOpen;
   final ValueChanged<JmReadingPosition> onOpenHistory;
   final ValueChanged<JmReadingPosition> onRemoveHistory;
+  final ValueChanged<JmVideoHistoryEntry> onOpenVideoHistory;
+  final ValueChanged<JmVideoHistoryEntry> onRemoveVideoHistory;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const JmSectionHeading(title: '我的内容', subtitle: '收藏、追漫和最近阅读'),
+        const JmSectionHeading(title: '我的内容', subtitle: '收藏、追漫、阅读与观看'),
         const SizedBox(height: 12),
         JmSegmentedControl<int>(
           selected: selectedTab,
           onChanged: onSelectTab,
+          compact: true,
           segments: const [
             JmSegment(value: 0, label: '收藏'),
             JmSegment(value: 1, label: '追漫'),
             JmSegment(value: 2, label: '最近阅读'),
+            JmSegment(value: 3, label: '最近观看'),
           ],
         ),
         if (loggedIn && selectedTab == 0) ...[
@@ -955,6 +1014,8 @@ class _LibrarySection extends StatelessWidget {
         const SizedBox(height: 14),
         if (selectedTab == 2)
           _historySection(context)
+        else if (selectedTab == 3)
+          _videoHistorySection(context)
         else if (!loggedIn)
           JmPanel(
             padding: const EdgeInsets.fromLTRB(18, 22, 18, 22),
@@ -1116,6 +1177,51 @@ class _LibrarySection extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+
+  Widget _videoHistorySection(BuildContext context) {
+    if (videoHistory.isEmpty) {
+      return JmPanel(
+        padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 18),
+        child: Column(
+          children: [
+            Icon(
+              Icons.video_library_outlined,
+              color: context.jmMuted,
+              size: 28,
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              '还没有观看记录',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              '打开电影、视频或写真后，会在这里保留可继续观看的位置。',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: context.jmMuted, fontSize: 10.5),
+            ),
+          ],
+        ),
+      );
+    }
+    return SizedBox(
+      height: 168,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        itemCount: videoHistory.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (context, index) {
+          final entry = videoHistory[index];
+          return JmVideoHistoryCard(
+            entry: entry,
+            onTap: () => onOpenVideoHistory(entry),
+            onRemove: () => onRemoveVideoHistory(entry),
+          );
+        },
+      ),
     );
   }
 }

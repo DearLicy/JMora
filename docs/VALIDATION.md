@@ -732,3 +732,16 @@ flutter test --no-pub                                     -> 112 tests passed
 - `flutter analyze --no-pub` 无问题。
 - `flutter test --no-pub` 212 项全部通过。
 - 未在本机生成 APK/IPA/Web zip；五端正式产物继续交给 GitHub Actions。
+
+## 0.8.25 个人中心最近观看
+
+- “我的内容”新增第四段“最近观看”，游客无需登录即可读取本机 `JmVideoHistoryStore`。
+- 视频历史卡片抽成 `JmVideoHistoryCard`，影片页与个人中心复用同一封面、进度、剩余时长和移除交互。
+- 点击个人中心历史卡片可进入详情并自动续播；移除后立即刷新空状态。
+- “我的内容”标签使用紧凑模式，在 320×568、1.4 倍字体下可滚动、可点击且无溢出。
+- 新增游客个人中心最近观看、紧凑大字体、移除和空状态测试。
+- 相关测试在 VM 与 Flutter Web Chrome 平台均通过。
+- `dart format --output=none --set-exit-if-changed lib test` 通过，103 个文件无变更。
+- `flutter analyze --no-pub` 无问题。
+- `flutter test --no-pub` 213 项全部通过。
+- 未在本机生成 APK/IPA/Web zip；五端正式产物继续交给 GitHub Actions。

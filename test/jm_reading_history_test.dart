@@ -17,6 +17,7 @@ import 'package:jmora/jm/pages/recent_reading_page.dart';
 import 'package:jmora/jm/pages/reading_history_resume.dart';
 import 'package:jmora/jm/services/jm_article_reader_store.dart';
 import 'package:jmora/jm/services/jm_novel_reader_store.dart';
+import 'package:jmora/jm/services/jm_video_history_store.dart';
 import 'package:jmora/jm/theme/jm_theme.dart';
 
 class _HistoryApi extends JmApi {
@@ -551,6 +552,63 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('登录后显示你的漫画库'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('guest profile video tab exposes local viewing history', (
+    tester,
+  ) async {
+    final entry = JmVideoHistoryEntry(
+      contentId: 'video-profile',
+      title: '游客最近观看',
+      poster: '',
+      videoType: 'video',
+      position: const Duration(seconds: 45),
+      duration: const Duration(minutes: 2),
+      updatedAt: 1,
+    );
+    final api = _HistoryApi();
+    final controller = await _controllerFor(
+      api,
+      initialValues: {
+        JmVideoHistoryStore.storageKey: jsonEncode([entry.toJson()]),
+      },
+    );
+    final preferences = JmPreferencesController(controller.preferences);
+    await _pumpPage(
+      tester,
+      const JmProfilePage(),
+      controller,
+      size: const Size(320, 568),
+      textScale: 1.4,
+      extraProviders: [
+        ChangeNotifierProvider<JmPreferencesController>.value(
+          value: preferences,
+        ),
+      ],
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const PageStorageKey<String>('jm-profile-scroll-v2-false')),
+      const Offset(0, -360),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('最近观看'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('jm-movie-history-video-profile')),
+      findsOneWidget,
+    );
+    expect(find.text('游客最近观看'), findsOneWidget);
+    expect(find.text('登录后显示你的漫画库'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(
+      find.byKey(const ValueKey('jm-movie-history-remove-video-profile')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('还没有观看记录'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
