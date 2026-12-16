@@ -1,6 +1,9 @@
 name: Release
 
 on:
+  push:
+    branches: [main]
+    paths: [pubspec.yaml]
   workflow_dispatch:
     inputs:
       mode:
@@ -24,31 +27,32 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.tag }}
+  group: release-${{ inputs.tag || github.sha }}
   cancel-in-progress: false
 
 jobs:
   validate:
     name: Validate candidate version
-    if: github.ref == 'refs/heads/main' && inputs.mode == 'candidate'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.mode == 'candidate')
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - name: Check tag matches the app version
+
+      - name: Resolve candidate version
+        id: version
         env:
-          RELEASE_TAG: ${{ inputs.tag }}
-        shell: bash
-        run: |
-          VERSION="$(sed -nE 's/^version:[[:space:]]*([^+[:space:]]+).*/\1/p' pubspec.yaml)"
-          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ || "$RELEASE_TAG" != "v$VERSION" ]]; then
-            echo "::error::Expected a semantic version equal to pubspec.yaml (v$VERSION)."
-            exit 1
-          fi
+          PUSH_BEFORE: ${{ github.event.before }}
+          REQUESTED_TAG: ${{ inputs.tag }}
+        run: python3 tool/release_version.py
 
       - name: Set up Flutter
+        if: steps.version.outputs.tag != ''
         uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.35.1
@@ -56,22 +60,24 @@ jobs:
           cache: true
 
       - name: Analyze and test the exact candidate
+        if: steps.version.outputs.tag != ''
         run: |
           flutter pub get
           dart format --output=none --set-exit-if-changed lib test
           flutter analyze
           flutter test
-          python3 -m unittest discover -s tool -p test_release_gate.py
+          python3 -m unittest discover -s tool -p 'test_release_*.py'
 
   android:
     name: Android APK
     needs: validate
+    if: needs.validate.outputs.tag != ''
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
       signing_mode: ${{ steps.signing.outputs.mode }}
     env:
-      RELEASE_TAG: ${{ inputs.tag }}
+      RELEASE_TAG: ${{ needs.validate.outputs.tag }}
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
     steps:
       - name: Checkout
@@ -158,10 +164,11 @@ jobs:
   windows:
     name: Windows archive
     needs: validate
+    if: needs.validate.outputs.tag != ''
     runs-on: windows-2022
     timeout-minutes: 45
     env:
-      RELEASE_TAG: ${{ inputs.tag }}
+      RELEASE_TAG: ${{ needs.validate.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -207,10 +214,11 @@ jobs:
   web:
     name: Web archive
     needs: validate
+    if: needs.validate.outputs.tag != ''
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      RELEASE_TAG: ${{ inputs.tag }}
+      RELEASE_TAG: ${{ needs.validate.outputs.tag }}
       JM_WEB_RELAY_URL: ${{ vars.JM_WEB_RELAY_URL }}
     steps:
       - name: Checkout
@@ -257,10 +265,11 @@ jobs:
   ios:
     name: Unsigned iOS archive
     needs: validate
+    if: needs.validate.outputs.tag != ''
     runs-on: macos-15-intel
     timeout-minutes: 45
     env:
-      RELEASE_TAG: ${{ inputs.tag }}
+      RELEASE_TAG: ${{ needs.validate.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -307,10 +316,11 @@ jobs:
   macos:
     name: macOS archive
     needs: validate
+    if: needs.validate.outputs.tag != ''
     runs-on: macos-15-intel
     timeout-minutes: 45
     env:
-      RELEASE_TAG: ${{ inputs.tag }}
+      RELEASE_TAG: ${{ needs.validate.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -355,7 +365,7 @@ jobs:
 
   publish:
     name: Publish approved, tested candidate
-    if: github.ref == 'refs/heads/main' && inputs.mode == 'publish'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode == 'publish'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

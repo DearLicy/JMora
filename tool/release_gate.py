@@ -80,7 +80,7 @@ def validate():
     run = api(f"actions/runs/{run_id}")
     this_run = api(f"actions/runs/{os.environ['GITHUB_RUN_ID']}")
     require(run["workflow_id"] == this_run["workflow_id"]
-            and run["event"] == "workflow_dispatch" and run["head_branch"] == "main"
+            and run["event"] in {"push", "workflow_dispatch"} and run["head_branch"] == "main"
             and run["head_sha"] == sha and run["conclusion"] == "success"
             and run["head_repository"]["full_name"] == os.environ["GITHUB_REPOSITORY"],
             "Candidate must be a successful run of this workflow on the same main commit")

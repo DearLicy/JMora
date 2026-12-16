@@ -2,7 +2,7 @@
 
 正式 Release 只由 GitHub Actions 的 Release 工作流发布；普通 main 提交和推送 tag 都不会发布正式包。Pages 仍独立自动部署。
 
-1. 确保 `pubspec.yaml` 的版本与计划发布的 tag 一致。选 `main`，运行 Release 的 `candidate` 模式。Actions 对同一提交格式检查、分析、运行测试，并打包 Android、Windows、Web、iOS 和 macOS，不创建 tag 或 Release。
+1. 在 `main` 提升 `pubspec.yaml` 的语义版本后，Release 自动构建候选；只修改构建号不会触发打包。也可在 `main` 手动选择 `candidate`，输入与当前应用版本一致的 tag。Actions 对同一提交格式检查、分析、运行测试，并打包 Android、Windows、Web、iOS 和 macOS，不创建 tag 或 Release。
 2. 让测试子代理下载这次工作流产物，在对应平台验证实际运行与全部功能。每个功能组应记录逐功能用例、环境、复现步骤、预期和结果，见 [功能矩阵](FEATURE_MATRIX.md) 和 [验证说明](VALIDATION.md)。只跑单测、构建或冒烟测试不能代替完整验收。使用有授权的测试夹具或测试账号；不在公有证据里放凭据或私人数据。unsigned iOS IPA 需要在允许安装和测试的环境运行；没有可用环境就不能发布。Windows/macOS 签名状况及 Android 的 debug 回退均保留原策略，不能将 debug 包视为商店发布包。
 3. 全部通过后，由仓库所有者在仓库 Issue 下写一条**仅含 JSON** 的评论。字段：
    - `sha`：运行的 40 位提交 SHA。
