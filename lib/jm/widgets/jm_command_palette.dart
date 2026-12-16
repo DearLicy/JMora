@@ -31,7 +31,7 @@ class JmCommand {
       group,
       ...keywords,
     ].join(' ').toLowerCase();
-    return haystack.contains(value);
+    return value.split(RegExp(r'\s+')).every(haystack.contains);
   }
 }
 
@@ -45,9 +45,14 @@ Future<String?> showJmCommandPalette(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => FractionallySizedBox(
-        heightFactor: 0.82,
-        child: _JmCommandPalette(commands: commands, wide: false),
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: FractionallySizedBox(
+          heightFactor: 0.82,
+          child: _JmCommandPalette(commands: commands, wide: false),
+        ),
       ),
     );
   }
@@ -151,7 +156,10 @@ class _JmCommandPalette extends StatefulWidget {
 class _JmCommandPaletteState extends State<_JmCommandPalette> {
   final _controller = TextEditingController();
   late final FocusNode _focus = FocusNode(onKeyEvent: _handleKey);
+  final _activeCommandKey = GlobalKey();
+  final _scrollController = ScrollController();
   int _selected = 0;
+  String _query = '';
 
   List<JmCommand> get _filtered =>
       widget.commands.where((item) => item.matches(_controller.text)).toList();
@@ -168,17 +176,29 @@ class _JmCommandPaletteState extends State<_JmCommandPalette> {
       ..removeListener(_handleQueryChanged)
       ..dispose();
     _focus.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
   void _handleQueryChanged() {
-    setState(() => _selected = 0);
+    if (_controller.text == _query) return;
+    setState(() {
+      _query = _controller.text;
+      _selected = 0;
+    });
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
   }
 
   void _move(int delta) {
     final count = _filtered.length;
     if (count == 0) return;
     setState(() => _selected = (_selected + delta) % count);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final selectedContext = _activeCommandKey.currentContext;
+      if (mounted && selectedContext != null) {
+        Scrollable.ensureVisible(selectedContext, alignment: 0.5);
+      }
+    });
   }
 
   void _activate() {
@@ -189,6 +209,10 @@ class _JmCommandPaletteState extends State<_JmCommandPalette> {
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final composing = _controller.value.composing;
+    if (composing.isValid && !composing.isCollapsed) {
+      return KeyEventResult.ignored;
+    }
     if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
       _move(1);
       return KeyEventResult.handled;
@@ -229,29 +253,29 @@ class _JmCommandPaletteState extends State<_JmCommandPalette> {
                     controller: _controller,
                     focusNode: _focus,
                     autofocus: true,
-                    decoration: const InputDecoration(
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _activate(),
+                    decoration: InputDecoration(
                       hintText: '搜索页面或操作',
-                      prefixIcon: Icon(Icons.search_rounded),
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      suffixIcon: _query.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: '清除搜索',
+                              onPressed: () {
+                                _controller.clear();
+                                _focus.requestFocus();
+                              },
+                              icon: const Icon(Icons.clear_rounded),
+                            ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: context.jmSurfaceMuted,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Text(
-                    'Esc',
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                IconButton(
+                  tooltip: '关闭命令面板',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.close_rounded),
                 ),
               ],
             ),
@@ -259,95 +283,111 @@ class _JmCommandPaletteState extends State<_JmCommandPalette> {
           Divider(height: 1, color: context.jmLine),
           Flexible(
             child: items.isEmpty
-                ? const Padding(
-                    padding: EdgeInsets.all(28),
-                    child: Text('没有匹配的页面或操作'),
+                ? Semantics(
+                    liveRegion: true,
+                    child: const Padding(
+                      padding: EdgeInsets.all(28),
+                      child: Text('没有匹配的页面或操作'),
+                    ),
                   )
-                : ListView.builder(
-                    shrinkWrap: true,
+                : SingleChildScrollView(
+                    controller: _scrollController,
                     padding: const EdgeInsets.all(8),
-                    itemCount: items.length,
-                    itemBuilder: (context, index) {
-                      final command = items[index];
-                      final selected = index == _selected;
-                      return Semantics(
-                        selected: selected,
-                        button: true,
-                        label: command.label,
-                        child: JmPressable(
-                          key: ValueKey('jm-command-${command.id}'),
-                          onTap: () => Navigator.of(context).pop(command.id),
-                          borderRadius: BorderRadius.circular(14),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 160),
-                            padding: const EdgeInsets.fromLTRB(10, 9, 12, 9),
-                            margin: const EdgeInsets.only(bottom: 3),
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? context.jmSurfaceMuted
-                                  : Colors.transparent,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final (index, command) in items.indexed)
+                          Semantics(
+                            key: index == _selected
+                                ? _activeCommandKey
+                                : ValueKey(command.id),
+                            selected: index == _selected,
+                            button: true,
+                            label: command.label,
+                            child: JmPressable(
+                              key: ValueKey('jm-command-${command.id}'),
+                              onTap: () =>
+                                  Navigator.of(context).pop(command.id),
                               borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    color: selected
-                                        ? context.jmSurface
-                                        : context.jmSurfaceMuted,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Icon(
-                                    command.icon,
-                                    size: 19,
-                                    color: selected
-                                        ? JmColors.accent
-                                        : context.jmMuted,
-                                  ),
+                              child: AnimatedContainer(
+                                duration:
+                                    MediaQuery.disableAnimationsOf(context)
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 160),
+                                padding: const EdgeInsets.fromLTRB(
+                                  10,
+                                  9,
+                                  12,
+                                  9,
                                 ),
-                                const SizedBox(width: 11),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        command.label,
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                        ),
+                                margin: const EdgeInsets.only(bottom: 3),
+                                decoration: BoxDecoration(
+                                  color: index == _selected
+                                      ? context.jmSurfaceMuted
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 36,
+                                      height: 36,
+                                      decoration: BoxDecoration(
+                                        color: index == _selected
+                                            ? context.jmSurface
+                                            : context.jmSurfaceMuted,
+                                        borderRadius: BorderRadius.circular(12),
                                       ),
-                                      if (command.subtitle.isNotEmpty) ...[
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          command.subtitle,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: context.jmMuted,
-                                            fontSize: 10,
+                                      child: Icon(
+                                        command.icon,
+                                        size: 19,
+                                        color: index == _selected
+                                            ? JmColors.accent
+                                            : context.jmMuted,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 11),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            command.label,
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w700,
+                                            ),
                                           ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
+                                          if (command.subtitle.isNotEmpty) ...[
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              command.subtitle,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: context.jmMuted,
+                                                fontSize: 10,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                    Text(
+                                      command.group,
+                                      style: TextStyle(
+                                        color: context.jmSubtle,
+                                        fontSize: 9.5,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                Text(
-                                  command.group,
-                                  style: TextStyle(
-                                    color: context.jmSubtle,
-                                    fontSize: 9.5,
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
                           ),
-                        ),
-                      );
-                    },
+                      ],
+                    ),
                   ),
           ),
         ],

@@ -2,6 +2,12 @@
 
 All notable changes to JMora are documented here.
 
+## [Unreleased]
+
+- 命令面板支持多词搜索、一键清除和显式关闭。
+- 键盘导航始终滚动到选中项；移动端搜索不会被软键盘遮挡。
+- 尊重系统减少动态效果，保留输入法组合输入。
+
 ## [0.8.26] - 2026-12-06
 
 ### Added
