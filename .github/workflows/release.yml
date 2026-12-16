@@ -1,38 +1,67 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
-      tag:
-        description: Release tag, for example v0.2.0
+      mode:
+        description: Build testable candidate artifacts, or publish an approved candidate
+        type: choice
+        options: [candidate, publish]
+        default: candidate
         required: true
+      tag:
+        description: Version tag, for example v1.2.3 or v1.2.3-rc.1
+        required: true
+        type: string
+      candidate_run:
+        description: Successful candidate workflow run ID (publish only)
+        type: string
+      audit_comment:
+        description: Repository owner’s test evidence issue-comment ID (publish only)
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref_name }}
+  group: release-${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
   validate:
-    name: Validate release tag
+    name: Validate candidate version
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'candidate'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 30
     steps:
-      - name: Check tag format
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check tag matches the app version
         env:
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          RELEASE_TAG: ${{ inputs.tag }}
         shell: bash
         run: |
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Release tag must look like v1.2.3 or v1.2.3-rc.1: $RELEASE_TAG"
+          VERSION="$(sed -nE 's/^version:[[:space:]]*([^+[:space:]]+).*/\1/p' pubspec.yaml)"
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ || "$RELEASE_TAG" != "v$VERSION" ]]; then
+            echo "::error::Expected a semantic version equal to pubspec.yaml (v$VERSION)."
             exit 1
           fi
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.35.1
+          channel: stable
+          cache: true
+
+      - name: Analyze and test the exact candidate
+        run: |
+          flutter pub get
+          dart format --output=none --set-exit-if-changed lib test
+          flutter analyze
+          flutter test
+          python3 -m unittest discover -s tool -p test_release_gate.py
 
   android:
     name: Android APK
@@ -42,11 +71,13 @@ jobs:
     outputs:
       signing_mode: ${{ steps.signing.outputs.mode }}
     env:
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      RELEASE_TAG: ${{ inputs.tag }}
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Java
         uses: actions/setup-java@v6
@@ -117,6 +148,7 @@ jobs:
       - name: Upload Android artifact
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: android-release
           path: |
             dist/*.apk
@@ -129,10 +161,12 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 45
     env:
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      RELEASE_TAG: ${{ inputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -163,6 +197,7 @@ jobs:
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: windows-release
           path: |
             dist/*.zip
@@ -175,11 +210,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      RELEASE_TAG: ${{ inputs.tag }}
       JM_WEB_RELAY_URL: ${{ vars.JM_WEB_RELAY_URL }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -210,6 +247,7 @@ jobs:
       - name: Upload web artifact
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: web-release
           path: |
             dist/*.zip
@@ -221,12 +259,13 @@ jobs:
     needs: validate
     runs-on: macos-15-intel
     timeout-minutes: 45
-    continue-on-error: true
     env:
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      RELEASE_TAG: ${{ inputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -247,7 +286,7 @@ jobs:
           mkdir -p dist Payload
           cp -R build/ios/iphoneos/Runner.app Payload/Runner.app
           zip -qry "dist/JMora-${RELEASE_TAG}-unsigned.ipa" Payload
-          sha256sum "dist/JMora-${RELEASE_TAG}-unsigned.ipa" > "dist/JMora-${RELEASE_TAG}-unsigned.ipa.sha256"
+          shasum -a 256 "dist/JMora-${RELEASE_TAG}-unsigned.ipa" > "dist/JMora-${RELEASE_TAG}-unsigned.ipa.sha256"
           {
             printf 'JMora %s\n' "$RELEASE_TAG"
             printf 'commit=%s\n' "$GITHUB_SHA"
@@ -258,6 +297,7 @@ jobs:
       - name: Upload iOS artifact
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: ios-unsigned
           path: |
             dist/*.ipa
@@ -270,10 +310,12 @@ jobs:
     runs-on: macos-15-intel
     timeout-minutes: 45
     env:
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      RELEASE_TAG: ${{ inputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -304,6 +346,7 @@ jobs:
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: macos-release
           path: |
             dist/*.zip
@@ -311,53 +354,82 @@ jobs:
             dist/BUILD_INFO-macos.txt
 
   publish:
-    name: Publish GitHub Release
-    needs: [android, web, windows, ios, macos]
-    if: ${{ always() && needs.android.result == 'success' && needs.web.result == 'success' && needs.windows.result == 'success' && needs.macos.result == 'success' }}
+    name: Publish approved, tested candidate
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'publish'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+      issues: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      CANDIDATE_RUN: ${{ inputs.candidate_run }}
+      AUDIT_COMMENT: ${{ inputs.audit_comment }}
     steps:
-      - name: Download Android artifact
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Verify owner-approved test evidence and candidate run
+        run: python3 tool/release_gate.py
+
+      - name: Download android-release
         uses: actions/download-artifact@v8
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.candidate_run }}
+          repository: ${{ github.repository }}
           name: android-release
           path: dist
 
-      - name: Download web artifact
+      - name: Download windows-release
         uses: actions/download-artifact@v8
         with:
-          name: web-release
-          path: dist
-
-      - name: Download Windows artifact
-        uses: actions/download-artifact@v8
-        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.candidate_run }}
+          repository: ${{ github.repository }}
           name: windows-release
           path: dist
 
-      - name: Download macOS artifact
+      - name: Download web-release
         uses: actions/download-artifact@v8
         with:
-          name: macos-release
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.candidate_run }}
+          repository: ${{ github.repository }}
+          name: web-release
           path: dist
 
-      - name: Download optional iOS artifact
+      - name: Download ios-unsigned
         uses: actions/download-artifact@v8
-        continue-on-error: true
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.candidate_run }}
+          repository: ${{ github.repository }}
           name: ios-unsigned
           path: dist
 
-      - name: Write aggregate checksums
-        shell: bash
-        run: sha256sum dist/* > dist/SHA256SUMS.txt
+      - name: Download macos-release
+        uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.candidate_run }}
+          repository: ${{ github.repository }}
+          name: macos-release
+          path: dist
+
+      - name: Verify all five built packages and write checksums
+        run: python3 tool/release_gate.py verify-artifacts
 
       - name: Create release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ inputs.tag || github.ref_name }}
-          name: JMora ${{ inputs.tag || github.ref_name }}
-          prerelease: ${{ contains(inputs.tag || github.ref_name, '-') }}
+          tag_name: ${{ inputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: JMora ${{ inputs.tag }}
+          prerelease: ${{ contains(inputs.tag, '-') }}
           generate_release_notes: true
           fail_on_unmatched_files: true
-          files: |
-            dist/*
+          files: dist/*

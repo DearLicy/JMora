@@ -173,7 +173,7 @@ Web 端使用浏览器直连模型：API 只发送必要的 `Token`/`Tokenparam`
 
 - [`ci.yml`](.github/workflows/ci.yml)：PR 运行格式检查、analyze、test、Android 和 Web；`main` 或手动运行还会构建 Windows、macOS 与 unsigned iOS 预览包。
 - [`pages.yml`](.github/workflows/pages.yml)：`main` 自动部署 Flutter Web 到 GitHub Pages。
-- [`release.yml`](.github/workflows/release.yml)：推送 `v*` tag 或手动触发，构建 Android APK、Web zip、Windows zip、macOS zip、可选 unsigned iOS IPA，并自动创建 Release；每个产物都带 SHA-256。
+- [`release.yml`](.github/workflows/release.yml)：五端候选构建与验证后发布分离。详见[发布候选与验收](docs/RELEASE_AUDIT.md)。
 - [`dependency-review.yml`](.github/workflows/dependency-review.yml)：PR 依赖安全审查。
 - [`deploy-relay.yml`](.github/workflows/deploy-relay.yml)：可选部署 Cloudflare Web CORS 中继。
 - [Dependabot](.github/dependabot.yml)、Issue 模板、PR 模板、CODEOWNERS、SECURITY、CONTRIBUTING 和 Code of Conduct。
@@ -188,7 +188,7 @@ Web 端使用浏览器直连模型：API 只发送必要的 `Token`/`Tokenparam`
 - Web 静态站 zip
 - Windows x64 zip
 - macOS unsigned app zip
-- 可选 unsigned iOS IPA
+- unsigned iOS IPA
 - `SHA256SUMS.txt` 和构建信息文件
 
 本地构建产物位于 `dist/`，不会提交到 Git。正式发布请使用 GitHub Release 工作流；未配置 keystore 时 Android release 会回退到 debug signing，并在 Release 日志和 `BUILD_INFO-android.txt` 中标注，不能作为商店发布包。服务器只执行格式检查、静态分析和测试，不承担五端正式打包。
