@@ -1820,6 +1820,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('empty keyword results can return to search suggestions', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _DelayedSearchApi();
+    await tester.pumpWidget(await _app(const JmSearchPage(), apiOverride: api));
+    await tester.pumpAndSettle();
+
+    const query = '没有匹配的标题';
+    final field = find.byType(TextField);
+    await tester.enterText(field, query);
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump();
+    api.requests[query]!.complete(
+      const JmSearchResult(items: [], total: 0, page: 1, query: query),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('输入关键词开始搜索'), findsNothing);
+    expect(find.text('没有找到作品'), findsOneWidget);
+    expect(tester.widget<TextField>(field).controller!.text, query);
+    await tester.tap(find.text('返回搜索建议'));
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    expect(find.text('最近搜索'), findsOneWidget);
+    expect(find.text(query), findsOneWidget);
+    expect(find.text('热门标签'), findsOneWidget);
+    expect(api.requests.keys, [query]);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('search discovery uses grouped panels', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));

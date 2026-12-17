@@ -208,6 +208,20 @@ class _JmSearchPageState extends State<JmSearchPage>
     _run(reset: true);
   }
 
+  void _returnToSearchSuggestions() {
+    _input.clear();
+    setState(() {
+      _requestGeneration++;
+      _query = '';
+      _page = 0;
+      _total = 0;
+      _items.clear();
+      _loading = false;
+      _loadingMore = false;
+      _error = null;
+    });
+  }
+
   Future<void> _rememberQuery(String value) async {
     final next = <String>[
       value,
@@ -429,19 +443,26 @@ class _JmSearchPageState extends State<JmSearchPage>
       return JmErrorState(message: _error!, onRetry: () => _run(reset: true));
     }
     if (_items.isEmpty) {
-      if (_tab == 0 && _query.isEmpty) return _buildDiscovery();
+      if (_tab == 0) {
+        if (_query.isEmpty) return _buildDiscovery();
+        return JmEmptyState(
+          icon: Icons.manage_search_rounded,
+          title: '没有找到作品',
+          message: '试试更短的关键词，或将时间范围切换为「全部」。',
+          action: OutlinedButton(
+            onPressed: _returnToSearchSuggestions,
+            child: const Text('返回搜索建议'),
+          ),
+        );
+      }
       return JmEmptyState(
-        icon: _tab == 0
-            ? Icons.manage_search_rounded
-            : Icons.new_releases_rounded,
-        title: _tab == 0 ? '输入关键词开始搜索' : '还没有最新结果',
-        message: _tab == 0 ? '支持标题、作者、标签和 JM 车号。' : '服务端返回后将显示在这里。',
-        action: _tab == 1
-            ? FilledButton(
-                onPressed: () => _run(reset: true),
-                child: const Text('刷新最新'),
-              )
-            : null,
+        icon: Icons.new_releases_rounded,
+        title: '还没有最新结果',
+        message: '服务端返回后将显示在这里。',
+        action: FilledButton(
+          onPressed: () => _run(reset: true),
+          child: const Text('刷新最新'),
+        ),
       );
     }
     final canLoadMore = _tab == 1 ? _latestHasMore : _items.length < _total;
