@@ -32,6 +32,7 @@ class _JmCategoryPageState extends State<JmCategoryPage>
   int _resultsGeneration = 0;
   bool _loading = true;
   bool _loadingMore = false;
+  bool _hasMore = false;
   String? _error;
   String _order = 'mv';
 
@@ -121,6 +122,8 @@ class _JmCategoryPageState extends State<JmCategoryPage>
           ...result.items.where((item) => seenIds.add(item.id)),
         ];
         _page = page;
+        // Totals can be absent and adjacent pages can overlap completely.
+        _hasMore = result.items.isNotEmpty;
         _loading = false;
         _loadingMore = false;
         _error = null;
@@ -148,7 +151,7 @@ class _JmCategoryPageState extends State<JmCategoryPage>
   }
 
   Future<void> _loadMore() async {
-    if (_loadingMore || _loading) return;
+    if (!_hasMore || _loadingMore || _loading) return;
     setState(() => _loadingMore = true);
     await _loadPage(_page + 1);
   }

@@ -705,6 +705,33 @@ class _DuplicateCategoryApi extends _FakeJmApi {
   );
 }
 
+class _PagedCategoryApi extends _FakeJmApi {
+  final requests = <String, List<int>>{};
+
+  @override
+  Future<JmSearchResult> filterCategory({
+    required int page,
+    required String category,
+    String order = 'mv',
+    String time = 'a',
+  }) async {
+    (requests[order] ??= []).add(page);
+    JmComicSummary comic(int id) =>
+        JmComicSummary.fromJson({'id': '$id', 'name': '作品 $id'});
+    return JmSearchResult(
+      items: switch (page) {
+        1 => List.generate(16, comic),
+        2 => [comic(15)], // A non-empty, overlapping page is not the end.
+        3 => [comic(16)],
+        _ => [],
+      },
+      total: 0, // Some providers omit the total.
+      page: page,
+      query: '',
+    );
+  }
+}
+
 Future<Widget> _app(
   Widget page, {
   JmApi? apiOverride,
@@ -758,6 +785,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1 部作品'), findsOneWidget);
     expect(find.text(_comic.name), findsOneWidget);
+  });
+
+  testWidgets('category stops scrolling requests at an empty page per sort', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedCategoryApi();
+    await tester.pumpWidget(
+      await _app(const JmCategoryPage(), apiOverride: api),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('同人'));
+    await tester.pumpAndSettle();
+
+    Future<void> scrollPastEnd() async {
+      final grid = find.byType(GridView);
+      for (var i = 0; i < 8; i++) {
+        // Move through the real results grid repeatedly, including at its end.
+        await tester.drag(grid, const Offset(0, -500));
+        await tester.pumpAndSettle();
+      }
+    }
+
+    await scrollPastEnd();
+    expect(find.text('17 部作品'), findsOneWidget);
+    expect(api.requests['mv'], [1, 2, 3, 4]);
+
+    await tester.tap(find.text('最近更新'));
+    await tester.pumpAndSettle();
+    await scrollPastEnd();
+    expect(find.text('17 部作品'), findsOneWidget);
+    expect(api.requests['mr'], [1, 2, 3, 4]);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('category keeps newer sort after a delayed response', (
