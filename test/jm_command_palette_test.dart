@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jmora/jm/widgets/jm_command_palette.dart';
 
@@ -85,6 +86,38 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(selected, '3');
+  });
+
+  testWidgets('each command has a single accessible actionable button', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      String? selected;
+      await openPalette(tester, commands(2), (value) => selected = value);
+      final owner = tester.binding.renderViews.single.owner!.semanticsOwner!;
+      final labeled = <SemanticsNode>[];
+      void collect(SemanticsNode node) {
+        if (node.label.contains('Command 0')) labeled.add(node);
+        node.visitChildren((child) {
+          collect(child);
+          return true;
+        });
+      }
+
+      collect(owner.rootSemanticsNode!);
+      expect(labeled, hasLength(1));
+      expect(labeled.single.label, contains('Library'));
+      expect(
+        labeled.single.getSemanticsData().hasAction(SemanticsAction.tap),
+        isTrue,
+      );
+      owner.performAction(labeled.single.id, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      expect(selected, '0');
+    } finally {
+      semantics.dispose();
+    }
   });
 
   testWidgets('mobile search remains above keyboard and can submit', (

@@ -308,7 +308,13 @@ class _JmCommandPaletteState extends State<_JmCommandPalette> {
                                 : ValueKey(command.id),
                             selected: index == _selected,
                             button: true,
-                            label: command.label,
+                            excludeSemantics: true,
+                            label: [
+                              command.label,
+                              if (command.subtitle.isNotEmpty) command.subtitle,
+                              command.group,
+                            ].join('\n'),
+                            onTap: () => Navigator.of(context).pop(command.id),
                             child: JmPressable(
                               key: ValueKey('jm-command-${command.id}'),
                               onTap: () =>
