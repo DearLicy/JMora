@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -664,6 +665,18 @@ Map<String, Object> get _novelLoggedInPreferences => {
   'jm_user': jsonEncode(_novelTestUser.toJson()),
   'jm_token': _novelTestUser.token,
 };
+
+class _DelayedSearchApi extends _FakeJmApi {
+  final requests = <String, Completer<JmSearchResult>>{};
+
+  @override
+  Future<JmSearchResult> search(
+    String query,
+    int page, {
+    String order = 'mr',
+    String time = 'a',
+  }) => requests.putIfAbsent(query, Completer<JmSearchResult>.new).future;
+}
 
 Future<Widget> _app(
   Widget page, {
@@ -1579,6 +1592,35 @@ void main() {
     expect(find.byKey(const ValueKey('jm-novel-favorite')), findsOneWidget);
     expect(find.text('开始阅读'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a new search wins even when the old request finishes later', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _DelayedSearchApi();
+    await tester.pumpWidget(
+      await _app(const JmSearchPage(initialQuery: 'old'), apiOverride: api),
+    );
+    await tester.pump();
+
+    expect(api.requests.keys, ['old']);
+    await tester.enterText(find.byType(TextField), 'new');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump();
+    expect(api.requests.keys, ['old', 'new']);
+    api.requests['new']!.complete(
+      const JmSearchResult(items: [_comic], total: 1, page: 1, query: 'new'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(_comic.name), findsOneWidget);
+
+    api.requests['old']!.complete(
+      const JmSearchResult(items: [], total: 0, page: 1, query: 'old'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(_comic.name), findsOneWidget);
   });
 
   testWidgets('search discovery uses grouped panels', (tester) async {

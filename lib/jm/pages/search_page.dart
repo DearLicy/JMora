@@ -40,6 +40,7 @@ class _JmSearchPageState extends State<JmSearchPage>
   final List<JmComicSummary> _items = [];
   int _tab = 0;
   int _page = 0;
+  int _requestGeneration = 0;
   int _total = 0;
   bool _loading = false;
   bool _loadingMore = false;
@@ -121,16 +122,27 @@ class _JmSearchPageState extends State<JmSearchPage>
   }
 
   Future<void> _run({bool reset = false}) async {
-    if (_loading || _loadingMore) return;
+    if (!reset && (_loading || _loadingMore)) return;
+    // A new search or filter may supersede an unfinished response.
+    final generation = reset ? ++_requestGeneration : _requestGeneration;
     final nextPage = reset ? 1 : _page + 1;
     if (!reset && _items.isNotEmpty && _items.length >= _total && _total > 0) {
       return;
     }
     if (!reset && _tab == 1 && _items.length < 20) return;
-    if (_tab == 0 && _query.isEmpty) return;
+    if (_tab == 0 && _query.isEmpty) {
+      if (reset && (_loading || _loadingMore)) {
+        setState(() {
+          _loading = false;
+          _loadingMore = false;
+        });
+      }
+      return;
+    }
     setState(() {
       if (reset) {
         _loading = true;
+        _loadingMore = false;
         _error = null;
       } else {
         _loadingMore = true;
@@ -146,7 +158,7 @@ class _JmSearchPageState extends State<JmSearchPage>
               page: nextPage,
               query: '',
             );
-      if (!mounted) return;
+      if (!mounted || generation != _requestGeneration) return;
       setState(() {
         if (reset) _items.clear();
         _items.addAll(
@@ -160,7 +172,7 @@ class _JmSearchPageState extends State<JmSearchPage>
       });
       unawaited(_warmImages());
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _requestGeneration) return;
       setState(() {
         _loading = false;
         _loadingMore = false;
@@ -213,8 +225,7 @@ class _JmSearchPageState extends State<JmSearchPage>
   Future<void> _applyTag(String tag) async {
     _input.text = tag;
     _input.selection = TextSelection.collapsed(offset: tag.length);
-    await _rememberQuery(tag);
-    if (!mounted) return;
+    unawaited(_rememberQuery(tag));
     setState(() {
       _query = tag;
       _tab = 0;
@@ -226,8 +237,10 @@ class _JmSearchPageState extends State<JmSearchPage>
   }
 
   Future<void> _randomRecommend() async {
+    final generation = ++_requestGeneration;
     setState(() {
       _loading = true;
+      _loadingMore = false;
       _error = null;
       _items.clear();
       _query = '随机推荐';
@@ -240,7 +253,7 @@ class _JmSearchPageState extends State<JmSearchPage>
           .read<JmAppController>()
           .api
           .getRandomRecommend();
-      if (!mounted) return;
+      if (!mounted || generation != _requestGeneration) return;
       setState(() {
         _items.addAll(items);
         _total = items.length;
@@ -248,7 +261,7 @@ class _JmSearchPageState extends State<JmSearchPage>
       });
       if (items.isEmpty) showJmMessage(context, '随机推荐暂时不可用', error: true);
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _requestGeneration) return;
       setState(() {
         _loading = false;
         _error = error.toString();
@@ -265,7 +278,7 @@ class _JmSearchPageState extends State<JmSearchPage>
       _items.clear();
       _error = null;
     });
-    if (tab == 1 || _query.isNotEmpty) _run(reset: true);
+    _run(reset: true);
   }
 
   void _setOrder(String order) {
