@@ -626,25 +626,33 @@ class _JmReaderPageState extends State<JmReaderPage> {
                       : read == null
                       ? const _ReaderError(message: '没有可阅读的画页')
                       : _buildContent(read),
-                  JmReaderTopBar(
-                    visible: _controlsVisible,
-                    title: widget.title,
-                    chapter: read?.name ?? '',
-                    page: _page,
-                    total: read?.images.length ?? 0,
-                    onBack: _closeReader,
-                    onSettings: _showSettings,
-                    onChapters: widget.chapters.isEmpty ? null : _showChapters,
-                    onPreviousChapter: !_hasChapterContext
-                        ? null
-                        : () => unawaited(_switchChapter(-1)),
-                    onNextChapter: !_hasChapterContext
-                        ? null
-                        : () => unawaited(_switchChapter(1)),
-                    hasPreviousChapter: _previousChapter != null,
-                    hasNextChapter: _nextChapter != null,
+                  ExcludeFocus(
+                    excluding: !_controlsVisible,
+                    child: JmReaderTopBar(
+                      visible: _controlsVisible,
+                      title: widget.title,
+                      chapter: read?.name ?? '',
+                      page: _page,
+                      total: read?.images.length ?? 0,
+                      onBack: _closeReader,
+                      onSettings: _showSettings,
+                      onChapters: widget.chapters.isEmpty
+                          ? null
+                          : _showChapters,
+                      onPreviousChapter: !_hasChapterContext
+                          ? null
+                          : () => unawaited(_switchChapter(-1)),
+                      onNextChapter: !_hasChapterContext
+                          ? null
+                          : () => unawaited(_switchChapter(1)),
+                      hasPreviousChapter: _previousChapter != null,
+                      hasNextChapter: _nextChapter != null,
+                    ),
                   ),
-                  _buildBottomBar(read),
+                  ExcludeFocus(
+                    excluding: !_controlsVisible,
+                    child: _buildBottomBar(read),
+                  ),
                   if (read != null && _focusPage != null)
                     _buildFocusOverlay(read),
                 ],
