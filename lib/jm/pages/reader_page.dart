@@ -963,14 +963,17 @@ class _JmReaderPageState extends State<JmReaderPage> {
 
   Future<void> _rememberPage(int page) async {
     final total = _read?.images.length ?? 0;
+    // Leaving an unreadable chapter must not replace the last real progress.
+    if (_loading || _error != null || total == 0) return;
+    final readablePage = page.clamp(1, total);
     await context.read<JmAppController>().saveReadingPosition(
       albumId: widget.albumId,
       readId: widget.readId,
       chapterTitle: widget.title,
       albumTitle: widget.albumTitle,
       coverUrl: widget.coverUrl,
-      page: page,
-      progress: total <= 0 ? 0 : page / total,
+      page: readablePage,
+      progress: readablePage / total,
     );
   }
 
