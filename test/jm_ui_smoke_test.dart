@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1851,6 +1852,42 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('desktop navigation announces one actionable destination', (
+    tester,
+  ) async {
+    _useDesktopTestView(tester);
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        await _buildTestApp(
+          const JmRootShell(initialIndex: 3, enableStartupChecks: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final owner = tester.binding.renderViews.single.owner!.semanticsOwner!;
+      final labeled = <SemanticsNode>[];
+      void collect(SemanticsNode node) {
+        if (node.label == '分类') labeled.add(node);
+        node.visitChildren((child) {
+          collect(child);
+          return true;
+        });
+      }
+
+      collect(owner.rootSemanticsNode!);
+      expect(labeled, hasLength(1));
+      expect(
+        labeled.single.getSemanticsData().hasAction(SemanticsAction.tap),
+        isTrue,
+      );
+      owner.performAction(labeled.single.id, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      expect(_tabVisible(tester, 1), isTrue);
+    } finally {
+      semantics.dispose();
+    }
+  });
 
   testWidgets('desktop command palette exposes the creator library', (
     tester,

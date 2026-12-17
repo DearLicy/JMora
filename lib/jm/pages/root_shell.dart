@@ -738,7 +738,10 @@ class _DesktopRail extends StatelessWidget {
                   final button = Semantics(
                     selected: itemIndex == index,
                     button: true,
+                    enabled: true,
                     label: items[itemIndex].$3,
+                    excludeSemantics: true,
+                    onTap: () => onSelected(itemIndex),
                     child: JmPressable(
                       key: ValueKey('jm-desktop-nav-$itemIndex'),
                       onTap: () => onSelected(itemIndex),
@@ -797,7 +800,11 @@ class _DesktopRail extends StatelessWidget {
                   );
                   return extended
                       ? button
-                      : Tooltip(message: items[itemIndex].$3, child: button);
+                      : Tooltip(
+                          message: items[itemIndex].$3,
+                          excludeFromSemantics: true,
+                          child: button,
+                        );
                 })(),
               ),
             const Spacer(),
