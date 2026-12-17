@@ -236,15 +236,72 @@ class _NotificationCard extends StatelessWidget {
           ),
           if (text.isNotEmpty) ...[
             const SizedBox(height: 9),
-            Text(
-              text,
-              maxLines: 6,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: muted, fontSize: 12, height: 1.55),
+            _NotificationBody(
+              key: ValueKey((item.id, text)),
+              text: text,
+              color: muted,
             ),
           ],
         ],
       ),
+    );
+  }
+}
+
+class _NotificationBody extends StatefulWidget {
+  const _NotificationBody({super.key, required this.text, required this.color});
+
+  final String text;
+  final Color color;
+
+  @override
+  State<_NotificationBody> createState() => _NotificationBodyState();
+}
+
+class _NotificationBodyState extends State<_NotificationBody> {
+  static const _previewLines = 6;
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    var style = DefaultTextStyle.of(
+      context,
+    ).style.merge(TextStyle(color: widget.color, fontSize: 12, height: 1.55));
+    if (MediaQuery.boldTextOf(context)) {
+      style = style.merge(const TextStyle(fontWeight: FontWeight.bold));
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+          maxLines: _previewLines,
+        )..layout(maxWidth: constraints.maxWidth);
+        final exceedsPreview = painter.didExceedMaxLines;
+        painter.dispose();
+        final expanded = exceedsPreview && _expanded;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.text,
+              maxLines: expanded ? null : _previewLines,
+              overflow: expanded ? TextOverflow.visible : TextOverflow.ellipsis,
+              style: style,
+            ),
+            if (exceedsPreview)
+              Semantics(
+                expanded: expanded,
+                child: TextButton(
+                  onPressed: () => setState(() => _expanded = !expanded),
+                  child: Text(expanded ? '收起全文' : '展开全文'),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
