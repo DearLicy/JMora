@@ -116,6 +116,19 @@ JmReaderTopBar _topBar(WidgetTester tester) =>
 JmReaderBottomBar _bottomBar(WidgetTester tester) =>
     tester.widget<JmReaderBottomBar>(find.byType(JmReaderBottomBar));
 
+bool _readerControlsHaveFocus(WidgetTester tester) {
+  final bars = [
+    tester.element(find.byType(JmReaderTopBar)),
+    tester.element(find.byType(JmReaderBottomBar)),
+  ];
+  var focused = false;
+  FocusManager.instance.primaryFocus?.context?.visitAncestorElements((element) {
+    focused = bars.contains(element);
+    return !focused;
+  });
+  return focused;
+}
+
 Future<JmPreferencesController> _pumpReader(
   WidgetTester tester, {
   _ReaderApi? api,
@@ -633,6 +646,57 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
     expect(_topBar(tester).page, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Tab only reaches reader controls when they are visible', (
+    tester,
+  ) async {
+    await _pumpReader(tester, mode: 'paged', size: const Size(320, 568));
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(_topBar(tester).visible, isFalse);
+    expect(_bottomBar(tester).visible, isFalse);
+
+    for (var i = 0; i < 3; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(_readerControlsHaveFocus(tester), isFalse);
+    }
+
+    // Browser traversal may leave the Flutter view at its last tab stop.
+    // Re-enter the reader before exercising its scoped keyboard shortcut.
+    Focus.of(tester.element(find.byType(PageView))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(
+      _topBar(tester).visible,
+      isTrue,
+      reason: 'Space reveals top controls',
+    );
+    expect(
+      _bottomBar(tester).visible,
+      isTrue,
+      reason: 'Space reveals bottom controls',
+    );
+
+    // Web may include the page itself in its tab order before the toolbar.
+    for (var i = 0; i < 4 && !_readerControlsHaveFocus(tester); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(
+      _readerControlsHaveFocus(tester),
+      isTrue,
+      reason: 'visible controls are reachable by Tab',
+    );
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(_topBar(tester).visible, isFalse);
+    expect(_readerControlsHaveFocus(tester), isFalse);
     expect(tester.takeException(), isNull);
   });
 
