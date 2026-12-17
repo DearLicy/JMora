@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -28,7 +29,10 @@ class JmAppController extends ChangeNotifier {
   static const _novelReaderStore = JmNovelReaderStore();
   static const _articleReaderStore = JmArticleReaderStore();
 
+  CancelToken? _bootstrapAttempt;
+  Timer? _bootstrapHint;
   bool _booting = true;
+  bool _bootSlow = false;
   String? _bootError;
   bool _settingsReady = false;
   JmUser? _user;
@@ -37,6 +41,7 @@ class JmAppController extends ChangeNotifier {
   List<JmReadingPosition> _readingHistory = const [];
 
   bool get booting => _booting;
+  bool get bootSlow => _bootSlow;
   String? get bootError => _bootError;
   bool get settingsReady => _settingsReady;
   JmUser? get user => _user;
@@ -48,8 +53,21 @@ class JmAppController extends ChangeNotifier {
   JmAppSettings get settings => api.settings;
 
   Future<void> bootstrap() async {
+    _bootstrapAttempt?.cancel();
+    _bootstrapHint?.cancel();
+    final attempt = CancelToken();
+    _bootstrapAttempt = attempt;
     _booting = true;
+    _bootSlow = false;
     _bootError = null;
+    _settingsReady = false;
+    // Give users a recovery action without discarding a slow working route.
+    final hint = Timer(const Duration(seconds: 12), () {
+      if (attempt.isCancelled) return;
+      _bootSlow = true;
+      notifyListeners();
+    });
+    _bootstrapHint = hint;
     notifyListeners();
     try {
       final storedHost = preferences.getString(_hostKey);
@@ -61,38 +79,58 @@ class JmAppController extends ChangeNotifier {
       if (webStoredHost != null && webStoredHost.isNotEmpty) {
         api.setRouteHost(webStoredHost);
       }
-      final routes = await api.discoverRoutes();
+      final routes = await api.discoverRoutes(cancelToken: attempt);
+      if (attempt.isCancelled) return;
       _routes = routes;
       if (webStoredHost == null ||
           webStoredHost.isEmpty ||
           !routes.any((route) => route.host == webStoredHost)) {
-        await _connectWithRetry();
+        await _connectWithRetry(attempt);
       } else {
         _selectedRoute = routes.firstWhere(
           (route) => route.host == webStoredHost,
         );
         try {
-          await api.loadSettings(probeRoutesFirst: false);
+          await api.loadSettings(probeRoutesFirst: false, cancelToken: attempt);
         } catch (_) {
-          await _connectWithRetry();
+          if (attempt.isCancelled) return;
+          await _connectWithRetry(attempt);
         }
       }
-      _settingsReady = true;
+      if (attempt.isCancelled) return;
       await preferences.setString(
         _hostKey,
         api.currentRoute?.host ?? _selectedRoute?.host ?? '',
       );
+      if (attempt.isCancelled) return;
       await preferences.setString(_imageSourceKey, api.selectedImageSource);
+      if (attempt.isCancelled) return;
+      _settingsReady = true;
       _booting = false;
       notifyListeners();
     } catch (error) {
+      if (attempt.isCancelled) return;
       _bootError = error.toString();
       _booting = false;
       notifyListeners();
+    } finally {
+      hint.cancel();
     }
   }
 
   Future<void> retry() => bootstrap();
+
+  @override
+  void dispose() {
+    _bootstrapAttempt?.cancel();
+    _bootstrapHint?.cancel();
+    super.dispose();
+  }
+
+  static void _throwIfCancelled(CancelToken? token) {
+    final error = token?.cancelError;
+    if (error != null) throw error;
+  }
 
   void _restoreUser() {
     final raw = preferences.getString(_userKey);
@@ -115,30 +153,43 @@ class JmAppController extends ChangeNotifier {
     if (notify) notifyListeners();
   }
 
-  Future<void> _loadSettingsWithFallback(List<JmRoute> routes) async {
+  Future<void> _loadSettingsWithFallback(
+    List<JmRoute> routes, {
+    CancelToken? cancelToken,
+  }) async {
     Object? lastError;
     for (final route in routes) {
+      _throwIfCancelled(cancelToken);
       try {
         _selectedRoute = route;
         api.setRouteHost(route.host);
-        await api.loadSettings(probeRoutesFirst: false);
-        await preferences.setString(_hostKey, route.host);
+        await api.loadSettings(
+          probeRoutesFirst: false,
+          cancelToken: cancelToken,
+        );
+        _throwIfCancelled(cancelToken);
+        if (cancelToken == null) {
+          await preferences.setString(_hostKey, route.host);
+        }
         return;
       } catch (error) {
+        _throwIfCancelled(cancelToken);
         lastError = error;
       }
     }
     throw lastError ?? const JmApiException('没有可用线路');
   }
 
-  Future<void> _connectWithRetry() async {
+  Future<void> _connectWithRetry(CancelToken attempt) async {
     Object? lastError;
     final rounds = kIsWeb ? 3 : 1;
     for (var round = 0; round < rounds; round++) {
       if (round > 0) {
         await Future<void>.delayed(Duration(milliseconds: 240 * round));
       }
-      final probed = await api.probeRoutes();
+      _throwIfCancelled(attempt);
+      final probed = await api.probeRoutes(cancelToken: attempt);
+      _throwIfCancelled(attempt);
       _routes = probed;
       final ordered =
           <JmRoute>[
@@ -151,9 +202,10 @@ class JmAppController extends ChangeNotifier {
             return (a.latencyMs ?? 999999).compareTo(b.latencyMs ?? 999999);
           });
       try {
-        await _loadSettingsWithFallback(ordered);
+        await _loadSettingsWithFallback(ordered, cancelToken: attempt);
         return;
       } catch (error) {
+        _throwIfCancelled(attempt);
         lastError = error;
       }
     }

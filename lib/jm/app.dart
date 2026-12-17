@@ -13,16 +13,17 @@ import 'services/jm_announcement_service.dart';
 import 'theme/jm_theme.dart';
 
 class JmAppBootstrap extends StatefulWidget {
-  const JmAppBootstrap({super.key, required this.preferences});
+  const JmAppBootstrap({super.key, required this.preferences, this.api});
 
   final SharedPreferences preferences;
+  final JmApi? api;
 
   @override
   State<JmAppBootstrap> createState() => _JmAppBootstrapState();
 }
 
 class _JmAppBootstrapState extends State<JmAppBootstrap> {
-  late final JmApi _api = JmApi();
+  late final JmApi _api = widget.api ?? JmApi();
   late final JmAppController _controller = JmAppController(
     widget.preferences,
     _api,
@@ -36,6 +37,12 @@ class _JmAppBootstrapState extends State<JmAppBootstrap> {
   void initState() {
     super.initState();
     _controller.bootstrap();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
   @override
@@ -85,7 +92,7 @@ class _JmMaterialApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
       ],
       home: controller.booting
-          ? const _JmSplash()
+          ? _JmSplash(slow: controller.bootSlow, onRetry: controller.retry)
           : controller.bootError != null
           ? _JmBootError(
               message: controller.bootError!,
@@ -97,53 +104,66 @@ class _JmMaterialApp extends StatelessWidget {
 }
 
 class _JmSplash extends StatelessWidget {
-  const _JmSplash();
+  const _JmSplash({required this.slow, required this.onRetry});
+
+  final bool slow;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(28),
-              child: Image.asset(
-                'assets/brand/jm_logo.png',
-                width: 112,
-                height: 112,
-                fit: BoxFit.cover,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(28),
+                child: Image.asset(
+                  'assets/brand/jm_logo.png',
+                  width: 112,
+                  height: 112,
+                  fit: BoxFit.cover,
+                ),
               ),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'JMora',
-              style: TextStyle(
-                fontSize: 29,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.7,
+              const SizedBox(height: 20),
+              const Text(
+                'JMora',
+                style: TextStyle(
+                  fontSize: 29,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.7,
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              '禁漫 · 无广告阅读',
-              style: TextStyle(color: JmColors.muted, fontSize: 12),
-            ),
-            const SizedBox(height: 30),
-            const SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.2,
-                color: JmColors.accent,
+              const SizedBox(height: 6),
+              const Text(
+                '禁漫 · 无广告阅读',
+                style: TextStyle(color: JmColors.muted, fontSize: 12),
               ),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              '正在准备线路与内容',
-              style: TextStyle(color: JmColors.muted, fontSize: 11),
-            ),
-          ],
+              const SizedBox(height: 30),
+              const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.2,
+                  color: JmColors.accent,
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                '正在准备线路与内容',
+                style: TextStyle(color: JmColors.muted, fontSize: 11),
+              ),
+              if (slow) ...[
+                const SizedBox(height: 14),
+                const Text('连接比平时久'),
+                const Text('你可以继续等待，或重新连接。'),
+                const SizedBox(height: 12),
+                OutlinedButton(onPressed: onRetry, child: const Text('重新连接')),
+              ],
+            ],
+          ),
         ),
       ),
     );
