@@ -29,6 +29,7 @@ class _JmCategoryPageState extends State<JmCategoryPage>
   JmCategory? _selected;
   List<JmComicSummary> _items = const [];
   int _page = 0;
+  int _resultsGeneration = 0;
   bool _loading = true;
   bool _loadingMore = false;
   String? _error;
@@ -90,16 +91,28 @@ class _JmCategoryPageState extends State<JmCategoryPage>
     await _loadPage(1);
   }
 
+  void _closeCategory() {
+    _resultsGeneration++;
+    setState(() {
+      _selected = null;
+      _loading = false;
+      _loadingMore = false;
+      _error = null;
+    });
+  }
+
   Future<void> _loadPage(int page) async {
     final category = _selected;
     if (category == null) return;
+    // A new first page supersedes earlier sort, refresh and pagination work.
+    final generation = page == 1 ? ++_resultsGeneration : _resultsGeneration;
     try {
       final result = await context.read<JmAppController>().api.filterCategory(
         page: page,
         category: category.id,
         order: _order,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _resultsGeneration) return;
       setState(() {
         final existing = page == 1 ? const <JmComicSummary>[] : _items;
         final seenIds = existing.map((item) => item.id).toSet();
@@ -114,7 +127,7 @@ class _JmCategoryPageState extends State<JmCategoryPage>
       });
       unawaited(_warmImages());
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _resultsGeneration) return;
       setState(() {
         _loading = false;
         _loadingMore = false;
@@ -363,7 +376,7 @@ class _JmCategoryPageState extends State<JmCategoryPage>
                     title: _selected!.name,
                     subtitle: '${_items.length} 部作品',
                     leading: IconButton(
-                      onPressed: () => setState(() => _selected = null),
+                      onPressed: _closeCategory,
                       icon: const Icon(
                         Icons.arrow_back_ios_new_rounded,
                         size: 19,

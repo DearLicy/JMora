@@ -678,6 +678,18 @@ class _DelayedSearchApi extends _FakeJmApi {
   }) => requests.putIfAbsent(query, Completer<JmSearchResult>.new).future;
 }
 
+class _DelayedCategoryApi extends _FakeJmApi {
+  final requests = <String, Completer<JmSearchResult>>{};
+
+  @override
+  Future<JmSearchResult> filterCategory({
+    required int page,
+    required String category,
+    String order = 'mv',
+    String time = 'a',
+  }) => requests.putIfAbsent(order, Completer<JmSearchResult>.new).future;
+}
+
 class _DuplicateCategoryApi extends _FakeJmApi {
   @override
   Future<JmSearchResult> filterCategory({
@@ -746,6 +758,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1 部作品'), findsOneWidget);
     expect(find.text(_comic.name), findsOneWidget);
+  });
+
+  testWidgets('category keeps newer sort after a delayed response', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _DelayedCategoryApi();
+    await tester.pumpWidget(
+      await _app(const JmCategoryPage(), apiOverride: api),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('同人'));
+    await tester.pump();
+    await tester.tap(find.text('最近更新'));
+    await tester.pump();
+
+    api.requests['mr']!.complete(
+      const JmSearchResult(items: [_comic], total: 1, page: 1, query: ''),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(_comic.name), findsOneWidget);
+
+    api.requests['mv']!.complete(
+      const JmSearchResult(items: [], total: 0, page: 1, query: ''),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(_comic.name), findsOneWidget);
+    expect(find.text('这个分类还没有内容'), findsNothing);
   });
 
   testWidgets('movies page renders segmented filters and media grid', (
