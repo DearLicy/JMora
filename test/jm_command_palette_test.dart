@@ -72,6 +72,21 @@ void main() {
     expect(selected, '19');
   });
 
+  testWidgets('holding an arrow moves through commands', (tester) async {
+    String? selected;
+    await openPalette(tester, commands(8), (value) => selected = value);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(selected, '3');
+  });
+
   testWidgets('mobile search remains above keyboard and can submit', (
     tester,
   ) async {

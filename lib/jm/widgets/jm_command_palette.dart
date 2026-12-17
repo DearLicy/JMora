@@ -208,7 +208,9 @@ class _JmCommandPaletteState extends State<_JmCommandPalette> {
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
     final composing = _controller.value.composing;
     if (composing.isValid && !composing.isCollapsed) {
       return KeyEventResult.ignored;
@@ -221,6 +223,9 @@ class _JmCommandPaletteState extends State<_JmCommandPalette> {
       _move(-1);
       return KeyEventResult.handled;
     }
+    // Only navigation arrows should repeat. Activation and dismissal are
+    // one-shot commands.
+    if (event is KeyRepeatEvent) return KeyEventResult.ignored;
     if (event.logicalKey == LogicalKeyboardKey.enter ||
         event.logicalKey == LogicalKeyboardKey.numpadEnter) {
       _activate();
