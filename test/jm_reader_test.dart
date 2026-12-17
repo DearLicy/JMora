@@ -127,6 +127,7 @@ Future<JmPreferencesController> _pumpReader(
   String readId = 'read-1',
   bool preloadImages = false,
   JmReaderPreloadImages? imagePreloader,
+  bool openFromShelf = false,
 }) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -139,6 +140,24 @@ Future<JmPreferencesController> _pumpReader(
   final sharedPreferences = await SharedPreferences.getInstance();
   final appController = JmAppController(sharedPreferences, api ?? _ReaderApi());
   final preferences = JmPreferencesController(sharedPreferences);
+  final reader = JmReaderPage(
+    key: UniqueKey(),
+    readId: readId,
+    albumId: 'album-1',
+    title: chapters
+        .firstWhere(
+          (chapter) => chapter.id == readId,
+          orElse: () => const JmChapter(id: 'read-1', name: '第一话', sort: 1),
+        )
+        .name,
+    albumTitle: '用于阅读器测试的漫画',
+    coverUrl: '',
+    chapters: chapters,
+    initialPage: initialPage,
+    imageBuilder: _variableHeightImage,
+    preloadImages: preloadImages,
+    imagePreloader: imagePreloader,
+  );
   await tester.pumpWidget(
     MultiProvider(
       providers: [
@@ -156,28 +175,25 @@ Future<JmPreferencesController> _pumpReader(
           ).copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
-        home: JmReaderPage(
-          key: UniqueKey(),
-          readId: readId,
-          albumId: 'album-1',
-          title: chapters
-              .firstWhere(
-                (chapter) => chapter.id == readId,
-                orElse: () =>
-                    const JmChapter(id: 'read-1', name: '第一话', sort: 1),
+        home: openFromShelf
+            ? Builder(
+                builder: (context) => Scaffold(
+                  body: TextButton(
+                    onPressed: () => Navigator.of(
+                      context,
+                    ).push(MaterialPageRoute<void>(builder: (_) => reader)),
+                    child: const Text('从书架打开'),
+                  ),
+                ),
               )
-              .name,
-          albumTitle: '用于阅读器测试的漫画',
-          coverUrl: '',
-          chapters: chapters,
-          initialPage: initialPage,
-          imageBuilder: _variableHeightImage,
-          preloadImages: preloadImages,
-          imagePreloader: imagePreloader,
-        ),
+            : reader,
       ),
     ),
   );
+  if (openFromShelf) {
+    await tester.tap(find.text('从书架打开'));
+    await tester.pumpAndSettle();
+  }
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 280));
   await tester.pumpAndSettle();
@@ -519,6 +535,58 @@ void main() {
       find.byKey(const ValueKey('jm-reader-previous-chapter')),
     );
     expect(previousAfterSwitch.onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'leaving an unavailable chapter preserves the last readable page',
+    (tester) async {
+      final api = _ReaderApi(reads: {'read-1': _defaultReads['read-1']!});
+      await _pumpReader(
+        tester,
+        api: api,
+        mode: 'paged',
+        initialPage: 4,
+        openFromShelf: true,
+      );
+      final controller = tester
+          .element(find.byType(JmReaderPage))
+          .read<JmAppController>();
+      expect(controller.readingPositionFor('album-1')?.readId, 'read-1');
+      expect(controller.readingPositionFor('album-1')?.page, 4);
+
+      await tester.tap(find.byKey(const ValueKey('jm-reader-next-chapter')));
+      await tester.pumpAndSettle();
+      expect(find.text('画页加载失败'), findsOneWidget);
+      expect(api.requestedIds, ['read-1', 'read-2']);
+
+      await tester.tap(find.byKey(const ValueKey('jm-reader-back')));
+      await tester.pumpAndSettle();
+      expect(find.text('从书架打开'), findsOneWidget);
+
+      final saved = controller.readingPositionFor('album-1');
+      expect(saved?.readId, 'read-1');
+      expect(saved?.page, 4);
+      expect(saved?.progress, closeTo(0.8, 0.01));
+      expect(controller.readingHistory.single.readId, 'read-1');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('a first failed chapter does not create fake reading history', (
+    tester,
+  ) async {
+    await _pumpReader(tester, api: _ReaderApi(reads: {}), openFromShelf: true);
+    final controller = tester
+        .element(find.byType(JmReaderPage))
+        .read<JmAppController>();
+    expect(find.text('画页加载失败'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('jm-reader-back')));
+    await tester.pumpAndSettle();
+    expect(find.text('从书架打开'), findsOneWidget);
+    expect(controller.readingPositionFor('album-1'), isNull);
+    expect(controller.readingHistory, isEmpty);
     expect(tester.takeException(), isNull);
   });
 
