@@ -732,6 +732,24 @@ class _PagedCategoryApi extends _FakeJmApi {
   }
 }
 
+class _PagedSearchLatestApi extends _FakeJmApi {
+  final requestedPages = <int>[];
+
+  @override
+  Future<JmPagedComics> getLatest(int page) async {
+    requestedPages.add(page);
+    final items = switch (page) {
+      1 => [_comic],
+      2 => [
+        JmComicSummary.fromJson({'id': '2', 'name': '下一页作品'}),
+      ],
+      _ => <JmComicSummary>[],
+    };
+    // /latest reports the size of this page, not a catalog-wide total.
+    return JmPagedComics(items: items, total: items.length, page: page);
+  }
+}
+
 Future<Widget> _app(
   Widget page, {
   JmApi? apiOverride,
@@ -1754,6 +1772,52 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text(_comic.name), findsOneWidget);
+  });
+
+  testWidgets('search latest shows only the count actually loaded', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(await _app(const JmSearchPage()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('最新上架'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('1000000 个结果'), findsNothing);
+    expect(find.text('已加载 1 部作品'), findsOneWidget);
+    expect(find.text(_comic.name), findsOneWidget);
+  });
+
+  testWidgets('search latest loads short pages until an empty response', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _PagedSearchLatestApi();
+    await tester.pumpWidget(
+      await _app(
+        const JmSearchPage(),
+        apiOverride: api,
+        initialValues: {JmPreferenceKeys.infiniteScroll: false},
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('最新上架'));
+    await tester.pumpAndSettle();
+
+    final loadMore = find.text('加载更多');
+    for (var page = 2; page <= 3; page++) {
+      await tester.ensureVisible(loadMore);
+      await tester.tap(loadMore);
+      await tester.pumpAndSettle();
+      expect(api.requestedPages.last, page);
+    }
+    expect(api.requestedPages, [1, 2, 3]);
+    expect(find.text('下一页作品'), findsOneWidget);
+    expect(find.text('已加载 2 部作品'), findsOneWidget);
+    expect(loadMore, findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('search discovery uses grouped panels', (tester) async {

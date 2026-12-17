@@ -42,6 +42,7 @@ class _JmSearchPageState extends State<JmSearchPage>
   int _page = 0;
   int _requestGeneration = 0;
   int _total = 0;
+  bool _latestHasMore = false;
   bool _loading = false;
   bool _loadingMore = false;
   String? _error;
@@ -129,7 +130,7 @@ class _JmSearchPageState extends State<JmSearchPage>
     if (!reset && _items.isNotEmpty && _items.length >= _total && _total > 0) {
       return;
     }
-    if (!reset && _tab == 1 && _items.length < 20) return;
+    if (!reset && _tab == 1 && !_latestHasMore) return;
     if (_tab == 0 && _query.isEmpty) {
       if (reset && (_loading || _loadingMore)) {
         setState(() {
@@ -152,20 +153,18 @@ class _JmSearchPageState extends State<JmSearchPage>
       final api = context.read<JmAppController>().api;
       final result = _tab == 0
           ? await api.search(_query, nextPage, order: _order, time: _time)
-          : JmSearchResult(
-              items: (await api.getLatest(nextPage)).items,
-              total: 1000000,
-              page: nextPage,
-              query: '',
-            );
+          : null;
+      final newItems = result?.items ?? (await api.getLatest(nextPage)).items;
       if (!mounted || generation != _requestGeneration) return;
       setState(() {
         if (reset) _items.clear();
         _items.addAll(
-          result.items.where((item) => !_items.any((old) => old.id == item.id)),
+          newItems.where((item) => !_items.any((old) => old.id == item.id)),
         );
         _page = nextPage;
-        _total = result.total;
+        _total = result?.total ?? 0;
+        // /latest reports only the size of the current page.
+        if (result == null) _latestHasMore = newItems.isNotEmpty;
         _loading = false;
         _loadingMore = false;
         _error = null;
@@ -308,6 +307,9 @@ class _JmSearchPageState extends State<JmSearchPage>
     super.build(context);
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurface.withValues(alpha: 0.5);
+    final resultCountLabel = _tab == 1
+        ? (_items.isEmpty ? null : '已加载 ${_items.length} 部作品')
+        : (_total > 0 ? '$_total 个结果' : null);
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -398,13 +400,13 @@ class _JmSearchPageState extends State<JmSearchPage>
                         ],
                       ),
                     ),
-                  if (_total > 0)
+                  if (resultCountLabel != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
                       child: Align(
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          '$_total 个结果',
+                          resultCountLabel,
                           style: TextStyle(color: muted, fontSize: 10.5),
                         ),
                       ),
@@ -442,6 +444,7 @@ class _JmSearchPageState extends State<JmSearchPage>
             : null,
       );
     }
+    final canLoadMore = _tab == 1 ? _latestHasMore : _items.length < _total;
     return JmRefreshIndicator(
       onRefresh: () => _run(reset: true),
       child: GridView.builder(
@@ -454,7 +457,7 @@ class _JmSearchPageState extends State<JmSearchPage>
             _items.length +
             (_loadingMore ||
                     (!context.read<JmPreferencesController>().infiniteScroll &&
-                        _items.length < _total)
+                        canLoadMore)
                 ? 1
                 : 0),
         gridDelegate: jmComicGridDelegate(
