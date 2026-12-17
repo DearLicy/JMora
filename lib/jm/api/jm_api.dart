@@ -117,13 +117,21 @@ class JmApi {
     };
   }
 
-  Future<List<JmRoute>> discoverRoutes() async {
+  static void _throwIfCancelled(CancelToken? cancelToken) {
+    final error = cancelToken?.cancelError;
+    if (error != null) throw error;
+  }
+
+  Future<List<JmRoute>> discoverRoutes({CancelToken? cancelToken}) async {
+    _throwIfCancelled(cancelToken);
     for (final manifest in kJmManifestUrls) {
       try {
         final response = await _publicDio.get<String>(
           jmRelayUrl(manifest),
           options: Options(responseType: ResponseType.plain),
+          cancelToken: cancelToken,
         );
+        _throwIfCancelled(cancelToken);
         final body = response.data;
         if (body == null || body.isEmpty) continue;
         final decoded = JmCrypto.decryptHost(body);
@@ -133,6 +141,7 @@ class JmApi {
           return routes;
         }
       } catch (_) {
+        _throwIfCancelled(cancelToken);
         // The app has an embedded host manifest for restricted networks.
       }
     }
@@ -202,8 +211,12 @@ class JmApi {
   /// in priority order and stops at the first valid `/setting` payload. This
   /// avoids a burst of expected CORS challenge failures during boot. The route
   /// sheet requests an exhaustive probe when the user explicitly tests lines.
-  Future<List<JmRoute>> probeRoutes({bool exhaustive = false}) async {
-    if (_routes.isEmpty) await discoverRoutes();
+  Future<List<JmRoute>> probeRoutes({
+    bool exhaustive = false,
+    CancelToken? cancelToken,
+  }) async {
+    if (_routes.isEmpty) await discoverRoutes(cancelToken: cancelToken);
+    _throwIfCancelled(cancelToken);
     final results = <JmRoute>[];
     final candidates = _routes;
     for (var index = 0; index < candidates.length; index++) {
@@ -219,7 +232,9 @@ class JmApi {
             headers: _headers(timestamp: ts),
             receiveTimeout: const Duration(seconds: 8),
           ),
+          cancelToken: cancelToken,
         );
+        _throwIfCancelled(cancelToken);
         stopwatch.stop();
         final body = response.data ?? '';
         if (_isValidSettingResponse(response.statusCode, body, ts)) {
@@ -243,6 +258,7 @@ class JmApi {
           results.add(route.copyWith(status: JmRouteStatus.offline));
         }
       } catch (_) {
+        _throwIfCancelled(cancelToken);
         stopwatch.stop();
         results.add(route.copyWith(status: JmRouteStatus.offline));
       }
@@ -269,10 +285,15 @@ class JmApi {
     }
   }
 
-  Future<JmAppSettings> loadSettings({bool probeRoutesFirst = true}) async {
-    if (_routes.isEmpty) await discoverRoutes();
+  Future<JmAppSettings> loadSettings({
+    bool probeRoutesFirst = true,
+    CancelToken? cancelToken,
+  }) async {
+    if (_routes.isEmpty) await discoverRoutes(cancelToken: cancelToken);
+    _throwIfCancelled(cancelToken);
     if (probeRoutesFirst) {
-      final probed = await probeRoutes();
+      final probed = await probeRoutes(cancelToken: cancelToken);
+      _throwIfCancelled(cancelToken);
       final available = probed
           .where((route) => route.status != JmRouteStatus.offline)
           .toList();
@@ -294,7 +315,9 @@ class JmApi {
       '/setting',
       query: {'app_img_shunt': selectedImageSource, 'lang': 'TW', 't': ts},
       allowRouteFallback: false,
+      cancelToken: cancelToken,
     );
+    _throwIfCancelled(cancelToken);
     _imageHost = jmText(data['img_host']).replaceAll(RegExp(r'/+$'), '');
     _mainWebHost = jmText(data['main_web_host'], '18comic.vip');
     _settings = JmAppSettings.fromJson(
@@ -317,6 +340,7 @@ class JmApi {
     bool post = false,
     bool allowRouteFallback = true,
     int maxAttempts = 2,
+    CancelToken? cancelToken,
   }) async {
     if (_baseUrl.isEmpty) {
       throw const JmApiException('尚未选择或初始化线路');
@@ -334,6 +358,7 @@ class JmApi {
       final host = Uri.tryParse(base)?.host ?? base;
       if (!tried.add(host)) continue;
       for (var attempt = 0; attempt < maxAttempts; attempt++) {
+        _throwIfCancelled(cancelToken);
         final ts = DateTime.now().millisecondsSinceEpoch ~/ 1000;
         final params = <String, dynamic>{
           'lang': language,
@@ -371,8 +396,14 @@ class JmApi {
                   requestUri,
                   data: jsonBody ?? FormData.fromMap(form ?? const {}),
                   options: options,
+                  cancelToken: cancelToken,
                 )
-              : await _dio.get<dynamic>(requestUri, options: options);
+              : await _dio.get<dynamic>(
+                  requestUri,
+                  options: options,
+                  cancelToken: cancelToken,
+                );
+          _throwIfCancelled(cancelToken);
           final outer = response.data is Map
               ? jmMap(response.data)
               : jmMap(jsonDecode(response.data.toString()));
@@ -409,6 +440,7 @@ class JmApi {
           _rememberHealthyBase(base);
           return {'value': decoded};
         } on DioException catch (error) {
+          _throwIfCancelled(cancelToken);
           if (kDebugMode) {
             debugPrint(
               'JM API ${error.requestOptions.uri}: '
@@ -421,6 +453,7 @@ class JmApi {
           // important for larger /tasks responses that some routes reject.
           await _retryDelay(attempt);
         } catch (error) {
+          _throwIfCancelled(cancelToken);
           lastError = error.toString();
           await _retryDelay(attempt);
         }
