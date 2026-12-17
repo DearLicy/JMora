@@ -678,6 +678,21 @@ class _DelayedSearchApi extends _FakeJmApi {
   }) => requests.putIfAbsent(query, Completer<JmSearchResult>.new).future;
 }
 
+class _DuplicateCategoryApi extends _FakeJmApi {
+  @override
+  Future<JmSearchResult> filterCategory({
+    required int page,
+    required String category,
+    String order = 'mv',
+    String time = 'a',
+  }) async => JmSearchResult(
+    items: page == 1 ? const [_comic, _comic] : const [],
+    total: 1,
+    page: page,
+    query: '',
+  );
+}
+
 Future<Widget> _app(
   Widget page, {
   JmApi? apiOverride,
@@ -715,6 +730,22 @@ void main() {
     expect(find.text('同人'), findsOneWidget);
     expect(find.text('热门标签'), findsWidgets);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('category lists a duplicate provider item only once', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      await _app(const JmCategoryPage(), apiOverride: _DuplicateCategoryApi()),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('同人'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 部作品'), findsOneWidget);
+    expect(find.text(_comic.name), findsOneWidget);
   });
 
   testWidgets('movies page renders segmented filters and media grid', (

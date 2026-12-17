@@ -101,14 +101,12 @@ class _JmCategoryPageState extends State<JmCategoryPage>
       );
       if (!mounted) return;
       setState(() {
-        _items = page == 1
-            ? result.items
-            : [
-                ..._items,
-                ...result.items.where(
-                  (item) => !_items.any((old) => old.id == item.id),
-                ),
-              ];
+        final existing = page == 1 ? const <JmComicSummary>[] : _items;
+        final seenIds = existing.map((item) => item.id).toSet();
+        _items = [
+          ...existing,
+          ...result.items.where((item) => seenIds.add(item.id)),
+        ];
         _page = page;
         _loading = false;
         _loadingMore = false;
